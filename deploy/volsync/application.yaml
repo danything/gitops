@@ -9,7 +9,12 @@
 # - **スナップショットから取る**(copyMethod: Snapshot。既定の VolumeSnapshotClass `lvm` を使う。bootstrap/storage.yaml)。
 #   止めずに取れて、Postgres・SQLite・RocksDB は crash-consistent なスナップショットから自分で立ち直る
 # - **戻すのは populator**(docs/decisions.md「戻すのが自動になる」)。各 PVC の dataSourceRef が ReplicationDestination `<pvc>-dst` を指し、
-#   PVC を作ると R2 の最新から埋めてから渡す。`<pvc>-dst` は作られたときに 1 回だけ戻してスナップショットで持つ(中身の分だけ thin プールを使う)。
+#   PVC を作ると R2 の最新から埋めてから渡す。`<pvc>-dst` は作られたときと `trigger.manual` の値を変えたときに 1 回だけ、
+#   作業用の PVC `volsync-<pvc>-dst-dest` に戻して、そのスナップショットを latestImage で持つ(中身の分だけ thin プールを使う)。
+#   **作業用の PVC は消さない(cleanupTempPVC: false)。** スナップショットは作業用の LV の上にあり、LVM はスナップショットのある LV を消せない。
+#   消すと PV が Released のまま VolumeFailedDelete(with 1 active snapshots)を出し続け、それを止めようとスナップショットを消すと
+#   latestImage が消えたものを指して populator が埋められなくなる(2026-11-11〜11-29 に 23 個全部がそうなっていた)。
+#   戻し直すと VolSync が前のスナップショットを自分で消す。同じ PVC に戻し直すので enableFileDeletion: true(戻す時点に無いファイルを消す)。
 #   dataSourceRef は作るときしか書けないので、Argo CD は今ある PVC の dataSourceRef の差分を見ない(bootstrap/argocd-repos.yaml)
 # - **mover は root**(PVC の中の持ち主がアプリごとに違う)。namespace に `volsync.backube/privileged-movers: "true"` が要る。
 #   Argo CD が作る namespace は bootstrap/argocd-repos.yaml の managedNamespaceMetadata、自分で Namespace を書いているところはそのファイル、

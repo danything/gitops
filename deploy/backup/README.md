@@ -28,6 +28,9 @@ VolSync の Secret(`volsync-<pvc>`。各 namespace の secrets.sops.yaml)も同�
 
 - **足す**: アプリの secrets.sops.yaml に `volsync-<pvc>` の secretTemplate(ほかの PVC のものを写してリポジトリだけ変える)、`volsync.yaml` に ReplicationSource・ReplicationDestination(`<pvc>-dst`。
   capacity は PVC と同じ)を 1 組足し、PVC に `dataSourceRef` で `<pvc>-dst` を書く(ほかのアプリの volsync.yaml と pvc.yaml を写す。時刻は [../volsync/application.yaml](../volsync/application.yaml) の一覧の空きを使い、一覧にも足す)。
+  `<pvc>-dst` は `copyMethod: Snapshot`・`cleanupTempPVC: false`・`enableFileDeletion: true`・`cleanupCachePVC: true` にする
+  (**`cleanupTempPVC: true` にしない。** 作業用の PVC を消すと PV が消えずに残り、スナップショットを消すと populator が埋められなくなる。理由は application.yaml の先頭)。
+  `trigger.manual` は何かの値を入れておく(変えると戻し直す)。
   **dataSourceRef は PVC を作るときにしか書けない**(今ある PVC に足しても効かない。Argo CD は差分を見ない設定)。新しいアプリなら secrets.sops.yaml ごと作る。
   その namespace に `volsync.backube/privileged-movers: "true"` の注釈があるかを見る(無いと mover が root で動けず、読めないファイルで落ちる)。
   大きくて開いて見るものが無い PVC(録画など)は、ReplicationSource に注釈 `backup.doany.io/restore-check: check-only` を付けると、
