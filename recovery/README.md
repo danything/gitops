@@ -154,7 +154,7 @@ Argo CD が PVC を作ると、VolSync(volume populator)が R2 の `<bucket>/vol
 (`<pvc>-dst` は作られたときの中身を持ち続けるので、戻し直させないと古い中身で埋まる。`WHEN` を今にすれば最新):
 
 ```shell
-NS=xool PVC=xool-db WHEN=2026-11-01T00:00:00Z
+NS=lgtm PVC=lgtm-db WHEN=2026-11-01T00:00:00Z
 kubectl -n $NS patch replicationdestination $PVC-dst --type merge \
   -p "{\"spec\":{\"trigger\":{\"manual\":\"r-$(date +%s)\"},\"restic\":{\"restoreAsOf\":\"$WHEN\"}}}"
 kubectl -n $NS get replicationdestination $PVC-dst -w   # latestImage が変わる(latestMoverStatus が Successful)まで待つ
