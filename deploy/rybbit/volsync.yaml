@@ -42,7 +42,7 @@ metadata:
   namespace: rybbit
 spec:
   trigger:
-    manual: restore-once
+    manual: restore-2026-11-29
   restic:
     repository: volsync-clickhouse-data
     copyMethod: Snapshot
@@ -65,7 +65,7 @@ metadata:
   namespace: rybbit
 spec:
   trigger:
-    manual: restore-once
+    manual: restore-2026-11-29
   restic:
     repository: volsync-postgres-data
     copyMethod: Snapshot
