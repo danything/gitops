@@ -24,7 +24,7 @@ VolSync の Secret(`volsync-<pvc>`。各 namespace の secrets.sops.yaml)も同�
 ## PVC を足すとき・やめるとき
 
 **取る定義はアプリと一緒に置く**(そのアプリのリポジトリの `deploy/volsync.yaml`。gitops の中のアプリは `../<アプリ>/volsync.yaml`)。
-アプリを消せば定義も消えるので、gitops を直す必要は無い。戻すときは各 PVC の `dataSourceRef`(volsync.yaml の `<pvc>-dst`)で、PVC を作ると R2 の最新から埋まる。
+アプリを消せば定義も消えるので、gitops を直す必要は無い。戻すときは各 PVC の `dataSourceRef`(volsync.yaml の `<pvc>-dst`)で、PVC を作ると `<pvc>-dst` が最後に戻した中身で埋まる(入れ直したクラスタなら R2 の最新。今あるクラスタでは先に戻し直させる。../../recovery/README.md の 6)。
 
 - **足す**: アプリの secrets.sops.yaml に `volsync-<pvc>` の secretTemplate(ほかの PVC のものを写してリポジトリだけ変える)、`volsync.yaml` に ReplicationSource・ReplicationDestination(`<pvc>-dst`。
   capacity は PVC と同じ)を 1 組足し、PVC に `dataSourceRef` で `<pvc>-dst` を書く(ほかのアプリの volsync.yaml と pvc.yaml を写す。時刻は [../volsync/application.yaml](../volsync/application.yaml) の一覧の空きを使い、一覧にも足す)。

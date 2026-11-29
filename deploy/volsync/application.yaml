@@ -9,7 +9,7 @@
 # - **スナップショットから取る**(copyMethod: Snapshot。既定の VolumeSnapshotClass `lvm` を使う。bootstrap/storage.yaml)。
 #   止めずに取れて、Postgres・SQLite・RocksDB は crash-consistent なスナップショットから自分で立ち直る
 # - **戻すのは populator**(docs/decisions.md「戻すのが自動になる」)。各 PVC の dataSourceRef が ReplicationDestination `<pvc>-dst` を指し、
-#   PVC を作ると R2 の最新から埋めてから渡す。`<pvc>-dst` は作られたときと `trigger.manual` の値を変えたときに 1 回だけ、
+#   PVC を作ると、`<pvc>-dst` が最後に戻した中身(入れ直したクラスタなら R2 の最新)で埋めてから渡す。`<pvc>-dst` は作られたときと `trigger.manual` の値を変えたときに 1 回だけ、
 #   作業用の PVC `volsync-<pvc>-dst-dest` に戻して、そのスナップショットを latestImage で持つ(中身の分だけ thin プールを使う)。
 #   **作業用の PVC は消さない(cleanupTempPVC: false)。** スナップショットは作業用の LV の上にあり、LVM はスナップショットのある LV を消せない。
 #   消すと PV が Released のまま VolumeFailedDelete(with 1 active snapshots)を出し続け、それを止めようとスナップショットを消すと
