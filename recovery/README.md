@@ -144,26 +144,29 @@ Argo CD が PVC を作ると、VolSync(volume populator)が R2 の `<bucket>/vol
 - denpa-raw は取っていないので空で作る
 - **バックアップがまだ無い PVC**(足したばかりのアプリ)は、リポジトリが空なので空のまま作る
 - 見るところ: `kubectl get pvc -A`(`Pending` が残っていないか)と `kubectl get replicationdestination -A`(`<pvc>-dst` の `latestMoverStatus`)
-- **全部の PVC が Bound になったら、戻すのに使ったスナップショットを消す**(`kubectl get volumesnapshot -A` の `volsync-<pvc>-dst-dest-<時刻>`)。
-  `<pvc>-dst` は戻した中身をスナップショットで持ち続け、LVM はスナップショットのある元のボリュームを消せないので、作業用の PV
-  (`volsync-<pvc>-dst-dest`)が `Released` のまま残り、`VolumeFailedDelete`(`with 1 active snapshots`)を出し続ける
-  (2026-11-02 の入れ直しの 21 個が 11-11 まで残っていた)。スナップショットを消せば PV は数分で消える。thin なので、そこから作った PVC には響かない。
-  消したあとで PVC を作り直すときは、下の手順どおり `<pvc>-dst` に戻し直させてから(消えたスナップショットを指したままだと埋まらない)
+- **戻すのに使ったスナップショットと作業用の PVC は消さない**(`volsync-<pvc>-dst-dest-<時刻>` と `volsync-<pvc>-dst-dest`)。
+  `<pvc>-dst` はこれを latestImage で持ち続け、あとで PVC を作り直したときもここから埋める。消すと latestImage が消えたものを指して埋まらない。
+  作業用の PVC は `cleanupTempPVC: false` で残る(消えると、スナップショットが LV を掴んだまま PV が `Released` で `VolumeFailedDelete` を出し続ける。
+  2026-11-02 の入れ直しのあとそうなり、11-11 にスナップショットを消して直したつもりが、populator が埋められない状態にしていた。11-29 に直した)。
+  thin なので、作業用の PVC・スナップショット・そこから作った PVC は同じ中身を分け合う(増えるのは、そのあとアプリが書き換えた分だけ)
 
 今あるクラスタで PVC を戻すとき(消した・壊した)も同じ仕組みを使う。`<pvc>-dst` に戻したい時刻を入れて戻し直させ、PVC を消して Argo CD に作り直させる
 (`<pvc>-dst` は作られたときの中身を持ち続けるので、戻し直させないと古い中身で埋まる。`WHEN` を今にすれば最新):
 
 ```shell
 NS=lgtm PVC=lgtm-db WHEN=2026-11-01T00:00:00Z
+kubectl -n argocd scale sts/argocd-application-controller --replicas=0   # selfHeal が下の patch と replicas を戻さないように
 kubectl -n $NS patch replicationdestination $PVC-dst --type merge \
   -p "{\"spec\":{\"trigger\":{\"manual\":\"r-$(date +%s)\"},\"restic\":{\"restoreAsOf\":\"$WHEN\"}}}"
 kubectl -n $NS get replicationdestination $PVC-dst -w   # latestImage が変わる(latestMoverStatus が Successful)まで待つ
-kubectl -n argocd scale sts/argocd-application-controller --replicas=0   # selfHeal が replicas を戻さないように
 kubectl -n $NS scale deploy,sts --all --replicas=0
 kubectl -n $NS delete pvc $PVC
 kubectl -n argocd scale sts/argocd-application-controller --replicas=1   # PVC と replicas が戻り、PVC は <pvc>-dst から埋まる
 ```
 
+- **Argo CD を戻すと、`<pvc>-dst` の manual と restoreAsOf が git の値に戻り、`<pvc>-dst` は最新で戻し直す**(git の manual が前に戻したときの値と違うため)。
+  PVC は Pod が付いた時点の latestImage(`WHEN` のもの)から埋まり、戻し直しは mover の起動と restic で数十秒以上かかるので、ふつうは先に埋まる。
+  Argo CD が動いたまま patch すると selfHeal がすぐ戻して `WHEN` が効かないので、止めるのを先にする
 - **入れ直す前は最後に全部取る**(`tools/t.ps1 --admin sh recovery/backup-all.sh`。終わると `manual` を消して Argo CD を戻す)
 - **R2 にあるもの**は R2 の画面か `restic -r <bucket>/volsync/<ns>/<pvc> snapshots`。取るのをやめて PVC だけ残したものはリポジトリを消しておく
 - **PVC の requests が本当の上限**(OpenEBS LVM)。中身が PVC より大きくなっていると埋められない。PVC を大きくしてから作り直す
