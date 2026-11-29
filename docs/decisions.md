@@ -310,7 +310,7 @@ StorageClass を変えた PVC を作り直すだけで中身が埋まるので�
 - **PVC の合計はプールに収める。** 超えて実際に埋まると、PVC の中の残量の見張り(denpa の `disk.ts` など)が鳴る前にプールが埋まり、
   全部の PVC の書き込みが止まる。使用量に比べて大きすぎた PVC(Forgejo・Matrix・Rybbit・AdGuard)を縮め、残りを録画(denpa の encoded)に回した。
   VolSync の `<pvc>-dst` の作業用の PVC(`volsync-<pvc>-dst-dest`。populator の元のスナップショットを持つので残す)は数えない。
-  書くのは戻すときだけで、使うのはそのときのバックアップの大きさ分。見るのは `lvs` の Data%(bootstrap/README.md)
+  書くのは戻すときだけで、使うのは戻した中身(そのときのバックアップ)の大きさ分。PVC を足すと、その中身の分も dst が使うので、PVC の中身の合計の 2 倍がプールに収まるかを `lvs` の Data%(bootstrap/README.md)で見る
 - **snapshot-controller と VolumeSnapshot の CRD は chart の同梱を使わず**、external-snapshotter のタグの URL で入れる(版は `talos.sops.yaml` の先頭)。
   クラスタに 1 つのもので、VolSync も使う
 - **talos-boot が確かめていること**: VG と thin プール(VG の 9 割)、PVC が xfs で bind、VolumeSnapshot が readyToUse、
