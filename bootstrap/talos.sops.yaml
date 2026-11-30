@@ -288,7 +288,9 @@ addresses:
     - address: 240f:6d:842b:1::2/64
 routes:
     # IPv6 の既定経路は RA 由来なので書かない(上の accept_ra とセット)
-    - gateway: 10.0.0.1
+    # IPv4 の既定経路は 2026-12-01 から jcom0 側(au ひかりを 11/30 で解約したため)。厚木で en ひかりが開通したら
+    # `- gateway: 10.0.0.1` をここに戻し、jcom0 の既定経路を消す
+    []
 sops:
     age:
         - enc: |
@@ -315,6 +317,8 @@ addresses:
 routes:
     - destination: 10.10.0.0/24
       gateway: 10.10.0.1
+    # IPv4 の既定経路(2026-12-01 から。bond0 の au ひかりを解約したため。旧居を出る 12/17 まで)
+    - gateway: 10.10.0.1
 sops:
     age:
         - enc: |

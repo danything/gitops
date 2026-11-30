@@ -146,7 +146,7 @@ jobs:
             -netdev hubport,id=hub-up,hubid=0,netdev=up \
             -netdev hubport,id=hub1,hubid=0 -device virtio-net-pci,netdev=hub1,mac=$MAC_ENO1 \
             -netdev hubport,id=hub2,hubid=0 -device virtio-net-pci,netdev=hub2,mac=$MAC_ENO2 \
-            -netdev user,id=lan10,net=10.10.0.0/24,host=10.10.0.1,ipv6=off,restrict=on \
+            -netdev user,id=lan10,net=10.10.0.0/24,host=10.10.0.1,ipv6=off,restrict=off \
             -device virtio-net-pci,netdev=lan10,mac=$MAC_ENO4 \
             -netdev "user,id=wan,net=198.51.100.0/24,host=198.51.100.1,ipv6=off,restrict=on,hostfwd=tcp:127.0.0.1:28443-$WAN_NODE:443,hostfwd=tcp:127.0.0.1:30250-$WAN_NODE:10250" \
             -device virtio-net-pci,netdev=wan,mac=$MAC_WAN \
