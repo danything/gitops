@@ -34,20 +34,21 @@
 # version: v8.7.1
 machine:
     sysctls:
-        # 無いと IPv6 の既定経路が消える(Kubernetes が forwarding=1 にすると accept_ra=1 は RA を無視する)
-        net.ipv6.conf.bond0.accept_ra: "2"
-        # IID を MAC 由来にしない。2(stable-privacy)は stable_secret が無いと書き込みが失敗し続ける
-        net.ipv6.conf.bond0.addr_gen_mode: "3"
-        # SLAAC のアドレスを付けない(あると cloudflare-ddns が静的な ::2 でなくそちらを AAAA に書く)。
-        # RA の既定経路はそのまま受ける。
-        net.ipv6.conf.bond0.autoconf: "0"
+        # IPv6 は外に出る口 1 本だけで使う(2 本で RA を受けると既定経路を奪い合って非対称になる)。
+        # 2026-12-01 から旧居を出る 12/17 まで J:COM 側(eno1)。au ひかり(bond0)は解約したので止める。
+        # en ひかりが開通したら eno1 と bond0 の行を入れ替える。
+        # アドレスは RA のプレフィックス + MAC 由来の IID(EUI-64。addr_gen_mode 0)。プレフィックスをどこにも書かずに済み、
+        # IID は MAC が変わらない限り同じ。一時アドレスではないので cloudflare-ddns(local.iface.stable)がこれを AAAA に書く。
+        # sysctl はカーネルの名前で書くので、別名(jcom0)は使えない。**無い名前の行を残さない**
+        # (KernelParamSpecController がそこで失敗し続け、後から足した sysctl が当たらない。DL360 の eno4 で踏んだ)
+        # accept_ra は 2(Kubernetes が forwarding=1 にすると 1 は RA を無視し、IPv6 の既定経路が消える)
+        net.ipv6.conf.eno1.accept_ra: "2"
+        net.ipv6.conf.eno1.autoconf: "1"
+        net.ipv6.conf.eno1.addr_gen_mode: "0"
+        net.ipv6.conf.bond0.disable_ipv6: "1"
         # Forgejo の Runner(dind)のファイル監視。既定の 128 では EMFILE で落ちる
         fs.inotify.max_user_instances: "8192"
         fs.inotify.max_user_watches: "1048576"
-        # IPv6 は bond0 に一本化する(10.10 側の RA に既定経路を奪われると非対称になる)。
-        # sysctl はカーネルの名前で書くので、別名(jcom0)は使えない。Z440 の内蔵の口(eno1。AMT を 10.10 に出すため)。**無い名前の行を残さない**
-        # (KernelParamSpecController がそこで失敗し続け、後から足した sysctl が当たらない。DL360 の eno4 で踏んだ)
-        net.ipv6.conf.eno1.disable_ipv6: "1"
     network:
         # PV の nodeAffinity(OpenEBS の openebs.io/nodename)が main を指している
         hostname: main
@@ -284,8 +285,7 @@ miimon: 100
 hardwareAddr: e6:2c:1b:1a:a0:39
 addresses:
     - address: 10.0.0.2/24
-    # プレフィックスは ISP 由来で変わりうる(公開は cloudflare-ddns が実際のアドレスで行う)
-    - address: 240f:6d:842b:1::2/64
+    # IPv6 は静的に書かない(RA から SLAAC で取る。上の sysctls)
 routes:
     # IPv6 の既定経路は RA 由来なので書かない(上の accept_ra とセット)
     # IPv4 の既定経路は 2026-12-01 から jcom0 側(au ひかりを 11/30 で解約したため)。厚木で en ひかりが開通したら
