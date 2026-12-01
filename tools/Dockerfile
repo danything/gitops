@@ -3,7 +3,7 @@ FROM oven/bun:1.4.5 AS bun
 
 FROM golang:1.27-trixie AS age
 # renovate: datasource=github-releases depName=FiloSottile/age
-ARG AGE_VERSION=v1.3.2
+ARG AGE_VERSION=v1.4.0
 RUN CGO_ENABLED=0 go install "filippo.io/age/cmd/...@${AGE_VERSION}"
 
 FROM node:26.14.0-trixie-slim
