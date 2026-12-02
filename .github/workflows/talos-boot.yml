@@ -32,8 +32,8 @@ env:
   MAC_WAN: 52:54:00:00:00:05
   TALOSCONFIG: /tmp/out/talosconfig
   KUBECONFIG: /tmp/kubeconfig
-  # 3 枚の NIC の MAC。名前は maintenance mode で MAC から引く(VM の名前は QEMU の挿し方で変わる)
-  MAC_ENO1: 52:54:00:00:00:01
+  # 3 枚の NIC の MAC。名前は maintenance mode で MAC から引く(VM の名前は QEMU の挿し方で変わる)。
+  # MAC_ENO1(bond0 の 1 本目)は bond0 の hardwareAddr と同じにする(下の「版と schematic を読む」が GITHUB_ENV に書く)
   MAC_ENO2: 52:54:00:00:00:02
   MAC_ENO4: 52:54:00:00:00:04
 
@@ -59,6 +59,13 @@ jobs:
           echo "version=$VER" >> "$GITHUB_OUTPUT"
           echo "schematic=$SCH" >> "$GITHUB_OUTPUT"
           echo "k8s=$K8S" >> "$GITHUB_OUTPUT"
+          # bond0 の 1 本目の MAC を bond0 の MAC にしておく。maintenance mode の DHCP で SLIRP の ARP 表に
+          # 「$NODE = 1 本目の MAC」が載り、SLIRP はそれを捨てない。config を当てると 1 本目は bond0 の MAC に変わるので、
+          # 違う MAC だと hostfwd(talosctl・kubectl)が古い MAC に送られて届かない。既定経路が 10.0.0.1 だったころは
+          # ノードが 10.0.0.1 を ARP で引くたびに表が直っていたが、既定経路を jcom0 に替えて(2026-12-01)直らなくなった
+          BOND_MAC=$(yq -r 'select(.kind == "BondConfig") | .hardwareAddr' bootstrap/talos.sops.yaml)
+          [ -n "$BOND_MAC" ] || { echo "::error::BondConfig の hardwareAddr を読めなかった"; exit 1; }
+          echo "MAC_ENO1=$BOND_MAC" >> "$GITHUB_ENV"
 
       - name: QEMU・talosctl・kubectl を入れる
         run: |
@@ -135,6 +142,9 @@ jobs:
           # runner は 16G なので 8G(12G だと runner が苦しい)。bond0(eno1 + eno2)はハブ越しに本番と同じ網の SLIRP へ。
           # dhcpstart は maintenance mode でも hostfwd の宛先に居させるため。ipv4=on は省けない(ipv6=on だけだと IPv4 が無効)。
           # virtio-scsi は /dev/sda に見えるので diskSelector を書き換えずに済む。
+          # 2026-12-01 から本物は IPv4 の既定経路も IPv6(RA と SLAAC)も jcom0(10.10 側)なので、lan10 を外への出口にする。
+          # lan10 の IPv6 のプレフィックスは文書用(J:COM のものは変わりうるので書かない)。10.0 側の RA は残し、
+          # bond0 の disable_ipv6 が効いていること(bond0 にアドレスも既定経路も付かない)を下で見る。
           qemu-system-x86_64 \
             -machine q35,accel=kvm -cpu host -smp 4 -m 8192 \
             -drive if=pflash,format=raw,readonly=on,file=/usr/share/OVMF/OVMF_CODE_4M.fd \
@@ -146,7 +156,7 @@ jobs:
             -netdev hubport,id=hub-up,hubid=0,netdev=up \
             -netdev hubport,id=hub1,hubid=0 -device virtio-net-pci,netdev=hub1,mac=$MAC_ENO1 \
             -netdev hubport,id=hub2,hubid=0 -device virtio-net-pci,netdev=hub2,mac=$MAC_ENO2 \
-            -netdev user,id=lan10,net=10.10.0.0/24,host=10.10.0.1,ipv6=off,restrict=off \
+            -netdev user,id=lan10,net=10.10.0.0/24,host=10.10.0.1,ipv4=on,ipv6=on,ipv6-net=2001:db8:10::/64,ipv6-host=2001:db8:10::1,restrict=off \
             -device virtio-net-pci,netdev=lan10,mac=$MAC_ENO4 \
             -netdev "user,id=wan,net=198.51.100.0/24,host=198.51.100.1,ipv6=off,restrict=on,hostfwd=tcp:127.0.0.1:28443-$WAN_NODE:443,hostfwd=tcp:127.0.0.1:30250-$WAN_NODE:10250" \
             -device virtio-net-pci,netdev=wan,mac=$MAC_WAN \
@@ -163,8 +173,15 @@ jobs:
           echo "  eno1 -> $N1  eno2 -> $N2  eno4 -> $N4"
           [ -n "$N1" ] && [ -n "$N2" ] && [ -n "$N4" ] || { echo "::error::NIC の名前が引けない"; exit 1; }
           # NIC は MAC で選ぶ(LinkAliasConfig)ので、実機の MAC を VM の MAC に差し替える。sysctl はカーネルの名前で書くので名前も
+          # (jcom0 は Z440 では内蔵の口の eno1)
           sed -e "s/30:e1:71:60:fe:a8/$MAC_ENO1/g" -e "s/30:e1:71:60:fe:a9/$MAC_ENO2/g" -e "s/30:e1:71:60:fe:ab/$MAC_ENO4/g" \
-            -e "s/\beno4\b/$N4/g" /tmp/out/controlplane.yaml > /tmp/vm/controlplane.yaml
+            -e "s/net\.ipv\([46]\)\.conf\.eno1\./net.ipv\1.conf.$N4./g" /tmp/out/controlplane.yaml > /tmp/vm/controlplane.yaml
+          # 無い名前の sysctl が残ると KernelParamSpecController がそこで失敗し続け、ほかの sysctl も当たらない(talos.sops.yaml)
+          BAD=$(yq -r 'select(.machine.sysctls) | .machine.sysctls | keys | .[]' /tmp/vm/controlplane.yaml \
+            | grep '^net\.ipv[46]\.conf\.' | cut -d. -f4 | sort -u \
+            | grep -vxF -e all -e default -e bond0 -e "$N1" -e "$N2" -e "$N4" || true)
+          [ -z "$BAD" ] || { echo "::error::VM に無い NIC の sysctl がある: $(echo $BAD)"; exit 1; }
+          echo "JCOM=$N4" >> "$GITHUB_ENV"
           # 4 枚目(外の代わり)に住所を付ける。本物の config には無い
           cat >> /tmp/vm/controlplane.yaml <<YAML
           ---
@@ -300,6 +317,14 @@ jobs:
         timeout-minutes: 4
         run: |
           set -euo pipefail
+          # ノードの公開 IPv6 は jcom0 の SLAAC(talos.sops.yaml の sysctls)。RA を待つ
+          for i in $(seq 24); do
+            V6=$(talosctl get addresses -o json \
+              | jq -rs --arg l "$JCOM" '.[] | select(.spec.linkName == $l and .spec.family == "inet6" and .spec.scope != "link") | .spec.address | sub("/.*"; "")' | head -1)
+            [ -n "$V6" ] && break
+            sleep 5
+          done
+          [ -n "$V6" ] || { echo "::error::$JCOM に IPv6 のアドレスが付かない"; exit 1; }
           cat > /tmp/curl.yaml <<YAML
           apiVersion: v1
           kind: Pod
@@ -314,7 +339,7 @@ jobs:
                 command: [sh, -c]
                 args:
                   - |
-                    for ip in $NODE '[240f:6d:842b:1::2]'; do
+                    for ip in $NODE '[$V6]'; do
                       echo "\$ip \$(curl -sk -o /dev/null -w '%{http_code}' --max-time 10 --connect-to ac.doany.io:443:\$ip:443 https://ac.doany.io/ || true)"
                     done
           YAML
@@ -343,25 +368,38 @@ jobs:
           echo "  bond0 hardwareAddr: $GOT"
 
           # 受信の防火壁は 2026-10-31 から外してある(bootstrap/talos.md)。戻したら、ingress の chain の既定が drop かの検査も戻す(#646)
-          # 以下は forwarding=1 のあとで見ないと意味が無い(talos.sops.yaml の accept_ra)
-          F=$(talosctl read /proc/sys/net/ipv6/conf/bond0/forwarding)
-          [ "$F" = 1 ] || fail "bond0 の forwarding が $F。前提が成り立っていない"
+          # IPv6 は jcom0($JCOM)だけで使う(talos.sops.yaml の sysctls。2026-12-01 から旧居を出る 12/17 まで)。
+          # 以下は forwarding=1 のあとで見ないと意味が無い(accept_ra)
+          F=$(talosctl read "/proc/sys/net/ipv6/conf/$JCOM/forwarding")
+          [ "$F" = 1 ] || fail "$JCOM の forwarding が $F。前提が成り立っていない"
+          A=$(talosctl read "/proc/sys/net/ipv6/conf/$JCOM/accept_ra")
+          [ "$A" = 2 ] || fail "$JCOM の accept_ra が $A(talos.sops.yaml は 2)。sysctl が当たっていない"
+          D=$(talosctl read /proc/sys/net/ipv6/conf/bond0/disable_ipv6)
+          [ "$D" = 1 ] || fail "bond0 の disable_ipv6 が $D(talos.sops.yaml は 1)"
 
-          # グローバルな IPv6 は静的な ::2 だけ(SLAAC は autoconf=0 で止めている)
-          STATIC=$(yq -r 'select(.kind == "BondConfig") | .addresses[].address | select(test(":"))' bootstrap/talos.sops.yaml)
-          GLOBAL=$(talosctl get addresses -o json \
-            | jq -rs '.[] | select(.spec.linkName == "bond0" and .spec.family == "inet6" and .spec.scope != "link") | .spec.address' | sort)
-          echo "  bond0 の IPv6(link-local 以外): $(echo $GLOBAL)"
-          [ "$GLOBAL" = "$STATIC" ] || fail "bond0 のグローバル IPv6 が静的な $STATIC だけになっていない"
+          # 10.0 側の SLIRP も RA を出しているが、bond0 にはグローバルな IPv6 も IPv6 の経路も付かない
+          v6() { talosctl get addresses -o json \
+            | jq -rs --arg l "$1" '.[] | select(.spec.linkName == $l and .spec.family == "inet6" and .spec.scope != "link") | .spec.address' | sort; }
+          B=$(v6 bond0)
+          [ -z "$B" ] || fail "bond0 に IPv6 が付いている($(echo $B))"
 
           # SLIRP の RA は間隔が長いので待つ
           for i in $(seq 24); do
+            J=$(v6 "$JCOM")
             R=$(talosctl get routes -o json \
-              | jq -rs '[.[] | select(.spec.family == "inet6" and .spec.outLinkName == "bond0" and (.spec.dst // "") == "" and .spec.protocol == "ra")] | length')
-            [ "$R" -gt 0 ] && { echo "  IPv6 の既定経路(RA)あり"; exit 0; }
+              | jq -rs --arg l "$JCOM" '[.[] | select(.spec.family == "inet6" and .spec.outLinkName == $l and (.spec.dst // "") == "" and .spec.protocol == "ra")] | length')
+            [ -n "$J" ] && [ "$R" -gt 0 ] && break
             sleep 5
           done
-          fail "bond0 に RA 由来の IPv6 既定経路が無い"
+          echo "  $JCOM の IPv6(link-local 以外): $(echo $J)"
+          [ "$R" -gt 0 ] || fail "$JCOM に RA 由来の IPv6 既定経路が無い"
+          # SLAAC のアドレスは MAC 由来(EUI-64。addr_gen_mode 0)の 1 つだけ。一時アドレスがあると cloudflare-ddns の選び方が揺れる
+          [ "$(echo "$J" | grep -c .)" = 1 ] || fail "$JCOM のグローバル IPv6 が 1 つでない"
+          echo "$J" | grep -q ':ff:fe[0-9a-f]*:[0-9a-f]*/64$' || fail "$JCOM の IPv6 が MAC 由来(EUI-64)でない"
+          R6=$(talosctl get routes -o json \
+            | jq -rs '[.[] | select(.spec.family == "inet6" and .spec.outLinkName == "bond0" and (.spec.dst // "") == "")] | length')
+          [ "$R6" = 0 ] || fail "bond0 に IPv6 の既定経路がある"
+          echo "  IPv6 の既定経路(RA)は $JCOM だけ"
 
       - name: PVC・スナップショット・スナップショットからの戻し
         timeout-minutes: 8
