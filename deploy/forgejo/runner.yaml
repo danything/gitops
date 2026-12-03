@@ -64,7 +64,8 @@ data:
       level: info
     runner:
       # 同時に受けるジョブの数。CPU は余っているので、上限は dind のメモリ(下の limits)で決まる。
-      # 10Gi を 3 本で分けて 1 本あたり 3Gi 強(48GB のころの 28Gi / 8 本とほぼ同じ)。docs/decisions.md「メモリを 32GB に合わせる」
+      # 16Gi を 3 本で共有。1 ジョブの上限を保証するものではないが、通常の build/test に余裕を持たせる。
+      # ノードは 64GB。denpa の 20Gi limit と通常ワークロードを合わせても OS/cache の余白を残す。
       capacity: 3
       timeout: 3h
       labels:
@@ -175,15 +176,12 @@ spec:
           resources:
             requests:
               cpu: 100m
-              memory: 256Mi
+              memory: 4Gi
             # **ジョブのコンテナは全部この中で動く**ので、ここが CI 全体の上限になる。
-            # ノードは 32 GiB(kubelet の予約を引いた allocatable は約 28.2 GiB)で、CI 以外の実使用は 10 GiB ほど(2026-11-20)。
-            # dind と denpa(上限 8Gi)が上限まで使い、ほかが実測どおりのとき、合計は 28 GiB で allocatable がほぼ埋まる
-            # (余りは約 0.2 GiB で、ページキャッシュの余地も無い。10 GiB は実測で、上限ではない)。
-            # ふだんはそこまで重ならない。ここを超えるとノードごと OOM に巻き込むので、
-            # capacity を上げるときは必ず一緒に見る(docs/decisions.md「メモリを 32GB に合わせる」)
+            # 64GB ノードに合わせて 16Gi に拡大。denpa(20Gi)・ほかのワークロードと同時に
+            # 使っても OS とページキャッシュの余白を残す。capacity を増やすときは再計算する。
             limits:
-              memory: 10Gi
+              memory: 16Gi
           securityContext:
             privileged: true
           volumeMounts:
