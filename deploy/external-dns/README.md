@@ -29,7 +29,6 @@ metadata:
 | `ah` | 同じ名前で DoT の 853 | `deploy/adguardhome/httproute.yaml` |
 | `fj` | コンテナイメージの大きな層の push が、無料プランの 100MB の上限に当たる | `deploy/forgejo/httproute.yaml` |
 | `lk` | 通話の合図の WebSocket。音声と映像は 8443 で IP に直接来る | `deploy/matrix/httproute.yaml` |
-| `rv` | Renovate の webhook の受け口。GitHub の送り元はデータセンターの IP で、Cloudflare がチャレンジを返すことがある | `deploy/renovate/hook.yaml` |
 | アプリのもの(例: denpa の `dp` / `dp.l`) | アプリが決める(denpa は映像の配信と遅延。住所の判定が接続元の IP に頼る) | アプリのリポジトリの HTTPRoute の注釈(上)。今あるものは `kubectl get httproute -A` の注釈で見る |
 | `ks` | API サーバ。6443 は Cloudflare が通さない | `pulumi/dns.ts`(HTTPRoute が無い) |
 | `px` | 3proxy。hostPort の 3129 | `pulumi/dns.ts` |
@@ -42,6 +41,7 @@ metadata:
 
 - **オリジンの IP は隠れない。** 直接つなぐ名前と apex が同じ IP を指しているので、得られるのは端での防御(DDoS・WAF)とキャッシュ・集計まで
 - アプリから見える接続元は Cloudflare の IP。本当の接続元は `CF-Connecting-IP`(Rybbit は自分で読む)
+- **直接つなぐ名前は IPv6(AAAA)でしか届かない。** GitHub の webhook は IPv6 に送れない(`failed to connect to host`)ので、GitHub から受けるものは Cloudflare を通す(例: `deploy/renovate/hook.yaml`)。ボット対策のチャレンジは GitHub の webhook には効かなかった(2026-12-04)
 - 応答が 100 秒を超えると 524、リクエストの本文は 100MB まで(無料プラン)
 - SSL は Full (strict)(`pulumi/dns.ts` の zone 設定)。Gateway の Let's Encrypt の証明書で足りる
 - NetBird につないでいる端末は、NetBird の DNS(`pulumi/netbird.ts`)で `*.doany.io` を 10.0.0.2 に引くので Cloudflare を通らない(`nb`・`md`・`autodiscover` を除く)
