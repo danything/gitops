@@ -14,8 +14,9 @@
 # /cache/<owner>-hook を 2 本で触らない)。同じリポジトリのイベントが続けて来ても、DEBOUNCE_MS の間はまとめる。
 # Job は終わって 1 時間で消える(ttlSecondsAfterFinished)。Argo CD は自分が作っていない Job を見ない。
 #
-# 外へは Cloudflare を通さない(GitHub の送り元はデータセンターの IP で、Cloudflare がチャレンジを返すことがある。
-# deploy/external-dns/README.md)。署名の無い・合わない要求は 401 で捨てる。
+# 外へは **Cloudflare を通す**(ワイルドカード。注釈を付けない)。直接つなぐ名前は AAAA しか無く、GitHub の webhook は
+# IPv6 に送れない(2026-12-04 に試して `failed to connect to host`)。Cloudflare のボット対策(データセンターの IP にチャレンジを返す)は
+# GitHub の webhook には効かなかった(同じ日に試して、オリジンまで届いた)。署名の無い・合わない要求は 401 で捨てる。
 apiVersion: v1
 kind: ServiceAccount
 metadata:
@@ -142,9 +143,6 @@ kind: HTTPRoute
 metadata:
   name: renovate-hook
   namespace: renovate
-  annotations:
-    # Cloudflare を通さない(冒頭)。deploy/external-dns/README.md
-    external-dns.kubernetes.io/cloudflare-proxied: "false"
 spec:
   parentRefs:
     - name: doany
