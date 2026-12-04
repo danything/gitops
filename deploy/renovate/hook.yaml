@@ -291,12 +291,16 @@ data:
       if (running.has(owner) || !repos?.size) return;
       pending.delete(owner);
       const list = [...repos];
+      // await の間に次のタイマーが来ても 2 本目を作らないよう、先に印を付ける(終わったかを見る側は名前で GET するので
+      // 印のままのものは飛ばす)
+      running.set(owner, "");
       try {
         const name = await createJob(owner, list);
         running.set(owner, name);
         log("Job", name, "を作った:", list.join(","));
       } catch (e) {
         // 定期の回が拾うので、貯め直さない
+        running.delete(owner);
         log("Job を作れなかった:", owner, list.join(","), String(e));
       }
     };
@@ -310,6 +314,7 @@ data:
     // 走っている Job が終わったら、その間に貯まったものを回す
     setInterval(async () => {
       for (const [owner, name] of running) {
+        if (!name) continue;
         try {
           const done = DRY || finished(await k8s("GET", `/apis/batch/v1/namespaces/${NS}/jobs/${name}`));
           if (!done) continue;
@@ -334,14 +339,17 @@ data:
 
     Bun.serve({
       port: 8080,
-      // GitHub の本文は最大 25MB
-      maxRequestBodySize: 26 * 1024 * 1024,
+      // GitHub の本文の上限は 25MB だが、拾うイベント(push は 20 コミットまで、PR・issue の本文)は数百 KB に収まる。
+      // 直接公開なので、署名を確かめる前に読む量を絞る(大きいものを並べて送られると limits に届く)
+      maxRequestBodySize: 4 * 1024 * 1024,
       async fetch(req) {
         const url = new URL(req.url);
         if (url.pathname === "/healthz") return new Response("ok");
         const platform = url.pathname.slice(1);
         const P = Object.hasOwn(PLATFORMS, platform) ? PLATFORMS[platform] : null;
         if (!P || req.method !== "POST") return new Response("not found", { status: 404 });
+        // 署名の無いものは本文を読まずに断る
+        if (!P.secret || !P.sig(req.headers)) return new Response("bad signature", { status: 401 });
         const body = Buffer.from(await req.arrayBuffer());
         if (!verify(P.secret, body, P.sig(req.headers))) {
           log(platform, "署名が合わない");
