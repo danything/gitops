@@ -433,3 +433,21 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
 
 **メモリを足すなら**: 空きが 4 スロットある。今の Samsung M393A1G43DB1-CRC(DDR4-2400 8GB の ECC RDIMM)と同じものを足す
 (挿す順は [../ROADMAP.md](../ROADMAP.md)「ノード main(HP Z440)」)。足しても上の limits と予約はそのままでよい(余りが増えるだけ)。
+
+## Renovate を速くする(2026-12-04)
+
+前は 15 分おきの CronJob だけで、1 回 6〜7 分(danything の 18 リポジトリが毎回 clone から)。push から Renovate が動くまで最大 20 分ほど。
+**キャッシュを PVC に残し、5 分おき・3 本同時にし、webhook でそのリポジトリだけをすぐ回す**ことにした(中身は [../deploy/renovate/README.md](../deploy/renovate/README.md))。
+
+- 3 本同時は「メモリを 32GB に合わせる」で 2 本に下げたものを戻した。ノードの capacity は 2026-12-04 に 64GB(`kubectl describe node main`)で、
+  使っているのは 7GiB ほど。上の節の limits はそのまま
+- webhook の受け口は、次の候補から自分で書くものを選んだ(GitHub のスター数などは 2026-12-04)
+
+| 候補 | スター | 最後のリリース | ライセンス | 足すもの | 持ち主の手 | 選ばなかった理由 |
+| --- | --- | --- | --- | --- | --- | --- |
+| **自分で書く**(Bun、ConfigMap の 1 ファイル。hook.yaml) | — | — | — | Deployment 1 つ(`oven/bun:*-distroless`、ほかでも使っているイメージ)。依存 0 | 無し | (選んだ)署名・拾うイベント・まとめ方・同時の数を Renovate に合わせて書ける。Job は CronJob の jobTemplate を写すので、イメージや資源は 1 か所 |
+| Mend Renovate Community Edition(mend/renovate-ce-ee) | 330 | 15.13.0(2026-11-30) | 独自(無料だが Mend の利用規約) | Renovate を内に持つサーバー。今の CronJob と置き換え | **Mend にアカウントを作りライセンスキーを取る** | 持ち主の手が要る。中身が閉じていて、run.sh の受け持ち・postUpgradeTasks・Forgejo の扱いを移し直す |
+| Argo Events(argoproj/argo-events) | 2,720 | v1.9.12(2026-12-01) | Apache-2.0 | controller・EventSource・Sensor と EventBus(NATS / JetStream の 3 Pod) | 無し | webhook 1 つに部品が多すぎる。重複をまとめる・owner ごとに 1 本にするのは Sensor で書きにくい |
+| adnanh/webhook(+ kubectl) | 12,247 | 2.8.3(2026-02-12)、Docker Hub `almir/webhook` 214 万 pull | MIT | Go の 1 バイナリ。Job を作るのに kubectl とシェルが要る | 無し | distroless にできない(シェルで kubectl を呼ぶ)。まとめる・待つは自分で書くことになり、結局スクリプトが要る |
+| Tekton Triggers(tektoncd/triggers) | 594 | v0.38.0(2026-11-09) | Apache-2.0 | controller・webhook・interceptors・EventListener | 無し | Tekton の CRD 一式。重複をまとめる仕組みが無い |
+| Knative Eventing(knative/eventing) | 1,565 | v1.24.1(2026-12-01) | Apache-2.0 | Knative の CRD と broker 一式 | 無し | 同上でさらに大きい |
