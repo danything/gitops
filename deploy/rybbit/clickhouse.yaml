@@ -113,7 +113,7 @@ spec:
         fsGroupChangePolicy: OnRootMismatch
       containers:
         - name: clickhouse
-          image: clickhouse/clickhouse-server:26.11.12.3
+          image: clickhouse/clickhouse-server:26.11.13.2
           ports:
             - containerPort: 8123
           env:
