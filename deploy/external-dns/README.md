@@ -33,7 +33,6 @@ metadata:
 | `ks` | API サーバ。6443 は Cloudflare が通さない | `pulumi/dns.ts`(HTTPRoute が無い) |
 | `px` | 3proxy。hostPort の 3129 | `pulumi/dns.ts` |
 | `*.s` | 2 段の名前。無料の証明書は 1 段(`*.doany.io`)しか守れない | `pulumi/dns.ts` |
-| `md` | mado。別の家(JCOM 側)の IP | `pulumi/dns.ts` |
 
 **2 段の名前(`x.y.doany.io`)を新しく作るときは、必ず直接つなぐ側にする。** Cloudflare を通すと TLS が壊れる。
 
@@ -44,14 +43,14 @@ metadata:
 - **直接つなぐ名前は IPv6(AAAA)でしか届かない。** GitHub の webhook は IPv6 に送れない(`failed to connect to host`)ので、GitHub から受けるものは Cloudflare を通す(例: `deploy/renovate/hook.yaml`)。ボット対策のチャレンジは GitHub の webhook には効かなかった(2026-12-04)
 - 応答が 100 秒を超えると 524、リクエストの本文は 100MB まで(無料プラン)
 - SSL は Full (strict)(`pulumi/dns.ts` の zone 設定)。Gateway の Let's Encrypt の証明書で足りる
-- NetBird につないでいる端末は、NetBird の DNS(`pulumi/netbird.ts`)で `*.doany.io` を 10.0.0.2 に引くので Cloudflare を通らない(`nb`・`md`・`autodiscover` を除く)
+- NetBird につないでいる端末は、NetBird の DNS(`pulumi/netbird.ts`)で `*.doany.io` を 10.0.0.2 に引くので Cloudflare を通らない(`nb`・`autodiscover` を除く)
 
 ## 触るもの・触らないもの
 
 ExternalDNS は**自分が作ったレコードにしか触れない**。作ったレコードの隣に所有の印の TXT
 (`_externaldns.<名前>`、owner は `doany`)を置いて見分ける。
 
-- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、apex・`*.doany.io`・`ks`・`px`・`*.s`・`md`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
+- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、apex・`*.doany.io`・`ks`・`px`・`*.s`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
   GitHub の確認用の TXT
 - **印の無い既存のレコードは上書きしない。** 手で作った CNAME を ExternalDNS に移すときは、先に手のレコードを消す
   (消している間もワイルドカードで引けるので、止まらない。Cloudflare を通らない時間が 1 分ほどあるだけ)

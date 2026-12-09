@@ -1,0 +1,141 @@
+# mado(https://github.com/danything/mado。OIDC でログインしてブラウザから RDP・AMT・Talos のダッシュボードを開く)。README.md
+# 前の Gateway(と Cloudflare Tunnel)が https を受け、mado は http の 8080 だけ(`"tls": "proxy"`)。
+# WebTransport(UDP)はトンネルも Gateway も通らないので切り、中継は WebSocket だけ。
+# 秘密(client secret と Talos の talosconfig)は secrets.sops.yaml。mado.json には書かない。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mado
+  namespace: mado
+data:
+  # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
+  #   OD00: J:COM 側の作業用 PC の RDP
+  #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(talosctl は mado のイメージに入っている)
+  mado.json: |
+    {
+      "host": "md.doany.io",
+      "tls": "proxy",
+      "listen": { "http": 8080 },
+      "webtransport": false,
+      "data_dir": "/data",
+      "status": { "port": 0 },
+      "update": { "enabled": false },
+      "oidc": {
+        "issuer": "https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0",
+        "client_id": "b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e",
+        "client_secret_file": "/secrets/client-secret",
+        "required_role": "admin"
+      },
+      "targets": [
+        { "name": "OD00", "host": "10.10.0.2" },
+        { "name": "Z440(AMT)", "type": "amt", "host": "10.10.0.3" },
+        {
+          "name": "Z440(Talos)",
+          "type": "talos",
+          "talosconfig": "/secrets/talosconfig",
+          "node": "10.0.0.2",
+          "endpoints": ["10.0.0.2"],
+          "talosctl": "/usr/local/bin/talosctl"
+        }
+      ]
+    }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: mado
+  namespace: mado
+  annotations:
+    # mado.json と秘密が変わったら入れ替える(talosconfig を作り直したときも)
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: mado
+  template:
+    metadata:
+      labels:
+        app: mado
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        # イメージの利用者 app(runtime-deps の chiseled)
+        runAsUser: 1654
+        runAsGroup: 1654
+        fsGroup: 1654
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mado
+          # distroless(runtime-deps の chiseled)。Native AOT の mado と talosctl だけ。自動更新はしない(版はここで上げる。Renovate)
+          image: ghcr.io/danything/mado:v0.18.0@sha256:a79514eee9a9371dd76c1e61799747f0cfc4014fbb48b0ef7bfedb1fe5bb8b5b
+          env:
+            # talosctl が家のフォルダに書こうとしても、ルートは読み取りだけなので /tmp に向ける
+            - name: HOME
+              value: /tmp
+          ports:
+            - name: http
+              containerPort: 8080
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 48Mi
+            # talosctl dashboard は 1 つ数十 MB。同時に 4 つまで(mado の上限)
+            limits:
+              memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mado
+              readOnly: true
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: config
+          configMap:
+            name: mado
+        # client-secret と talosconfig。mado(uid 1654)だけが読める。Secret のボリュームは tmpfs でノードのディスクには書かれない
+        - name: secrets
+          secret:
+            secretName: mado
+            defaultMode: 0440
+        # セッションの鍵(session.key)。Pod が作り直されるとログインし直しになるだけなので、残さない
+        - name: data
+          emptyDir:
+            sizeLimit: 16Mi
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mado
+  namespace: mado
+spec:
+  selector:
+    app: mado
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
