@@ -40,9 +40,17 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
-    # Talos API(このノード。ダッシュボードと電源の操作)
+    # Talos API(このノード。ダッシュボードと電源の操作)。mado.json の node は 10.0.0.2(bond0)。
+    # Cilium がノードの住所として拾うのは 10.10.0.4(CiliumNode の InternalIP)だけなので、10.0.0.2 が host と見なされない
+    # ときのために CIDR でも書く(host と見なされれば上の toEntities が当たり、CIDR の規則はノードには当たらない)
     - toEntities:
         - host
+      toPorts:
+        - ports:
+            - port: "50000"
+              protocol: TCP
+    - toCIDR:
+        - 10.0.0.2/32
       toPorts:
         - ports:
             - port: "50000"
