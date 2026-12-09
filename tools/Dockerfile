@@ -6,7 +6,7 @@ FROM golang:1.27-trixie AS age
 ARG AGE_VERSION=v1.4.0
 RUN CGO_ENABLED=0 go install "filippo.io/age/cmd/...@${AGE_VERSION}"
 
-FROM node:26.14.0-trixie-slim
+FROM node:26.15.0-trixie-slim
 ARG TARGETARCH
 
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
