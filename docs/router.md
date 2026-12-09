@@ -11,7 +11,7 @@
 | 機種 | au ひかりのホームゲートウェイ **BL1500HM**(KDDI) |
 | 管理画面 | `http://10.0.0.1/`(クイック設定Web。ログインが要る) |
 | 回線 | au ひかり(接続はホームゲートウェイが持つ。IPv6 はネイティブで RA が来る) |
-| 外向きの IPv4 | 固定ではない。cloudflare-ddns が `doany.io` と `nb.origin.doany.io` を追従させる(deploy/cloudflare-ddns/) |
+| 外向きの IPv4 | 固定ではない。cloudflare-ddns が追従させる(deploy/cloudflare-ddns/。下の「家の IP の名前」) |
 | IPv6 | プレフィックス `240f:6d:842b:1::/64`(RA で配られる。**変わりうる**ので、どこにも固定で書かない) |
 | IPv6 の受信 | 「IPv6ホスト公開」の既定は**「遮断」**で、**ノードだけをエントリで公開**(MAC `e6:2c:1b:1a:a0:39`、IPv6 すべて、ポート any。下の「IPv6 はノードだけを公開する」)。IPv6 パケットフィルターは有効で、WAN 側の規則は 0 件 |
 
@@ -50,6 +50,21 @@ fc00::/7・fe80::/10)からは全部。効くのはノード宛てだけで、ho
 通らない(なので 53 番は下の Cilium のポリシーで止めている)。表にポートを足すときは `deploy/cluster/host-firewall.yaml` にも足す。
 Talos の防火壁(`NetworkDefaultActionConfig`)は使わない(Pod からノードの IP の Gateway を捨てる。`bootstrap/talos.md`)。
 家の LAN の IPv6 の GUA はプライベートに入れていないので、LAN からノードの管理の口へは IPv4 で繋ぐ。
+
+## 家の IP の名前
+
+**家の IP を持つのは `home.doany.io`(proxied ではない。cloudflare-ddns が書く)。** 直接つなぐ名前(ExternalDNS の CNAME・`ks`・`px`・`*.s`)は
+ここへ CNAME で向ける。apex と `*.doany.io` は Cloudflare を通す CNAME(pulumi/dns.ts)。apex から分けたのは、apex を
+Cloudflare Tunnel に向け替えても直接つなぐ名前が家の IP を引けるようにするため。`h` は headlamp が使っているので `home`。
+
+apex の A / AAAA(cloudflare-ddns)から移す順番(2026-12)。cloudflare-ddns は外した名前のレコードを消さず、
+Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中で 1 回だけ手で消す。
+
+1. cloudflare-ddns が `home.doany.io` も書く。確かめる: `nslookup -type=AAAA home.doany.io 1.1.1.1` がノードのアドレス
+2. 向け先を `home.doany.io` に替え(dns.ts のワイルドカード・`ks`・`px`・`*.s` と Gateway の注釈)、cloudflare-ddns から apex を外す。
+   確かめる: Argo CD の同期のあと `nslookup -type=CNAME fj.doany.io 1.1.1.1` が `home.doany.io`(ExternalDNS が書き換える)
+3. **手で** Cloudflare の DNS の画面で apex(`doany.io`)の A / AAAA を消す。ここから 4 の `pulumi up` が終わるまで apex(コーポレートサイト・Matrix の `.well-known`)が引けない
+4. すぐに apex の CNAME(dns.ts)の PR をマージする
 
 ## 53 番は外に出さない
 
