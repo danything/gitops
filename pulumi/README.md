@@ -57,8 +57,8 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 
 | トークン(Cloudflare での名前) | 権限 |
 | --- | --- |
-| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + doany.io の Zone / DNS / Zone Settings の Read |
-| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + doany.io の Zone Read / DNS Write / Zone Settings Write |
+| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + **Cloudflare Tunnel Read**(アカウント。[tunnel.ts](tunnel.ts)。2026-12 に足す)+ doany.io の Zone / DNS / Zone Settings の Read |
+| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + **Cloudflare Tunnel Edit**(アカウント。tunnel.ts。2026-12 に足す)+ doany.io の Zone Read / DNS Write / Zone Settings Write |
 
 ## DNS とゾーンの設定
 
@@ -67,6 +67,7 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
   **どちらもここには書かない**(二重に持つと取り合いになる)
+- Cloudflare Tunnel(apex と `*.doany.io` を受ける別の入口)は [tunnel.ts](tunnel.ts)。トンネルの秘密もトークンも state に入れない(Cloudflare に作らせ、読まない)
 - **ワイルドカードは `_` で始まる名前も拾う。** DKIM(`selector1._domainkey`)などを足すときは、明示のレコードで上書きする
 
 ## Cloudflare の通知

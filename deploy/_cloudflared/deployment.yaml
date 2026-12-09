@@ -1,0 +1,65 @@
+# Cloudflare Tunnel のコネクタ。家に受けの口が無い回線(CGNAT)でも、ここから Cloudflare へ出ていく接続で apex と `*.doany.io` を受ける。
+# トンネルと振り分け(→ Gateway)は Cloudflare 側で持つ(pulumi/tunnel.ts)。DNS をトンネルに向けるかは pulumi の `ingress`(docs/router.md「入口を切り替える」)。
+# 向けていない間も動かしておいてよい(DNS が向いていなければ何も来ない)。
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: cloudflared
+  namespace: cloudflared
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  # 1 つ落ちても(入れ替え中も)止まらないように 2 つ。同じトンネルに何本つないでもよい
+  replicas: 2
+  selector:
+    matchLabels:
+      app: cloudflared
+  template:
+    metadata:
+      labels:
+        app: cloudflared
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: cloudflared
+          # distroless(gcr.io/distroless/base-debian13:nonroot)。自動更新はイメージの NO_AUTOUPDATE で止まっている
+          image: cloudflare/cloudflared:2026.12.0
+          args: [tunnel, --no-autoupdate, --metrics, "0.0.0.0:2000", run]
+          env:
+            # トンネルのトークン(secrets.sops.yaml)。Pulumi の state には入れない(pulumi/tunnel.ts)
+            - name: TUNNEL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: cloudflared
+                  key: TUNNEL_TOKEN
+          ports:
+            - name: metrics
+              containerPort: 2000
+          # /ready は Cloudflare への接続が 1 本以上あるときだけ 200。liveness はプロセスだけ見る(/ready だと回線が切れたときに再起動を繰り返す)
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: metrics
+          livenessProbe:
+            httpGet:
+              path: /healthcheck
+              port: metrics
+            initialDelaySeconds: 10
+            periodSeconds: 30
+            failureThreshold: 3
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

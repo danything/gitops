@@ -66,6 +66,17 @@ Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中�
 3. **手で** Cloudflare の DNS の画面で apex(`doany.io`)の A / AAAA を消す。ここから 4 の `pulumi up` が終わるまで apex(コーポレートサイト・Matrix の `.well-known`)が引けない
 4. すぐに apex の CNAME(dns.ts)の PR をマージする
 
+## 入口を切り替える(Cloudflare Tunnel)
+
+受けの口が無い回線(楽天モバイルの CGNAT など)では、apex と `*.doany.io` を Cloudflare Tunnel で受ける。
+トンネルは pulumi/tunnel.ts、コネクタは deploy/cloudflared/(Gateway の Service へ SNI を Host に合わせて渡す)。
+
+使い始め(1 回だけ):
+
+1. Pulumi の API トークンに Cloudflare Tunnel の権限を足す(pulumi/README.md「鍵と state」)。tunnel.ts をマージするとトンネルができる
+2. Cloudflare の画面(Zero Trust → Networks → Tunnels → `doany`)でトークンを見て、`tools/t.ps1 sops edit deploy/_cloudflared/secrets.sops.yaml` で入れ、
+   `git mv deploy/_cloudflared deploy/cloudflared` して push する。画面でコネクタが 2 つ Healthy になるのを確かめる
+
 ## 53 番は外に出さない
 
 DMZ では 53 番も外に届くが、AdGuard Home の Pod の手前で、プライベートのアドレス(家の LAN・NetBird)以外からの 53 番を
