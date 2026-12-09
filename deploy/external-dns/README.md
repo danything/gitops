@@ -9,7 +9,7 @@
 | アプリ | DNS | すること |
 | --- | --- | --- |
 | ほとんど(**Cloudflare を通す**) | `*.doany.io` のワイルドカード(proxied。`pulumi/dns.ts`) | 何もしない |
-| 遅延・通信量・Cloudflare が通さないもの(**直接つなぐ**) | ExternalDNS が作る proxied ではない CNAME(→ `doany.io`) | アプリのリポジトリの HTTPRoute に注釈を付ける |
+| 遅延・通信量・Cloudflare が通さないもの(**直接つなぐ**) | ExternalDNS が作る proxied ではない CNAME(→ `home.doany.io`) | アプリのリポジトリの HTTPRoute に注釈を付ける |
 
 ```yaml
 metadata:
@@ -39,7 +39,7 @@ metadata:
 
 ### Cloudflare を通すときに知っておくこと
 
-- **オリジンの IP は隠れない。** 直接つなぐ名前と apex が同じ IP を指しているので、得られるのは端での防御(DDoS・WAF)とキャッシュ・集計まで
+- **オリジンの IP は隠れない。** 直接つなぐ名前と Cloudflare を通す名前が同じ IP(`home.doany.io`)を指しているので、得られるのは端での防御(DDoS・WAF)とキャッシュ・集計まで
 - アプリから見える接続元は Cloudflare の IP。本当の接続元は `CF-Connecting-IP`(Rybbit は自分で読む)
 - **直接つなぐ名前は IPv6(AAAA)でしか届かない。** GitHub の webhook は IPv6 に送れない(`failed to connect to host`)ので、GitHub から受けるものは Cloudflare を通す(例: `deploy/renovate/hook.yaml`)。ボット対策のチャレンジは GitHub の webhook には効かなかった(2026-12-04)
 - 応答が 100 秒を超えると 524、リクエストの本文は 100MB まで(無料プラン)
@@ -51,7 +51,7 @@ metadata:
 ExternalDNS は**自分が作ったレコードにしか触れない**。作ったレコードの隣に所有の印の TXT
 (`_externaldns.<名前>`、owner は `doany`)を置いて見分ける。
 
-- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、`*.doany.io`・`ks`・`px`・`*.s`・`md`(Pulumi)、apex の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
+- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、`*.doany.io`・`ks`・`px`・`*.s`・`md`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
   GitHub の確認用の TXT
 - **印の無い既存のレコードは上書きしない。** 手で作った CNAME を ExternalDNS に移すときは、先に手のレコードを消す
   (消している間もワイルドカードで引けるので、止まらない。Cloudflare を通らない時間が 1 分ほどあるだけ)

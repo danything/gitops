@@ -6,7 +6,7 @@
 #   - 遅延・通信量・Cloudflare が通さないもの(UDP、853 / 6443 など、100MB を超える上り、2 段の名前)は**直接つなぐ**。
 #     アプリのリポジトリの HTTPRoute に
 #       external-dns.kubernetes.io/cloudflare-proxied: "false"
-#     を付ける。ExternalDNS がそのホストの proxied ではない CNAME(→ doany.io)を作る
+#     を付ける。ExternalDNS がそのホストの proxied ではない CNAME(→ home.doany.io)を作る
 #   - **gitops 側には何も書かない**(アプリを足す・消すのはアプリのリポジトリの PR だけで済む)。
 #     HTTPRoute の無い名前(ks・px・*.s)だけは pulumi/dns.ts に明示する
 #
@@ -16,7 +16,7 @@
 #
 # **ExternalDNS が触るのは自分で作ったレコードだけ。** 作ったレコードの隣に所有の印の TXT
 # (`_externaldns.<名前>`)を置いて見分ける。メール(MX・SPF・DMARC・autodiscover)、ワイルドカード、
-# DDNS(deploy/cloudflare-ddns)が書く apex の A / AAAA は、印が無いので触らない。印は頭に付ける ──
+# DDNS(deploy/cloudflare-ddns)が書く home の A / AAAA は、印が無いので触らない。印は頭に付ける ──
 # Cloudflare は同じ名前に CNAME と TXT を同居させられない。
 #
 # 注釈の接頭辞は v0.22 から `external-dns.kubernetes.io/`(それまでは `external-dns.alpha.kubernetes.io/`)。
