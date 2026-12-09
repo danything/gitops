@@ -78,7 +78,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |
 | [`cloudflare-ddns/`](deploy/cloudflare-ddns/) | DDNS(家の IP を `home.doany.io` に。docs/router.md「家の IP の名前」) |
-| [`_cloudflared/`](deploy/_cloudflared/) | Cloudflare Tunnel のコネクタ(受けの口が無い回線のときの入口。docs/router.md「入口を切り替える」)。トークンを入れるまで動かさない |
+| [`cloudflared/`](deploy/cloudflared/) | Cloudflare Tunnel のコネクタ(受けの口が無い回線のときの入口。docs/router.md「入口を切り替える」) |
 | [`external-dns/`](deploy/external-dns/) | ExternalDNS。**Cloudflare を通すアプリの DNS を、アプリの HTTPRoute の注釈から作る**(gitops には書かない)。直接つなぐアプリはワイルドカードで引ける |
 | [`mta-sts/`](deploy/mta-sts/) | MTA-STS の方針ファイル(`mta-sts.doany.io`)。DANE・TLS-RPT と合わせて、doany.io 宛てのメールのサーバー間の TLS を守る |
 | [`matrix/`](deploy/matrix/) | Matrix のサーバー一式(`m.doany.io`。Web 版の Element は `e.doany.io`、スマホと PC は公式のアプリ)。Tuwunel + hookshot(通知の受け口)+ LiveKit(通話。`lk.doany.io`、hostPort 8443 をルーターで転送)。**使い始めは [deploy/matrix/README.md](deploy/matrix/README.md)** |
@@ -96,7 +96,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 
 **動かしていないもの**は `deploy/_<name>/` に置く。`_` で始まるディレクトリは Argo CD が同期しない
 ([bootstrap/argocd-repos.yaml](bootstrap/argocd-repos.yaml) の `directory.exclude`。全リポジトリ共通の決まり)。
-動かすときは `git mv deploy/_<name> deploy/<name>`。いまは `_cloudflared`(トークン待ち)。
+動かすときは `git mv deploy/_<name> deploy/<name>`。
 
 **アプリの多くはこのリポジトリに無い**(各リポジトリの `deploy/`。上の「仕組み」)。実際の一覧は `kubectl -n argocd get applications`。
 

@@ -74,8 +74,8 @@ Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中�
 使い始め(1 回だけ):
 
 1. Pulumi の API トークンに Cloudflare Tunnel の権限を足す(pulumi/README.md「鍵と state」)。tunnel.ts をマージするとトンネルができる
-2. Cloudflare の画面(Zero Trust → Networks → Tunnels → `doany`)でトークンを見て、`tools/t.ps1 sops edit deploy/_cloudflared/secrets.sops.yaml` で入れ、
-   `git mv deploy/_cloudflared deploy/cloudflared` して push する。画面でコネクタが 2 つ Healthy になるのを確かめる
+2. Cloudflare の画面(Networking → Tunnels → `doany`)でトークンを見て、`tools/t.ps1 sops edit deploy/cloudflared/secrets.sops.yaml` で入れる。
+   画面でコネクタが 2 つ Healthy になるのを確かめる(2026-12-09 に済み)
 
 ## 53 番は外に出さない
 
