@@ -9,6 +9,7 @@ export * from "./entra-smtp.ts";
 export * from "./entra-twenty.ts";
 import "./notifications.ts";
 import "./dns.ts";
+export * from "./tunnel.ts";
 import "./netbird.ts";
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
