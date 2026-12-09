@@ -22,14 +22,13 @@ spec:
         # キーは CLOUDFLARE_API_TOKEN。
         cloudflare:
           existingSecret: cloudflare-ddns-secrets
-        # 家の IP を持つ名前。apex(Cloudflare を通す)から home(通さない。直接つなぐ名前の CNAME の宛先)へ移している途中で、
-        # 移し終えたら doany.io を外す(docs/router.md「家の IP の名前」)。
-        domains: doany.io,home.doany.io
+        # 家の IP を持つ名前(Cloudflare を通さない)。直接つなぐ名前の CNAME と、apex・ワイルドカードの宛先
+        # (docs/router.md「家の IP の名前」)。外した名前のレコードは消さない。
+        domains: home.doany.io
         # 2026-12-01 から一時的に A を書かない。J:COM のルーターの IPv4 の 443 の転送がノードに届かず、Cloudflare が
         # IPv4 で来ると 526・522 になるため、Cloudflare からは IPv6 だけで来させる。転送が直ったらこの行を消す
         ip4Provider: none
-        # 式で名前ごとに決める(apex だけ Cloudflare を通す)
-        proxied: is(doany.io)
+        proxied: "false"
         # AAAA はノードの SLAAC のアドレス(RA のプレフィックス + MAC 由来の IID。bootstrap/talos.sops.yaml)。
         # 外向きの probe が拾う一時アドレスではない。この provider は
         # インタフェースを読んで temporary / deprecated を飛ばす。

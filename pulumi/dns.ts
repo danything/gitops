@@ -1,5 +1,5 @@
 // doany.io の DNS のうち ExternalDNS が作らないものと、ゾーンの設定。
-// アプリごとの名前は ExternalDNS、apex の A / AAAA は cloudflare-ddns が持つ。
+// アプリごとの名前は ExternalDNS、家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns が持つ。
 
 import * as cloudflare from "@pulumi/cloudflare";
 
@@ -10,19 +10,22 @@ const record = (key: string, args: Omit<cloudflare.DnsRecordArgs, "zoneId">, imp
   new cloudflare.DnsRecord(key, { zoneId, ...args }, importId ? { import: `${zoneId}/${importId}` } : undefined);
 
 // --- Web ---------------------------------------------------------------------------------------
+// 家の IP(proxied ではない。cloudflare-ddns が書く)。直接つなぐ名前もワイルドカードもここへ向ける(docs/router.md「家の IP の名前」)
+const HOME = "home.doany.io";
+
 // **Cloudflare を通すのが基本。** 名前を足すだけで Cloudflare 経由で家に来る。
 // 通さないものは個別に proxied ではないレコードを持つ: HTTPRoute のあるもの(nb・ah・fj・lk・dp など)は
 // ExternalDNS が `cloudflare-proxied: "false"` の注釈から作り、無いものは下に明示する(deploy/external-dns/README.md)
-record("wildcard", { name: "*.doany.io", type: "CNAME", content: "doany.io", proxied: true, ttl: 1 }, "22d196005f64645eca6bccefd4e3fdee");
+record("wildcard", { name: "*.doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 }, "22d196005f64645eca6bccefd4e3fdee");
 
 // Cloudflare を通さない名前のうち、HTTPRoute が無い(= ExternalDNS が作れない)もの。ワイルドカードを proxied に
 // するので、明示しないと Cloudflare に吸われる(deploy/external-dns/README.md)
 //   ks: API サーバ。6443 は Cloudflare が通さないポート(CI の cilium-drift.yml が使う)
 //   px: 3proxy。hostPort の 3129 に直接来る
 //   *.s: 2 段の名前(deploy/auth の sub)。Cloudflare の無料の証明書は 1 段しか守れない
-record("ks", { name: "ks.doany.io", type: "CNAME", content: "doany.io", proxied: false, ttl: 1 });
-record("px", { name: "px.doany.io", type: "CNAME", content: "doany.io", proxied: false, ttl: 1 });
-record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: "doany.io", proxied: false, ttl: 1 });
+record("ks", { name: "ks.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
+record("px", { name: "px.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
+record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 
 // mado(ブラウザから RDP する入口)。main が落ちたときの入口なので、JCOM 側の PC(固定 IP)に直接来る(docs/router.md)
 record("md-a", { name: "md.doany.io", type: "A", content: "61.21.173.41", proxied: false, ttl: 1 });
