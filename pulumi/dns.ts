@@ -13,6 +13,8 @@ const record = (key: string, args: Omit<cloudflare.DnsRecordArgs, "zoneId">, imp
 // 家の IP(proxied ではない。cloudflare-ddns が書く)。直接つなぐ名前もワイルドカードもここへ向ける(docs/router.md「家の IP の名前」)
 const HOME = "home.doany.io";
 
+// apex は CNAME(Cloudflare が平らにして A / AAAA で返す)。A / AAAA が残っていると作れない(docs/router.md「家の IP の名前」)
+record("apex", { name: "doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 });
 // **Cloudflare を通すのが基本。** 名前を足すだけで Cloudflare 経由で家に来る。
 // 通さないものは個別に proxied ではないレコードを持つ: HTTPRoute のあるもの(nb・ah・fj・lk・dp など)は
 // ExternalDNS が `cloudflare-proxied: "false"` の注釈から作り、無いものは下に明示する(deploy/external-dns/README.md)

@@ -51,7 +51,7 @@ metadata:
 ExternalDNS は**自分が作ったレコードにしか触れない**。作ったレコードの隣に所有の印の TXT
 (`_externaldns.<名前>`、owner は `doany`)を置いて見分ける。
 
-- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、`*.doany.io`・`ks`・`px`・`*.s`・`md`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
+- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、apex・`*.doany.io`・`ks`・`px`・`*.s`・`md`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
   GitHub の確認用の TXT
 - **印の無い既存のレコードは上書きしない。** 手で作った CNAME を ExternalDNS に移すときは、先に手のレコードを消す
   (消している間もワイルドカードで引けるので、止まらない。Cloudflare を通らない時間が 1 分ほどあるだけ)
