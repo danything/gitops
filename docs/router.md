@@ -81,8 +81,8 @@ Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中�
 PR の preview で apex と `*.doany.io` の CNAME の行き先だけが変わるのを見て、マージする。戻すとき(固定の回線が来たら)は `direct` にする。
 cloudflared は `direct` の間も動かしておいてよい(DNS が向いていなければ何も来ない)。
 
-- **トンネルを通るのは apex と 1 段の `*.doany.io` のうち Cloudflare を通すものだけ。** 直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`ks`・`px`・`*.s`・`md`)は
-  `tunnel` でも `home.doany.io`(`md` は JCOM 側)に直接来るので、**回線が IPv6 で受けられる間しか使えない**
+- **トンネルを通るのは apex と 1 段の `*.doany.io` のうち Cloudflare を通すものだけ。** 直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`ks`・`px`・`*.s`)は
+  `tunnel` でも `home.doany.io` に直接来るので、**回線が IPv6 で受けられる間しか使えない**
 - 無料プランの上限はトンネルでも同じ(本文 100MB・応答 100 秒)
 - CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
 
@@ -135,5 +135,6 @@ Web も、AdGuard を使う端末(端末側で指定したもの・NetBird の�
 | IPv6 | **外からの接続を何も止めない。** au 側の `main` から、この LAN の PC の IPv6 に TCP でつながった。守っているのは各機器のファイアウォールだけ |
 | Guard | アプリの「Remote Access Protection」は無効にしておく(有効だと、転送したポートも許可するまで止まる) |
 
-**アプリで 10.10.0.2(OD00)を予約し、TCP 80 / 443 をそこへ転送している。** `main` が落ちたときの入口の
-[mado](../mado/)(`md.doany.io`)のため。
+**アプリで 10.10.0.2(OD00)を予約し、TCP 80 / 443 をそこへ転送している。** 2026-12 まで OD00 で動かしていた
+mado(`md.doany.io`)のため。mado はクラスタに移した([../deploy/mado/README.md](../deploy/mado/README.md))ので、
+今はどの名前もここに向いていない(OD00 の Windows のサービスを片付けるときに転送も外す)。

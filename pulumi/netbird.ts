@@ -58,10 +58,7 @@ record("wildcard-s", "*.s.doany.io", "A", "10.0.0.2", "db2rsg74p630008pv8ag");
 record("nb", "nb.doany.io", "CNAME", "nb.origin.doany.io", "db2rtjf4p630008pv9s0", { aliases: [{ name: "nb-a" }] });
 
 // 家の Gateway に無い名前は、ワイルドカードに吸われないよう外向きと同じ先を書く (dns.ts と揃える)。
-// md.doany.io は JCOM 側の PC の mado (../mado/)。NetBird につないだまま開けなかった (2026-10-30)
-record("md-a", "md.doany.io", "A", "61.21.173.41", null);
-record("md-aaaa", "md.doany.io", "AAAA", "2405:1201:5201:3a00::2", null);
-// Outlook の自動設定 (Microsoft 365)
+// Outlook の自動設定 (Microsoft 365)。md.doany.io (mado) はクラスタに移したのでワイルドカードのまま (deploy/mado/)
 record("autodiscover", "autodiscover.doany.io", "CNAME", "autodiscover.outlook.com", null);
 
 // --- 自宅の LAN への経路 -------------------------------------------------------------------------------

@@ -1,0 +1,43 @@
+# 一度きりの確かめ(次の PR で消す)。mado の Pod と同じノードの Pod から、targets の先に TCP でつながるかをログに書く。
+# とくに Z440 の AMT(10.10.0.3)は NIC を OS と共用しているので、同じ機械の OS(Pod)からは届かないかもしれない
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: mado-probe
+  namespace: mado
+spec:
+  backoffLimit: 0
+  template:
+    metadata:
+      labels:
+        app: mado-probe
+    spec:
+      restartPolicy: Never
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: probe
+          image: busybox:1.38
+          command:
+            - sh
+            - -c
+            - |
+              for t in 10.10.0.3:16992 10.10.0.3:16994 10.10.0.2:3389 10.0.0.2:50000 10.10.0.4:50000; do
+                if nc -z -w 5 "${t%:*}" "${t#*:}"; then echo "$t open"; else echo "$t unreachable"; fi
+              done
+          resources:
+            requests:
+              cpu: 10m
+              memory: 8Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]

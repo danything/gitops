@@ -1,0 +1,65 @@
+# mado に届いてよいのは Gateway(Envoy)と、ノード(kubelet の probe)だけ。
+# 出ていく先は、ログイン(Entra)と mado.json の targets だけに絞る。mado はブラウザが選んだ先に中継するので、
+# 万一 mado が破られても、LAN のほかの機械やノードのほかの口には届かないようにする。targets を足すときはここにも足す。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mado
+  namespace: mado
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mado
+  ingress:
+    - fromEntities:
+        - ingress
+        - host
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+  egress:
+    # 名前を引く。toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    # OIDC(探す文書・トークン・鍵)は全部 login.microsoftonline.com
+    - toFQDNs:
+        - matchName: login.microsoftonline.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # Talos API(このノード。ダッシュボードと電源の操作)
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "50000"
+              protocol: TCP
+    # OD00 の RDP
+    - toCIDR:
+        - 10.10.0.2/32
+      toPorts:
+        - ports:
+            - port: "3389"
+              protocol: TCP
+    # Z440 の AMT(WS-Man と SOL などのリダイレクト)
+    - toCIDR:
+        - 10.10.0.3/32
+      toPorts:
+        - ports:
+            - port: "16992"
+              protocol: TCP
+            - port: "16994"
+              protocol: TCP
