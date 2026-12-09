@@ -62,7 +62,7 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 
 ## DNS とゾーンの設定
 
-[dns.ts](dns.ts)。doany.io の DNS のうち **ExternalDNS が作らないもの**(ワイルドカード・メール・CAA・ドメインの確認)と、
+[dns.ts](dns.ts)。doany.io の DNS のうち **ExternalDNS が作らないもの**(apex・ワイルドカード・メール・CAA・ドメインの確認)と、
 ゾーンの設定(SSL・常に HTTPS・最低の TLS の版・HSTS)。
 
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
