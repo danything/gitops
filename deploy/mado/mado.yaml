@@ -1,4 +1,4 @@
-# mado(https://github.com/danything/mado。OIDC でログインしてブラウザから RDP・AMT・Talos のダッシュボードを開く)。README.md
+# mado(https://github.com/danything/mado。OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く)。README.md
 # 前の Gateway(と Cloudflare Tunnel)が https を受け、mado は http の 8080 だけ(`"tls": "proxy"`)。
 # WebTransport(UDP)はトンネルも Gateway も通らないので切り、中継は WebSocket だけ。
 # 秘密(client secret と Talos の talosconfig)は secrets.sops.yaml。mado.json には書かない。
@@ -9,7 +9,7 @@ metadata:
   namespace: mado
 data:
   # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
-  #   OD00: J:COM 側の作業用 PC の RDP
+  #   OD00: J:COM 側の作業用 PC の RDP。今は DHCP の 10.10.0.196(予約の 10.10.0.2 が効いていない。README.md「つなぐ先」)
   #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(talosctl は mado のイメージに入っている)
   mado.json: |
     {
@@ -27,8 +27,7 @@ data:
         "required_role": "admin"
       },
       "targets": [
-        { "name": "OD00", "host": "10.10.0.2" },
-        { "name": "Z440(AMT)", "type": "amt", "host": "10.10.0.3" },
+        { "name": "OD00", "host": "10.10.0.196" },
         {
           "name": "Z440(Talos)",
           "type": "talos",

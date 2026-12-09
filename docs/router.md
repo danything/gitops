@@ -138,3 +138,6 @@ Web も、AdGuard を使う端末(端末側で指定したもの・NetBird の�
 **アプリで 10.10.0.2(OD00)を予約し、TCP 80 / 443 をそこへ転送している。** 2026-12 まで OD00 で動かしていた
 mado(`md.doany.io`)のため。mado はクラスタに移した([../deploy/mado/README.md](../deploy/mado/README.md))ので、
 今はどの名前もここに向いていない(OD00 の Windows のサービスを片付けるときに転送も外す)。
+**2026-12-09 の時点で予約が効いておらず、OD00 は DHCP の 10.10.0.196 になっている**(10.10.0.2 には誰もいない)。
+予約を今の NIC に付け直すまで、mado の OD00 の先は 10.10.0.196 にしてある([../deploy/mado/README.md](../deploy/mado/README.md)「つなぐ先」)。
+`*.s.doany.io` の中継先(`deploy/auth/sub-backend.yaml` の 10.10.0.2)も同じく届かない。
