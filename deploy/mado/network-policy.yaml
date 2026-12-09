@@ -47,19 +47,11 @@ spec:
         - ports:
             - port: "50000"
               protocol: TCP
-    # OD00 の RDP
+    # OD00 の RDP(今は DHCP の 10.10.0.196。mado.yaml)。
+    # Z440 の AMT(10.10.0.3)は入れない: AMT は OS と NIC を共用していて、同じ機械の Pod からは届かない(README.md)
     - toCIDR:
-        - 10.10.0.2/32
+        - 10.10.0.196/32
       toPorts:
         - ports:
             - port: "3389"
-              protocol: TCP
-    # Z440 の AMT(WS-Man と SOL などのリダイレクト)
-    - toCIDR:
-        - 10.10.0.3/32
-      toPorts:
-        - ports:
-            - port: "16992"
-              protocol: TCP
-            - port: "16994"
               protocol: TCP
