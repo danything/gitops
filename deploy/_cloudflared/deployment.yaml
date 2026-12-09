@@ -40,14 +40,14 @@ spec:
           ports:
             - name: metrics
               containerPort: 2000
-          # /ready は Cloudflare への接続が 1 本以上あるときだけ 200
+          # /ready は Cloudflare への接続が 1 本以上あるときだけ 200。liveness はプロセスだけ見る(/ready だと回線が切れたときに再起動を繰り返す)
           readinessProbe:
             httpGet:
               path: /ready
               port: metrics
           livenessProbe:
             httpGet:
-              path: /ready
+              path: /healthcheck
               port: metrics
             initialDelaySeconds: 10
             periodSeconds: 30
