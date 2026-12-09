@@ -26,7 +26,8 @@ spec:
         # (docs/router.md「家の IP の名前」)。外した名前のレコードは消さない。
         domains: home.doany.io
         # 2026-12-01 から一時的に A を書かない。J:COM のルーターの IPv4 の 443 の転送がノードに届かず、Cloudflare が
-        # IPv4 で来ると 526・522 になるため、Cloudflare からは IPv6 だけで来させる。転送が直ったらこの行を消す
+        # IPv4 で来ると 526・522 になるため、Cloudflare からは IPv6 だけで来させる。転送が直ったらこの行を消す。
+        # CGNAT の回線(楽天モバイル)の間も消さない(IPv4 は家に届かない。docs/router.md「入口を切り替える」)
         ip4Provider: none
         proxied: "false"
         # AAAA はノードの SLAAC のアドレス(RA のプレフィックス + MAC 由来の IID。bootstrap/talos.sops.yaml)。

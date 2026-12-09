@@ -77,6 +77,15 @@ Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中�
 2. Cloudflare の画面(Networking → Tunnels → `doany`)でトークンを見て、`tools/t.ps1 sops edit deploy/cloudflared/secrets.sops.yaml` で入れる。
    画面でコネクタが 2 つ Healthy になるのを確かめる(2026-12-09 に済み)
 
+**切り替えは [pulumi/Pulumi.prod.yaml](../pulumi/Pulumi.prod.yaml) の `doany-cloudflare:ingress` の 1 行**(`tunnel` / `direct`、無ければ `direct`)。
+PR の preview で apex と `*.doany.io` の CNAME の行き先だけが変わるのを見て、マージする。戻すとき(固定の回線が来たら)は `direct` にする。
+cloudflared は `direct` の間も動かしておいてよい(DNS が向いていなければ何も来ない)。
+
+- **トンネルを通るのは apex と 1 段の `*.doany.io` のうち Cloudflare を通すものだけ。** 直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`ks`・`px`・`*.s`・`md`)は
+  `tunnel` でも `home.doany.io`(`md` は JCOM 側)に直接来るので、**回線が IPv6 で受けられる間しか使えない**
+- 無料プランの上限はトンネルでも同じ(本文 100MB・応答 100 秒)
+- CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
+
 ## 53 番は外に出さない
 
 DMZ では 53 番も外に届くが、AdGuard Home の Pod の手前で、プライベートのアドレス(家の LAN・NetBird)以外からの 53 番を
