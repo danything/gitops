@@ -1,16 +1,17 @@
 # 一度きりの確かめ(次の PR で消す)。mado の Pod と同じノードの Pod から、targets の先に TCP でつながるかをログに書く。
-# とくに Z440 の AMT(10.10.0.3)は NIC を OS と共用しているので、同じ機械の OS(Pod)からは届かないかもしれない
+# 1 回目(#1111)で 10.10 側(AMT と OD00 の RDP)に届かなかったので、10.10 側のほかの口(OD00 の mado の 80 / 443 は
+# どこからでも受ける、ルーター)と 10.0 側のルーターも見て、届かないのが 10.10 側への道か相手の防火壁かを分ける
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: mado-probe
+  name: mado-probe-2
   namespace: mado
 spec:
   backoffLimit: 0
   template:
     metadata:
       labels:
-        app: mado-probe
+        app: mado-probe-2
     spec:
       restartPolicy: Never
       automountServiceAccountToken: false
@@ -27,7 +28,7 @@ spec:
             - sh
             - -c
             - |
-              for t in 10.10.0.3:16992 10.10.0.3:16994 10.10.0.2:3389 10.0.0.2:50000 10.10.0.4:50000; do
+              for t in 10.10.0.3:16992 10.10.0.2:3389 10.10.0.2:443 10.10.0.2:80 10.10.0.1:80 10.0.0.1:80; do
                 if nc -z -w 5 "${t%:*}" "${t#*:}"; then echo "$t open"; else echo "$t unreachable"; fi
               done
           resources:
