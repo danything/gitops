@@ -25,9 +25,11 @@ record("wildcard", { name: "*.doany.io", type: "CNAME", content: HOME, proxied: 
 //   ks: API サーバ。6443 は Cloudflare が通さないポート(CI の cilium-drift.yml が使う)
 //   px: 3proxy。hostPort の 3129 に直接来る
 //   *.s: 2 段の名前(deploy/auth の sub)。Cloudflare の無料の証明書は 1 段しか守れない
+//   nb.origin: NetBird の DNS の中の nb.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird のゾーンのワイルドカードに当たらない
 record("ks", { name: "ks.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("px", { name: "px.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
+record("nb-origin", { name: "nb.origin.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 
 // mado(ブラウザから RDP する入口)。main が落ちたときの入口なので、JCOM 側の PC(固定 IP)に直接来る(docs/router.md)
 record("md-a", { name: "md.doany.io", type: "A", content: "61.21.173.41", proxied: false, ttl: 1 });
