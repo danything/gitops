@@ -1,9 +1,10 @@
 # 家の入口の中継 VM(Azure)
 
 2026-12-17 から家の回線が楽天モバイル(CGNAT)になり、外から家へは IPv4 も IPv6 も届かなくなる。
-Web(apex と 1 段の proxied な名前)は Cloudflare Tunnel で受ける(docs/router.md「入口を切り替える」)が、
+Web(apex と 1 段の proxied な名前)は今は Cloudflare Tunnel で受けているが(docs/router.md「入口を切り替える」)、
 **直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`*.s` など、`home.doany.io` への CNAME)は届かない。**
 NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる。これを Azure の小さな VM で受けて家へ渡す。
+Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel はやめる(下の「Web も VM で受ける」)。
 
 ```
 客 ── VM の公開 IP(v4 / v6、静的)── nftables: DNAT + SNAT ── WireGuard(家から張る。keepalive 25 秒)── ノード main の wg0
@@ -23,6 +24,35 @@ NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる
   LiveKit のログの客の IP も)。送り元を保つのは後回し
 - wg のアドレス(`198.18.0.0/30`・`2001:2::/64`。ベンチマーク用でインターネットに経路が無い)は、host-firewall が内側と見なす
   10/8・100.64/10・fc00::/7 と、AdGuard が 53 番を通す 172.16/12・192.168/16 の外。SNAT 中に外の通信が内側扱いにならないため
+
+## Web(Cloudflare を通す名前)も VM で受ける
+
+持ち主の判断(2026-12-10)で **Cloudflare Tunnel はやめる**。apex と 1 段の proxied な名前も VM の 443 で受け、cloudflared を外す。
+DNS は今の `ingress: direct`(apex と `*.doany.io` を proxied の CNAME で `home.doany.io` へ)に戻すだけで、
+`home.doany.io` が VM を指していれば Cloudflare は VM へ取りに来る。**新しい仕組みは要らない。**
+
+| | A. proxied のまま(採る) | B. DNS だけ(grey cloud) |
+| --- | --- | --- |
+| DDoS・CDN のキャッシュ・ボット対策 | 残る | 無くなる |
+| VM から外への転送量 | キャッシュに当たった分は減る | 全部 VM から出る(100 GB を超えた分 $0.12/GB) |
+| ゾーンの設定(HSTS・always_use_https・min TLS) | 効く(dns.ts) | 効かない。80 番の転送(redirect-https)と HSTS を Gateway で持ち、VM で 80 も開ける |
+| 上限 | 本文 100MB・応答 100 秒(無料プラン。トンネルと同じ) | 無い |
+| GitHub の webhook(IPv4 だけ。rv・m.doany.io/webhook) | 今と同じ(チャレンジは webhook に効かなかった。deploy/renovate/hook.yaml) | 届く(VM に v4 がある) |
+| 客の IP | アプリには `198.18.0.1` に見える(VM の SNAT。トンネルの前の direct と同じく本当の IP は `CF-Connecting-IP` だけ) | 同じく `198.18.0.1` |
+| 証明書 | 今のまま(`doany-wildcard` = `doany.io` と `*.doany.io` の DNS-01。Cloudflare の `ssl: strict` がこれを確かめる) | 今のまま |
+
+**VM の 443 を Cloudflare の IP の範囲だけに絞ることはしない。** 直接つなぐ名前(`nb`・`fj` など)も同じ 443 で受けるので、
+絞ると直接つなぐ名前が死ぬ。別の口(2 つ目の公開 IP か v6 のアドレス)を Cloudflare の範囲だけに開けても、Gateway のリスナーは
+同じ `*.doany.io` なので、1 つ目の口に proxied の名前の SNI で来ればやはり届く(Cloudflare を素通りできる)。
+これはトンネルの前の `direct`(apex を proxied で家の IP へ)と同じ状態。止めたいなら Gateway のリスナーを分けて
+Authenticated Origin Pulls(Cloudflare からの mTLS)を要求する形になるが、今は入れない。
+
+外から呼ばれるもので気にするもの: GitHub App doa-renovate の webhook(`rv.doany.io`)、hookshot(`m.doany.io/webhook/…`)、
+Forgejo の webhook(`rv.doany.io/forgejo`。Forgejo はクラスタの中から出る)。どれも proxied のままなので、Cloudflare から見て今と変わらない。
+Cloudflare Access など、トンネルにしか無い機能は使っていない(pulumi/ に Access のリソースは無い。トンネルの振り分けは Gateway の Service への素通しだけ)。
+
+**PR の順番:** PR 1(VM)→ PR 2(Talos・LiveKit)→ 手順 6(`home: relay`)→ 手順 7(`ingress: direct`)→ 数日見て PR 3(cloudflared・tunnel.ts を外す)。
+PR 3 までは `ingress: tunnel` に戻せば元どおり(cloudflared は動かしたまま)。
 
 ## 費用
 
@@ -119,15 +149,27 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 3. `nslookup -type=A home.doany.io 1.1.1.1` と `-type=AAAA` が VM の IP だけになるのを見る。TTL は 300 秒
 4. 外から `https://fj.doany.io`・NetBird の接続・Element の通話(v4 だけの端末も)・DoT。GitHub Actions の pulumi(v4 だけの runner から nb)も通るようになる
 
-### 7. 戻す
+### 7. Web を VM 経由にする(Cloudflare Tunnel をやめる)
 
+6 が落ち着いてから。`Pulumi.prod.yaml` の `doany-cloudflare:ingress` を `direct` にした PR を出す(1 行)。
+
+1. PR の preview で apex と `*.doany.io` の CNAME の行き先が `<トンネル>.cfargotunnel.com` から `home.doany.io` に変わるだけなのを見て、マージする
+2. 外から: `curl -sI https://doany.io/ | grep -i 'cf-ray\|server'`(Cloudflare が返す)、コーポレートサイト・`/.well-known/matrix/*`・mado・rybbit
+3. GitHub の webhook: GitHub App doa-renovate の Advanced → Recent Deliveries で 1 つ Redeliver して 2xx。hookshot には `curl -X POST` を 1 つ
+4. Cloudflare の画面のトンネル `doany` の流量が 0 に落ちるのを見る。数日このまま置き、何も無ければ PR 3(cloudflared を外す)をマージする
+
+戻す(PR 3 の前): `ingress: tunnel` に戻す PR。cloudflared はまだ動いているのですぐ戻る。
+
+### 8. 戻す
+
+- Web: PR 3 の前なら `ingress: tunnel`。PR 3 の後は、家に受けの口が無い間は VM のほかに戻す先が無い
 - DNS: 6 の PR を revert(`home: ddns` と cloudflare-ddns を戻す)。Pulumi が A / AAAA を消し、cloudflare-ddns が書き直す
 - LiveKit: `node_ip` を消して `use_external_ip: true` に戻す
 - Talos: `WireguardConfig` を消して当てる(残しておいても害は無い。VM が無ければ張れないだけ)
 
-### 8. 固定回線が来たら VM をやめる
+### 9. 固定回線が来たら VM をやめる
 
-1. 7 の順で DNS・LiveKit・Talos を戻し、docs/router.md の手順で家の受けの口を作る
+1. 8 の順で DNS・LiveKit・Talos を戻し(PR 3 の後は apex と `*.doany.io` が常に `home.doany.io` を指すので、そこが家の IP に戻れば Web も家へ行く)、docs/router.md の手順で家の受けの口を作る
 2. `Pulumi.prod.yaml` を `relay: "false"` にする。**公開 IP は `protect` 付き**なので、先に azure.ts の `protect: true` を外す PR を当ててから
 3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)
 4. サブスクリプション: `relaySubscription: "false"` にする前に Alias の `protect` を外す。**Alias を消してもサブスクリプションは残る**ので、
@@ -142,4 +184,6 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 - 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか
 - bootstrap-azure.sh: サブスクリプションの無い az のログインで Alias を作れるか、作った人が Owner になるか、`--target` でも Cloudflare などの provider が鍵を読むか
 - CI の preview(サブスクリプションの Reader)が週次の refresh で Alias を読めるか
+- Cloudflare から VM へ v4 と v6 のどちらで来ても通るか(手順 7。`ssl: strict` で `doany-wildcard` の証明書を確かめる)
+- PR 3 で tunnel.ts を消したとき、cloudflared のつなぎがまだ残っているとトンネルを消せないか(Argo CD が cloudflared を消す前に pulumi up が走る。失敗したら workflow を流し直す)
 - VM の秘密鍵は customData に入るので、VM の中からは IMDS と `/var/lib/cloud/instance/user-data.txt` で読める(22 は開けていないので許容)
