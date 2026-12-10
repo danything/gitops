@@ -1,5 +1,5 @@
 # mado(https://github.com/danything/mado。OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く)。README.md
-# 前の Gateway(と Cloudflare Tunnel)が https を受け、mado は http の 8080 だけ(`"tls": "proxy"`)。
+# 前の Gateway が https を受け、mado は http の 8080 だけ(`"tls": "proxy"`)。
 # WebTransport(UDP)はトンネルも Gateway も通らないので切り、中継は WebSocket だけ。
 # 秘密(client secret と Talos の talosconfig)は secrets.sops.yaml。mado.json には書かない。
 apiVersion: v1

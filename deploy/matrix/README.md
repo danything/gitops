@@ -157,8 +157,8 @@ NAT ループバック(ヘアピン)が要る。家の中だけつながらな�
 ### やっていないこと
 
 - TURN(LiveKit 内蔵のもの)。UDP がだめなときの TCP 8443 で足りる見込み。会社のネットワークなど
-  8443 も塞がれた所からつなぐなら、TURN の TLS(443)が要る。**入れるのは固定回線が来て `ingress: direct` に戻してから**
-  (楽天モバイルの間は外から何も届かず、Cloudflare Tunnel は UDP も生の TLS も通さない。docs/router.md)。
+  8443 も塞がれた所からつなぐなら、TURN の TLS(443)が要る。**入れるのは固定回線が来てから**
+  (楽天モバイルの間は中継 VM が 443 を Gateway に渡しているので、TURN の TLS を足すなら VM の DNAT も分ける。docs/relay.md)。
   443 は Gateway の hostPort なので、LiveKit が直接は持てない。入れるときの手順:
   1. 名前 `turn.doany.io`(直接つなぐ名前。Cloudflare を通さない)と、その証明書(`letsencrypt` の ClusterIssuer の
      Certificate を matrix に。DNS-01)。Gateway の TLS 終端はしない

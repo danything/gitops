@@ -1,7 +1,7 @@
 # 家の入口の中継 VM(Azure)
 
 2026-12-17 から家の回線が楽天モバイル(CGNAT)になり、外から家へは IPv4 も IPv6 も届かなくなる。
-Web(apex と 1 段の proxied な名前)は今は Cloudflare Tunnel で受けているが(docs/router.md「入口を切り替える」)、
+Web(apex と 1 段の proxied な名前)は一時 Cloudflare Tunnel で受けたが、
 **直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`*.s` など、`home.doany.io` への CNAME)は届かない。**
 NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる。これを Azure の小さな VM で受けて家へ渡す。
 Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel はやめる(下の「Web も VM で受ける」)。
@@ -159,6 +159,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 4. Cloudflare の画面のトンネル `doany` の流量が 0 に落ちるのを見る。数日このまま置き、何も無ければ PR 3(cloudflared を外す)をマージする
 
 戻す(PR 3 の前): `ingress: tunnel` に戻す PR。cloudflared はまだ動いているのですぐ戻る。
+**PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)はマージ済み**なので、今は apex と `*.doany.io` が常に `home.doany.io` を指す。
 
 ### 8. 戻す
 

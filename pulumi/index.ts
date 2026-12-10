@@ -9,7 +9,6 @@ export * from "./entra-smtp.ts";
 export * from "./entra-twenty.ts";
 import "./notifications.ts";
 import "./dns.ts";
-export * from "./tunnel.ts";
 import "./netbird.ts";
 export { relayIPv4, relayIPv6, relaySubscriptionId } from "./azure.ts";
 
