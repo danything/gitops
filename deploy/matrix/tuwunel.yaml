@@ -34,8 +34,10 @@ data:
     # フェデレーションしないので鍵の取得先も要らない
     trusted_servers = []
 
-    # Element X(Android)、e.doany.io(自前の Element Web)、app.element.io は、ログインのときの
+    # Element X(Android)と e.doany.io(自前の Element Web)は、ログインのときの
     # 「このアプリを許可しますか」を出さない。iOS のリダイレクト先は未確認なので、iOS では一度だけ許可の画面が出る。
+    # ホストは完全一致で比べる。`element.io` は element.io のホストだけに一致し、app.element.io
+    # (`https://app.element.io/cb`)には一致しないので、app.element.io では許可の画面が出る。
     # Element X Android のリダイレクト先は `io.element.android:/`(ホストの無い private-use scheme)で、scheme の名前と比べる。
     # v2.1.0 はコロン無しの `io.element.android` だけが一致する(src/core/utils/url.rs の redirect_allowlisted)。
     # 次の版からは docs の推奨がコロン付き(scheme だけを指す。コロン無しは同名の https のホストも信用する)なので両方を置く。
@@ -71,7 +73,7 @@ data:
     client_id = "b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e"
     client_secret_file = "/run/secrets/matrix/oidc-client-secret"
     issuer_url = "https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0"
-    callback_url = "https://m.doany.io/_matrix/client/unstable/login/sso/callback/b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e"
+    callback_url = "https://m.doany.io/_tuwunel/sso/callback/b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e"
     # Entra の userinfo には preferred_username が無いので、メールの @ の前を ID にする。
     # メールの無いユーザーは、乱数の ID を作らずにエラーにする
     userid_claims = ["email"]
