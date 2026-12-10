@@ -6,7 +6,6 @@ import * as cloudflare from "@pulumi/cloudflare";
 import * as pulumi from "@pulumi/pulumi";
 
 import { relayEnabled, relayIPv4, relayIPv6 } from "./azure.ts";
-import { tunnelId } from "./tunnel.ts";
 
 const zoneId = process.env.CLOUDFLARE_ZONE_ID;
 if (!zoneId) throw new Error("CLOUDFLARE_ZONE_ID が要る");
@@ -29,18 +28,14 @@ if (home === "relay") {
   record("home-aaaa", { name: HOME, type: "AAAA", content: relayIPv6, proxied: false, ttl: 300 });
 }
 
-// Cloudflare を通す名前(apex とワイルドカード)の入口。Pulumi.prod.yaml の `ingress` で切り替える(docs/router.md「入口を切り替える」)
-//   direct: 家の IP(HOME)。tunnel: Cloudflare Tunnel(tunnel.ts。受けの口が無い回線のとき)
-const ingress = new pulumi.Config().get("ingress") ?? "direct";
-if (ingress !== "direct" && ingress !== "tunnel") throw new Error(`ingress は direct か tunnel: ${ingress}`);
-const web = ingress === "tunnel" ? pulumi.interpolate`${tunnelId}.cfargotunnel.com` : HOME;
-
+// Cloudflare を通す名前(apex とワイルドカード)も `home.doany.io` へ。Cloudflare がそこ(家か中継 VM)の 443 へ取りに来る
+// (Cloudflare Tunnel は 2026-12 にやめた。../docs/relay.md「Web も VM で受ける」)
 // apex は CNAME(Cloudflare が平らにして A / AAAA で返す)。A / AAAA が残っていると作れない(docs/router.md「家の IP の名前」)
-record("apex", { name: "doany.io", type: "CNAME", content: web, proxied: true, ttl: 1 });
+record("apex", { name: "doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 });
 // **Cloudflare を通すのが基本。** 名前を足すだけで Cloudflare 経由で家に来る。
 // 通さないものは個別に proxied ではないレコードを持つ: HTTPRoute のあるもの(nb・ah・fj・lk・dp など)は
 // ExternalDNS が `cloudflare-proxied: "false"` の注釈から作り、無いものは下に明示する(deploy/external-dns/README.md)
-record("wildcard", { name: "*.doany.io", type: "CNAME", content: web, proxied: true, ttl: 1 }, "22d196005f64645eca6bccefd4e3fdee");
+record("wildcard", { name: "*.doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 }, "22d196005f64645eca6bccefd4e3fdee");
 
 // Cloudflare を通さない名前のうち、HTTPRoute が無い(= ExternalDNS が作れない)もの。ワイルドカードを proxied に
 // するので、明示しないと Cloudflare に吸われる(deploy/external-dns/README.md)

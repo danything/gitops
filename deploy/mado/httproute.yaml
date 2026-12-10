@@ -1,5 +1,5 @@
 # 公開経路。証明書は Gateway(deploy/gateway/)のワイルドカード。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す)で、
-# 今は Cloudflare Tunnel から来る(docs/router.md「入口を切り替える」)。NetBird の端末は 10.0.0.2 の Gateway に直接来る。
+# Cloudflare から来る(受けの口が無い間は中継 VM 経由。docs/router.md「受けの口が無い回線のとき」)。NetBird の端末は 10.0.0.2 の Gateway に直接来る。
 apiVersion: gateway.networking.k8s.io/v1
 kind: HTTPRoute
 metadata:
