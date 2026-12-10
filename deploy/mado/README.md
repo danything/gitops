@@ -12,7 +12,7 @@
 | --- | --- |
 | 中身 | ブラウザの中の自前の RDP クライアント(TypeScript)が RDP を話し、mado は Entra の OIDC でのログインの確認と、ブラウザ ↔ つなぐ先の中継だけ。Windows のパスワードは mado に届かない |
 | 動かし方 | [mado.yaml](mado.yaml)。イメージは `ghcr.io/danything/mado`(Native AOT の mado だけの distroless。版は digest で固定し Renovate が上げる。mado の自動更新は Windows のサービスのときだけで、ここでは動かない) |
-| 入口 | Gateway `doany` の `https`(証明書はワイルドカード)→ `mado:8080`(http。`"tls": "proxy"`)。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す。今は Cloudflare Tunnel)。NetBird の端末は 10.0.0.2 の Gateway に直接来る |
+| 入口 | Gateway `doany` の `https`(証明書はワイルドカード)→ `mado:8080`(http。`"tls": "proxy"`)。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す)。NetBird の端末は 10.0.0.2 の Gateway に直接来る |
 | WebTransport | 使わない(UDP はトンネルも Gateway も通らない)。中継は WebSocket だけ |
 | ログイン | Entra の共用のアプリ登録(戻り先 `https://md.doany.io/callback` は [pulumi/entra.ts](../../pulumi/entra.ts))。アプリロール `admin` が無いと入れない(ほかのアプリと共通) |
 | 秘密 | [secrets.sops.yaml](secrets.sops.yaml) の Secret `mado`: `client-secret`(`../auth/secrets.sops.yaml` の `oidc-client-secret` と同じ値)と `talosconfig`。`/secrets` に読み取りだけで置く |
