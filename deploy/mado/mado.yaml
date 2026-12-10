@@ -68,7 +68,7 @@ spec:
       containers:
         - name: mado
           # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。自動更新はしない(版はここで上げる。Renovate)
-          image: ghcr.io/danything/mado:v0.19.0@sha256:adba87073d8cc6c0f7c8ba1ebca83296e86ca62bfa133880e22abe879e9db0f2
+          image: ghcr.io/danything/mado:v0.19.1@sha256:c20f807cd7937402303e63015496b89854526d3208f5e6f69e0de8d9fc2027ea
           ports:
             - name: http
               containerPort: 8080
