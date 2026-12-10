@@ -1,5 +1,5 @@
 # LiveKit(通話の音声と映像を中継するサーバー = SFU。https://github.com/livekit/livekit)。
-# Element Call(Element X と Element Web の通話)が使う。手順は Tuwunel の docs/calls/matrix_rtc.md。
+# Element Call(Element X と Element Web の通話)が使う。手順は Tuwunel の docs/calls/matrix_rtc/native.md(トークンは Tuwunel が出すネイティブモード)。
 #
 # 通り道は 2 つ:
 #   - 合図(WebSocket)と API(Tuwunel が部屋を作る)は lk.doany.io の Gateway 経由(httproute.yaml)。トークンは Tuwunel が出す
