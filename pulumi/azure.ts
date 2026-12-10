@@ -134,8 +134,8 @@ if (subscriptionEnabled) {
 }
 
 function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>, pulumi.Output<string>] {
-  // VM の WireGuard の秘密鍵(state には暗号化されて入る)と、家の側の公開鍵。作り方は README.md「中継 VM」
-  const wgPrivateKey = config.requireSecret("relayWireguardPrivateKey");
+  // 家の側の WireGuard の公開鍵。VM の秘密鍵は VM が最初の起動で作る(Pulumi・customData には入れない)。
+  // VM の公開鍵は Run Command で読む(README.md「中継 VM」)。**VM を作り直すと鍵が変わる**ので、家の peer も直す
   const homePublicKey = config.require("relayHomePublicKey");
   // Azure の Linux VM は鍵かパスワードのどちらかが要る。22 は外に開けないので、実際に使うのは wg の中からだけ
   const sshPublicKey = config.require("relaySshPublicKey");
@@ -214,8 +214,7 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
     opts,
   );
 
-  // 秘密鍵が customData に入るので、VM の中からは IMDS と /var/lib/cloud/instance/user-data.txt で読める(22 は開けていない)
-  const cloudInit = wgPrivateKey.apply((privateKey) => renderCloudInit({ privateKey, homePublicKey }));
+  const cloudInit = renderCloudInit({ homePublicKey });
 
   // customData を変えると VM は作り直しになる(IP・NIC は残る)
   new compute.VirtualMachine(
@@ -239,7 +238,7 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
       osProfile: {
         computerName: "relay",
         adminUsername: "doany",
-        customData: pulumi.secret(cloudInit.apply((s) => Buffer.from(s).toString("base64"))),
+        customData: Buffer.from(cloudInit).toString("base64"),
         linuxConfiguration: {
           disablePasswordAuthentication: true,
           ssh: { publicKeys: [{ path: "/home/doany/.ssh/authorized_keys", keyData: sshPublicKey }] },
@@ -261,12 +260,13 @@ export { azureSubscriptionId };
 // dns.ts が `home.doany.io` に書く。LiveKit の node_ip(../deploy/matrix/livekit.yaml)にも手で写す
 export { relayIPv4, relayIPv6 };
 
-export function renderCloudInit({ privateKey, homePublicKey }: { privateKey: string; homePublicKey: string }): string {
+export function renderCloudInit({ homePublicKey }: { homePublicKey: string }): string {
   const wg0 = `[Interface]
 Address = ${WG.vm4}/${WG.prefix4}, ${WG.vm6}/${WG.prefix6}
 ListenPort = ${WG.port}
 MTU = ${WG.mtu}
-PrivateKey = ${privateKey}
+# 秘密鍵は最初の起動で VM が作る(下の runcmd)
+PostUp = wg set %i private-key /etc/wireguard/private.key
 
 # 家(ノード main)。家が張りに来るので Endpoint は書かない(楽天モバイルの CGNAT で、家の住所は変わる)
 [Peer]
@@ -351,6 +351,7 @@ ${file("/etc/sysctl.d/90-relay.conf", sysctl)}
 ${file("/etc/apt/apt.conf.d/52relay-reboot", apt)}
 ${file("/etc/apt/apt.conf.d/20auto-upgrades", auto)}
 runcmd:
+  - sh -c 'umask 077; [ -s /etc/wireguard/private.key ] || wg genkey > /etc/wireguard/private.key'
   - sysctl --system
   - systemctl enable --now nftables
   - systemctl enable --now wg-quick@wg0

@@ -142,8 +142,7 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 | `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID |
 | `relay` | `true` で VM 一式を作る(`relaySubscription` も要る)。既定 `false`(azure-native も呼ばない。preview が通る) |
 | `home` | `home.doany.io` の A / AAAA を持つもの。`ddns`(既定。cloudflare-ddns)か `relay`(VM の公開 IP を dns.ts が書く) |
-| `relayWireguardPrivateKey` | **secret。** VM の WireGuard の秘密鍵 |
-| `relayHomePublicKey` | 家の側の WireGuard の公開鍵(秘密鍵は `bootstrap/talos.sops.yaml` の `WireguardConfig`) |
+| `relayHomePublicKey` | 家の側の WireGuard の公開鍵(秘密鍵は下の「鍵」) |
 | `relaySshPublicKey` | VM の `doany` の SSH 公開鍵。22 は NSG でも VM の nftables でも外に開けていない(wg の中からだけ) |
 
 - 受けるのは WireGuard(UDP 51820)と、DNAT する TCP 443・853・8443、UDP 443・853・8443-8446 だけ。3129 と 6443 は出さない
@@ -153,26 +152,14 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 - **cloud-init(`customData`)を変えると VM は作り直し。** 公開 IP は別のリソースで `protect` 付きなので残る
 - 版: `@pulumi/azure-native` は `@pulumi/azure-native/{compute,network,resources,subscription,authorization}` をモジュールごとに読む(ルートから読むと全サービスを読む)
 
-### 鍵と config を入れる(持ち主の作業)
+### 鍵
 
-鍵は手元のコンテナ(`tools/t.ps1 bash`)の `/dev/shm` で作り、**表示もコミットもしない**。WireGuard の鍵は X25519 の生の 32 バイトの base64 なので openssl で作れる:
-
-```shell
-cd /dev/shm && umask 077
-for n in vm home; do
-  openssl genpkey -algorithm X25519 -outform DER -out $n.der
-  tail -c 32 $n.der | base64 > $n.key                                             # 秘密鍵
-  openssl pkey -inform DER -in $n.der -pubout -outform DER | tail -c 32 | base64 > $n.pub   # 公開鍵
-done
-cd /repo/pulumi   # pulumi login と PULUMI_CONFIG_PASSPHRASE_FILE は上の「手元で流す」
-pulumi config set --stack prod --secret relayWireguardPrivateKey < /dev/shm/vm.key
-pulumi config set --stack prod relayHomePublicKey "$(cat /dev/shm/home.pub)"
-pulumi config set --stack prod relaySshPublicKey "$(cat ~/.ssh/id_ed25519.pub)"   # 無ければ ssh-keygen -t ed25519
-cat /dev/shm/vm.pub    # 公開鍵は見てよい。bootstrap/talos.sops.yaml の WireguardConfig の peers[].publicKey に
-```
-
-家の側の秘密鍵(`/dev/shm/home.key`)は `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に入れる。
-終わったら `rm /dev/shm/vm.* /dev/shm/home.*`(コンテナを抜ければ消える)。
+- **VM の WireGuard の秘密鍵は VM が最初の起動で作る**(cloud-init の runcmd で `/etc/wireguard/private.key`)。Pulumi にも customData にも入れない。
+  VM を作り直すと鍵が変わるので、家の peer(`bootstrap/talos.sops.yaml` の `WireguardConfig` の `peers[].publicKey`)も直す。公開鍵の読み方:
+  `az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript --scripts "wg show wg0 public-key"`
+- 家の側の鍵は手元のコンテナで作った(2026-12-10)。秘密鍵は `.home/.config/doany/wg-home.key`(git の外。表示しない)。
+  Talos に入れるときに `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に写し、ファイルは消す。公開鍵が `relayHomePublicKey`
+- SSH の鍵は `.home/.ssh/relay_ed25519`(git の外)。公開鍵が `relaySshPublicKey`。22 は wg の中からだけ
 
 ### サブスクリプションと CI の権限(持ち主が az で作った)
 

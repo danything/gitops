@@ -10,8 +10,11 @@ config:
   # CI のアプリ登録(entra-ci.ts)の service principal のオブジェクト ID。apply 用と preview 用
   doany-cloudflare:relayApplyPrincipalId: 7d33dc7d-8a60-4f90-86d8-b22405da8972
   doany-cloudflare:relayPreviewPrincipalId: 287c5bd9-d713-4221-b359-0f9e5d5d4202
-  # relay: VM 一式。true にするときは relayWireguardPrivateKey(secret)・relayHomePublicKey・relaySshPublicKey も要る
-  doany-cloudflare:relay: "false"
+  # relay: VM 一式(VM の wg の秘密鍵は VM が作る。README.md「鍵」)
+  doany-cloudflare:relay: "true"
+  # 家の側の WireGuard の公開鍵と、VM の doany の SSH 公開鍵(どちらも秘密鍵は .home の中)
+  doany-cloudflare:relayHomePublicKey: q75aY5GYDslqg4Jmci5xKeip2WgdYA/KnJAtKA/NyGc=
+  doany-cloudflare:relaySshPublicKey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICe+8NnJJmCHA/aTMyBUbcfbBjsbkcJNW9OW9U+9MNFK doany-relay
   # home.doany.io の A / AAAA を誰が持つか。ddns(cloudflare-ddns)か relay(中継 VM の公開 IP。dns.ts)。
   # relay にする PR で deploy/cloudflare-ddns も外す(../docs/relay.md「DNS を切り替える」)
   doany-cloudflare:home: ddns
