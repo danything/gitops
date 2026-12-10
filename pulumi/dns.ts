@@ -1,9 +1,11 @@
 // doany.io の DNS のうち ExternalDNS が作らないものと、ゾーンの設定。
-// アプリごとの名前は ExternalDNS、家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns が持つ。
+// アプリごとの名前は ExternalDNS、家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns が持つ
+// (中継 VM に切り替えたら、ここが VM の公開 IP を書く。下の `home`)。
 
 import * as cloudflare from "@pulumi/cloudflare";
 import * as pulumi from "@pulumi/pulumi";
 
+import { relayEnabled, relayIPv4, relayIPv6 } from "./azure.ts";
 import { tunnelId } from "./tunnel.ts";
 
 const zoneId = process.env.CLOUDFLARE_ZONE_ID;
@@ -15,6 +17,17 @@ const record = (key: string, args: Omit<cloudflare.DnsRecordArgs, "zoneId">, imp
 // --- Web ---------------------------------------------------------------------------------------
 // 家の IP(proxied ではない。cloudflare-ddns が書く)。直接つなぐ名前もワイルドカードもここへ向ける(docs/router.md「家の IP の名前」)
 const HOME = "home.doany.io";
+
+// `home.doany.io` の A / AAAA を誰が持つか。Pulumi.prod.yaml の `home` で切り替える(../docs/relay.md)
+//   ddns: cloudflare-ddns(家の IP。ここには書かない)。relay: 中継 VM の公開 IP(azure.ts)をここで書く。
+// **relay にする PR では cloudflare-ddns の Application も外す**(両方が書くと取り合いになり、家の古い AAAA が残る)
+const home = new pulumi.Config().get("home") ?? "ddns";
+if (home !== "ddns" && home !== "relay") throw new Error(`home は ddns か relay: ${home}`);
+if (home === "relay") {
+  if (!relayEnabled || !relayIPv4 || !relayIPv6) throw new Error("home: relay には relay: true(中継 VM)が要る");
+  record("home-a", { name: HOME, type: "A", content: relayIPv4, proxied: false, ttl: 300 });
+  record("home-aaaa", { name: HOME, type: "AAAA", content: relayIPv6, proxied: false, ttl: 300 });
+}
 
 // Cloudflare を通す名前(apex とワイルドカード)の入口。Pulumi.prod.yaml の `ingress` で切り替える(docs/router.md「入口を切り替える」)
 //   direct: 家の IP(HOME)。tunnel: Cloudflare Tunnel(tunnel.ts。受けの口が無い回線のとき)

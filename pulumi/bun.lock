@@ -5,6 +5,7 @@
     "": {
       "name": "r2-drift",
       "dependencies": {
+        "@pulumi/azure-native": "3.32.0",
         "@pulumi/azuread": "6.11.2",
         "@pulumi/cloudflare": "6.24.0",
         "@pulumi/netbird": "file:sdks/netbird",
@@ -168,6 +169,8 @@
     "@protobufjs/pool": ["@protobufjs/pool@1.1.0", "", {}, "sha512-0kELaGSIDBKvcgS4zkjz1PeddatrjYcmMWOlAuAPwAeccUrPHdUqo/J6LiymHHEiJT5NrF1UVwxY14f+fy4WQw=="],
 
     "@protobufjs/utf8": ["@protobufjs/utf8@1.1.2", "", {}, "sha512-b1UQwcEZ4yCnMCD8DAL1VlbvBJE9/IX4FTIp7BG1xYpf29SLazLSrqUkj4w7Y5y7cCVP6E5tcqqcI0xemPkHug=="],
+
+    "@pulumi/azure-native": ["@pulumi/azure-native@3.32.0", "", { "dependencies": { "@pulumi/pulumi": "^3.142.0" } }, "sha512-dZttV3BOJR7rvBi0G5DwJNe0/QmpnQRlrlcO4hgcAXrdz93+ISatFjOTEPBX1B4jAk6MWgukws5NkQdr7ecg+g=="],
 
     "@pulumi/azuread": ["@pulumi/azuread@6.11.2", "", { "dependencies": { "@pulumi/pulumi": "^3.142.0" } }, "sha512-n+9Q0onwDJAyg/t+Dn+sYl82uIMa5alCtJKTlGGZd/MB0nKa7GPxgbHDRumIX60lfUGqAVTSHhTo5dGxygexqw=="],
 

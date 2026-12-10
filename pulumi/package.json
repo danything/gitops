@@ -14,6 +14,7 @@
   },
   "main": "index.ts",
   "dependencies": {
+    "@pulumi/azure-native": "3.32.0",
     "@pulumi/azuread": "6.11.2",
     "@pulumi/cloudflare": "6.24.0",
     "@pulumi/netbird": "file:sdks/netbird",

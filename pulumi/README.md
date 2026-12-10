@@ -5,6 +5,7 @@ Cloudflare・Entra ID・NetBird の設定を [Pulumi](https://www.pulumi.com/) �
 - **R2 の `doany-restic`**(restic の置き場)── [index.ts](index.ts)
 - **Entra のアプリ登録(共用の 1 つ)のリダイレクト URI** ── [entra.ts](entra.ts)。
   **アプリを足す・消すときは、そのアプリのマニフェストと同じ PR で entra.ts も直す**
+- **家の入口の中継 VM(Azure)** ── [azure.ts](azure.ts)。`relay: true` のときだけ作る(下の「中継 VM」)
 
 | いつ | 何が起きるか | 鍵 |
 | --- | --- | --- |
@@ -42,8 +43,8 @@ PR を出せる人は、ワークフローを書き換えて state をいじれ�
 読めるだけで変えられない。書けるのは本人だけ、という前提で受け入れている。
 
 state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレーズで暗号化している。
-**state に秘密は入れていない**(アカウント ID は環境変数で渡す)ので、パスフレーズを失くしても
-`pulumi stack init` からやり直せる。`doany-restic` は `import` で取り込み直される。
+**state に入れている秘密は中継 VM の WireGuard の秘密鍵だけ**(secret の config。パスフレーズで暗号化される。下の「中継 VM」)。
+アカウント ID は環境変数で渡す。パスフレーズを失くしても `pulumi stack init` からやり直せる(中継 VM の鍵は作り直して家の側にも入れ直す)。`doany-restic` は `import` で取り込み直される。
 `doany-pulumi` 自体は Pulumi で持っていない(state の置き場を state で持つと鶏卵になる)。
 
 | どこ | 何 |
@@ -126,6 +127,67 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 
 トークンの期限は 365 日 (2026-10-07 に作った)。切れる前に作り直して差し替える。provider は環境変数 `NB_PAT` を読むので、
 **トークンは state に入らない。**
+
+## 中継 VM
+
+[azure.ts](azure.ts)。家の回線が CGNAT(楽天モバイル)の間、直接つなぐ名前(`home.doany.io` への CNAME)を受ける Azure の VM
+(Japan East・`Standard_B2pts_v2`・Debian 13 arm64)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
+家(ノード main)が張りに来る素の WireGuard で渡す。**NetBird は使わない**(nb がこの入口の向こうにいる)。
+切り替えの手順・確かめ方・戻し方は [../docs/relay.md](../docs/relay.md)。
+
+| config(`doany-cloudflare:`) | 中身 |
+| --- | --- |
+| `relay` | `true` で作る。既定 `false`(何も作らず azure-native も呼ばない。サブスクリプションが無くても preview が通る) |
+| `home` | `home.doany.io` の A / AAAA を持つもの。`ddns`(既定。cloudflare-ddns)か `relay`(VM の公開 IP を dns.ts が書く) |
+| `relayWireguardPrivateKey` | **secret。** VM の WireGuard の秘密鍵 |
+| `relayHomePublicKey` | 家の側の WireGuard の公開鍵(秘密鍵は `bootstrap/talos.sops.yaml` の `WireguardConfig`) |
+| `relaySshPublicKey` | VM の `doany` の SSH 公開鍵。22 は NSG でも VM の nftables でも外に開けていない(wg の中からだけ) |
+
+- 受けるのは WireGuard(UDP 51820)と、DNAT する TCP 443・853・8443、UDP 443・853・8443-8446 だけ。3129 と 6443 は出さない
+- wg のアドレスは `198.18.0.1`(VM)/ `198.18.0.2`(家)と `2001:2::1` / `2001:2::2`。**内側と見なすアドレス(10/8・100.64/10・fc00::/7)の外から取る**
+  (SNAT で外の通信が全部このアドレスから来るので、内側にすると外の誰もが家の LAN 扱いになる)
+- VM の管理は `az vm run-command invoke`(Run Command)と serial console(起動の診断を有効にしてある)
+- **cloud-init(`customData`)を変えると VM は作り直し。** 公開 IP は別のリソースで `protect` 付きなので残る
+- 版: `@pulumi/azure-native` は `@pulumi/azure-native/{compute,network,resources}` をモジュールごとに読む(ルートから読むと全サービスを読む)
+
+### 鍵と config を入れる(持ち主の作業)
+
+鍵は手元のコンテナ(`tools/t.ps1 bash`)の `/dev/shm` で作り、**表示もコミットもしない**。WireGuard の鍵は X25519 の生の 32 バイトの base64 なので openssl で作れる:
+
+```shell
+cd /dev/shm && umask 077
+for n in vm home; do
+  openssl genpkey -algorithm X25519 -outform DER -out $n.der
+  tail -c 32 $n.der | base64 > $n.key                                             # 秘密鍵
+  openssl pkey -inform DER -in $n.der -pubout -outform DER | tail -c 32 | base64 > $n.pub   # 公開鍵
+done
+cd /repo/pulumi   # pulumi login と PULUMI_CONFIG_PASSPHRASE_FILE は上の「手元で流す」
+pulumi config set --stack prod --secret relayWireguardPrivateKey < /dev/shm/vm.key
+pulumi config set --stack prod relayHomePublicKey "$(cat /dev/shm/home.pub)"
+pulumi config set --stack prod relaySshPublicKey "$(cat ~/.ssh/id_ed25519.pub)"   # 無ければ ssh-keygen -t ed25519
+cat /dev/shm/vm.pub    # 公開鍵は見てよい。bootstrap/talos.sops.yaml の WireguardConfig の peers[].publicKey に
+```
+
+家の側の秘密鍵(`/dev/shm/home.key`)は `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に入れる。
+終わったら `rm /dev/shm/vm.* /dev/shm/home.*`(コンテナを抜ければ消える)。
+
+### CI の権限(持ち主の作業。サブスクリプションができてから)
+
+CI は今の 2 つのアプリ登録(preview / apply)のまま、Azure の RBAC を足すだけ(OIDC の信頼の設定は entra-ci.ts のものをそのまま使う)。
+**ロールの割り当ては CI の権限では作れない**(作れるようにすると CI が自分に何でも付けられる)ので、持ち主が 1 回だけ手で付ける。
+
+```shell
+SUB=<サブスクリプション ID>
+sed "s/SUBSCRIPTION_ID/$SUB/" azure-ci-role.json > /tmp/role.json
+az role definition create --role-definition @/tmp/role.json
+# apply 用: VM まわりだけの書き込み(azure-ci-role.json。リソースグループ・VNet・NSG・公開 IP・NIC・VM・ディスク)
+az role assignment create --assignee <apply 用のクライアント ID> --role "gitops pulumi relay" --scope /subscriptions/$SUB
+# preview 用: 読むだけ
+az role assignment create --assignee <preview 用のクライアント ID> --role Reader --scope /subscriptions/$SUB
+gh variable set AZURE_SUBSCRIPTION_ID --body "$SUB"   # pulumi.yml の ARM_SUBSCRIPTION_ID
+```
+
+クライアント ID はリポジトリの Variables の `PREVIEW_AZURE_CLIENT_ID` と、Environment `pulumi-apply` の `AZURE_CLIENT_ID`。
 
 ## 手元で流す
 
