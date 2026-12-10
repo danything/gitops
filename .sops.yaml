@@ -11,9 +11,10 @@ creation_rules:
   # 全部が秘密なので丸ごと(CA 一式)
   - path_regex: ^bootstrap/talos-secrets\.sops\.yaml$
     age: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-  # 手で書く machine config。秘密は password の値だけ(fj.doany.io)
+  # 手で書く machine config。秘密は password の値(fj.doany.io)と privateKey の値(中継 VM への WireGuard。docs/relay.md)。
+  # 今のファイルの各ドキュメントの sops: にも同じ encrypted_regex が入っている(sops edit はそちらを使う)
   - path_regex: ^bootstrap/talos\.sops\.yaml$
-    encrypted_regex: ^password$
+    encrypted_regex: ^(password|privateKey)$
     mac_only_encrypted: true
     age: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
   # 秘密を含む chart の値(と、2 つめのドキュメントの Secret)。秘密のキーだけ。キーを足したらここにも足す
