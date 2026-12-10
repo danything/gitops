@@ -11,7 +11,7 @@ import "./notifications.ts";
 import "./dns.ts";
 export * from "./tunnel.ts";
 import "./netbird.ts";
-export { relayIPv4, relayIPv6, relaySubscriptionId } from "./azure.ts";
+export { relayIPv4, relayIPv6, azureSubscriptionId } from "./azure.ts";
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
 if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID が要る");
