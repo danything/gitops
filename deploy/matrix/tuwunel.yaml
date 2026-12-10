@@ -35,8 +35,12 @@ data:
     trusted_servers = []
 
     # Element X(Android)、e.doany.io(自前の Element Web)、app.element.io は、ログインのときの
-    # 「このアプリを許可しますか」を出さない。iOS のリダイレクト先は未確認なので、iOS では一度だけ許可の画面が出る
-    oidc_registration_allowed_redirect_hosts = ["e.doany.io", "element.io", "io.element.android"]
+    # 「このアプリを許可しますか」を出さない。iOS のリダイレクト先は未確認なので、iOS では一度だけ許可の画面が出る。
+    # Element X Android のリダイレクト先は `io.element.android:/`(ホストの無い private-use scheme)で、scheme の名前と比べる。
+    # v2.1.0 はコロン無しの `io.element.android` だけが一致する(src/core/utils/url.rs の redirect_allowlisted)。
+    # 次の版からは docs の推奨がコロン付き(scheme だけを指す。コロン無しは同名の https のホストも信用する)なので両方を置く。
+    # コロン付きが効く版に上げたら、コロン無しを消す
+    oidc_registration_allowed_redirect_hosts = ["e.doany.io", "element.io", "io.element.android", "io.element.android:"]
 
     [global.storage_provider.media.local]
     base_path = "/var/lib/tuwunel/media"

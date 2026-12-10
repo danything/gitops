@@ -157,7 +157,19 @@ NAT ループバック(ヘアピン)が要る。家の中だけつながらな�
 ### やっていないこと
 
 - TURN(LiveKit 内蔵のもの)。UDP がだめなときの TCP 8443 で足りる見込み。会社のネットワークなど
-  8443 も塞がれた所からつなぐなら、TURN の TLS(443)が要る
+  8443 も塞がれた所からつなぐなら、TURN の TLS(443)が要る。**入れるのは固定回線が来て `ingress: direct` に戻してから**
+  (楽天モバイルの間は外から何も届かず、Cloudflare Tunnel は UDP も生の TLS も通さない。docs/router.md)。
+  443 は Gateway の hostPort なので、LiveKit が直接は持てない。入れるときの手順:
+  1. 名前 `turn.doany.io`(直接つなぐ名前。Cloudflare を通さない)と、その証明書(`letsencrypt` の ClusterIssuer の
+     Certificate を matrix に。DNS-01)。Gateway の TLS 終端はしない
+  2. Gateway に `protocol: TLS`・`mode: Passthrough`・443・`hostname: turn.doany.io` のリスナーを足し、TLSRoute で LiveKit の
+     Service の 443 へ渡す(TLS は LiveKit が終える)
+  3. livekit.yaml に `turn: {enabled: true, domain: turn.doany.io, tls_port: 443, cert_file, key_file}`。LiveKit は `tls_port` を
+     そのまま客に教えるので外と同じ 443 にする(Pod の中の 443 なので Gateway の hostPort とはぶつからない。65532 で 1024 未満を
+     開くので `net.ipv4.ip_unprivileged_port_start` の sysctl か `NET_BIND_SERVICE` が要る)。hostPort は付けない。
+     LiveKit から見た送り元は Envoy になる。困るときは `proxy_protocol`(Cilium の Gateway が PROXY ヘッダーを付けられるか先に確かめる)。
+     UDP の TURN(`udp_port`)も使うなら hostPort と `deploy/cluster/host-firewall.yaml`・docs/router.md の表に足す
+  4. 社外の網(スマホの回線で Wi-Fi を切る、など)から Element Call で、TURN の候補でつながるのを確かめる
 - 昔ながらの 1 対 1 の通話(Element Web の「レガシー」)。Element Web は Element Call だけを使う設定
   (`element_call.use_exclusively`)にした。Element X と同じ仕組みに揃える
 
