@@ -11,7 +11,7 @@
 //
 // 2 段に分けて作る。どちらも既定は作らない(preview は Azure を呼ばない)。
 //   relaySubscription: CI のアプリ登録への RBAC(サブスクリプションの中のロールと割り当て)。
-//     サブスクリプション(Doa の MCA の Alias doa-relay)と RBAC は、持ち主が bootstrap-azure.sh(az)で作った。ここは import して持つだけ。
+//     サブスクリプション doa(Doa の MCA。中継以外にも使う汎用のもの。Alias の名前は doa-relay のまま)と RBAC は、持ち主が bootstrap-azure.sh(az)で作った。ここは import して持つだけ。
 //     CI には作る権限も直す権限も無い(apply のロールは Microsoft.Authorization を読むだけ)
 //   relay: その中の VM 一式。CI(OIDC)が当てる
 
@@ -59,14 +59,14 @@ const RELAY_ROLE = "fc9904f6-4950-48fc-813f-c23cafb3454c";
 const APPLY_ASSIGNMENT = "534cdcf1-6fdd-4cac-b19d-a1421d51221e";
 const PREVIEW_ASSIGNMENT = "e5998c2f-a0d5-4426-a581-fa511907ac55";
 
-let relaySubscriptionId: pulumi.Output<string> | undefined;
+let azureSubscriptionId: pulumi.Output<string> | undefined;
 let relayIPv4: pulumi.Output<string> | undefined;
 let relayIPv6: pulumi.Output<string> | undefined;
 
 if (subscriptionEnabled) {
-  // サブスクリプション(Alias doa-relay)は Pulumi の外(bootstrap-azure.sh)。Alias を CI が読めるかが分からず、
+  // サブスクリプション doa(Alias doa-relay)は Pulumi の外(bootstrap-azure.sh)。Alias を CI が読めるかが分からず、
   // 作り直すと別のサブスクリプションになるので、ID だけ受け取る。解約はポータルから
-  const subscriptionId = config.require("relaySubscriptionId");
+  const subscriptionId = config.require("azureSubscriptionId");
   const scope = `/subscriptions/${subscriptionId}`;
   const imp = (kind: string, name: string) => ({ import: `${scope}/providers/Microsoft.Authorization/${kind}/${name}` });
 
@@ -129,7 +129,7 @@ if (subscriptionEnabled) {
     { ...opts, ...imp("roleAssignments", PREVIEW_ASSIGNMENT) },
   );
 
-  relaySubscriptionId = pulumi.output(subscriptionId);
+  azureSubscriptionId = pulumi.output(subscriptionId);
   if (relayEnabled) [relayIPv4, relayIPv6] = createRelay(opts);
 }
 
@@ -255,7 +255,7 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
   return [ip4.ipAddress.apply((a) => a ?? ""), ip6.ipAddress.apply((a) => a ?? "")];
 }
 
-export { relaySubscriptionId };
+export { azureSubscriptionId };
 
 
 // dns.ts が `home.doany.io` に書く。LiveKit の node_ip(../deploy/matrix/livekit.yaml)にも手で写す

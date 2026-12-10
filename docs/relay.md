@@ -119,7 +119,7 @@ VM は客と家の間を中継するので、**家から客への分も、客か
 
 ### 1. サブスクリプションを作る
 
-**済み(2026-12-10)。** 持ち主の az のログインで [pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流して、Alias `doa-relay`
+**済み(2026-12-10)。** 持ち主の az のログインで [pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流して、サブスクリプション doa(Alias `doa-relay`)
 (Doa の billing profile と invoice section の下、Production)・CI への RBAC・リソースプロバイダーの登録まで作った
 ([pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。Pulumi は RBAC を import して持つ。
 **作ったら予算のアラートを付ける**(月 ¥3,000 など)。
@@ -218,7 +218,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 2. `Pulumi.prod.yaml` を `relay: "false"` にする。**公開 IP は `protect` 付き**なので、先に azure.ts の `protect: true` を外す PR を当ててから
 3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)
 4. サブスクリプション: `relaySubscription: "false"` にして RBAC を state から外し(`pulumi state delete` か、消えてもよいなら当てる)、
-   ポータルで doa-relay を取り消す(Alias は Pulumi の外。Alias を消してもサブスクリプションは残る)
+   中継のほかに使っていなければポータルで doa を取り消す(Alias は Pulumi の外。Alias を消してもサブスクリプションは残る)
 
 ## 要検証(まだ誰も試していない)
 

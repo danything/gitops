@@ -131,14 +131,14 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 ## 中継 VM
 
 [azure.ts](azure.ts)。家の回線が CGNAT(楽天モバイル)の間、直接つなぐ名前(`home.doany.io` への CNAME)を受ける Azure の VM
-(Japan East・`Standard_B2pts_v2`・Debian 13 arm64。サブスクリプションは doa-relay)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
+(Japan East・`Standard_B2pts_v2`・Debian 13 arm64。サブスクリプションは汎用の doa)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
 家(ノード main)が張りに来る素の WireGuard で渡す。**NetBird は使わない**(nb がこの入口の向こうにいる)。
 切り替えの手順・確かめ方・戻し方は [../docs/relay.md](../docs/relay.md)。
 
 | config(`doany-cloudflare:`) | 中身 |
 | --- | --- |
 | `relaySubscription` | `true` で CI への RBAC(ロールと割り当て)を import して持つ(下の「サブスクリプションと CI の権限」) |
-| `relaySubscriptionId` | サブスクリプション doa-relay の ID(bootstrap-azure.sh で作った) |
+| `azureSubscriptionId` | Azure のサブスクリプション doa の ID(中継以外にも使う)(bootstrap-azure.sh で作った) |
 | `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID |
 | `relay` | `true` で VM 一式を作る(`relaySubscription` も要る)。既定 `false`(azure-native も呼ばない。preview が通る) |
 | `home` | `home.doany.io` の A / AAAA を持つもの。`ddns`(既定。cloudflare-ddns)か `relay`(VM の公開 IP を dns.ts が書く) |
@@ -176,9 +176,9 @@ cat /dev/shm/vm.pub    # 公開鍵は見てよい。bootstrap/talos.sops.yaml �
 
 ### サブスクリプションと CI の権限(持ち主が az で作った)
 
-サブスクリプション **doa-relay**(`da9443de-6e7b-4e18-861c-404f083451f6`)は、Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の
+Azure のサブスクリプション **doa**(汎用。Alias の名前は `doa-relay`)(`da9443de-6e7b-4e18-861c-404f083451f6`)は、Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の
 billing profile と invoice section「Doa」の下に、持ち主(info@doany.io)が Alias で作った(2026-12-10。従量課金)。
-**サブスクリプションと CI の権限は Pulumi の外**([bootstrap-azure.sh](bootstrap-azure.sh)、az だけ)。Pulumi は `relaySubscriptionId` を受け取り、
+**サブスクリプションと CI の権限は Pulumi の外**([bootstrap-azure.sh](bootstrap-azure.sh)、az だけ)。Pulumi は `azureSubscriptionId` を受け取り、
 ロールと割り当ては `import` して持つ(CI は Microsoft.Authorization を読むだけなので、書き換えられない)。
 
 | 誰に | 何を |
