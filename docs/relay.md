@@ -67,14 +67,14 @@ Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調�
 | 公開 IPv6 | ¥0 | [IPv6 の概要](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/ipv6-overview) |
 | 送信 | 毎月 100 GB まで無料、超えた分 $0.12/GB | [帯域幅](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
 
-**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。**1 年の予約を買えば ≒ $10.7 ≒ ¥1,705/月。**
+**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。1 年の予約を買えば ≒ $10.7 ≒ ¥1,705/月(買わない。下の「予約」)。
 
 ### もっと安くできるか(調べた結果)
 
 | 案 | 月 | 採らない理由 |
 | --- | --- | --- |
 | 今の構成 | $13.93 | |
-| **+ 1 年の予約(月払い)** | **$10.72** | **採る(持ち主が買う)** |
+| + 1 年の予約(月払い) | $10.72 | 採らない(すぐやめる見込み。下の「予約」) |
 | + 3 年の予約 | $9.05 | 解約の手数料が始まると損が大きい(下) |
 | + Savings Plan 1 年 / 3 年 | $11.81 / $10.07 | 解約も交換もできない([Savings Plan の解約](https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/cancel-savings-plan)) |
 | ディスクを Standard HDD S4 に | −$0.86 | HDD の OS ディスクは 2028-09-08 に廃止で、新しく作らないよう案内されている([HDD の OS ディスクの廃止](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-hdd-os-retirement)) |
@@ -93,7 +93,8 @@ Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調�
 
 ### 予約
 
-**VM ができて落ち着いたら、持ち主がポータルで `Standard_B2pts_v2`・Japan East・1 年・月払いの予約を 1 つ買う**(VM の分だけ。ディスクと IP は対象外)。
+**買わない(2026-12-10、持ち主)。** en ひかりが開通したら VM をやめる(下の「9」)ので、従量課金のままにする。
+長く使うことになったら、ポータルで `Standard_B2pts_v2`・Japan East・1 年・月払いの予約を 1 つ買う(VM の分だけ。ディスクと IP は対象外)。
 Pulumi(azure-native)には予約や Savings Plan を買うリソースが無いので、ここには入れない。
 
 - 1 年 $56(月 $4.67)・3 年 $108(月 $3.00)。従量課金 $7.88 と比べ、1 年は 7.1 か月で元が取れる
