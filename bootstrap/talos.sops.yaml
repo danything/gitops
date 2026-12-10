@@ -545,6 +545,8 @@ config:
     evictionSoftGracePeriod:
         memory.available: 1m
     evictionMaxPodGracePeriod: 60
+    # 7 日使われなかったイメージは容量に余裕があっても消す(Renovate や blog の古い版が溜まり続けていた、2026-12-10)
+    imageMaximumGCAge: 168h
 sops:
     age:
         - enc: |
