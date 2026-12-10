@@ -56,19 +56,64 @@ PR 3 までは `ingress: tunnel` に戻せば元どおり(cloudflared は動か�
 
 ## 費用
 
-Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調べた。Japan East、730 時間)。12 か月の無料枠は無料アカウントのもので、ここには無い。
+Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調べた。Japan East、730 時間、$1 ≒ ¥159)。12 か月の無料枠は無料アカウントのもので、ここには無い。
+値段は [Retail Prices API](https://prices.azure.com/api/retail/prices)(`armRegionName eq 'japaneast'`、Linux の `Consumption` と `Reservation`)。
 
-| | 月 | 出典 |
+| | 月 | |
 | --- | --- | --- |
-| VM `Standard_B2pts_v2`(Arm・2 vCPU・1 GiB) | $7.88 ≒ ¥1,254 | [Retail Prices API](https://prices.azure.com/api/retail/prices)(`armRegionName eq 'japaneast'`) |
-| OS ディスク Standard SSD E4(32 GiB。イメージの既定の 30 GB) | $2.40 ≒ ¥382(+ I/O 1 万回 $0.002) | 同上 |
-| 公開 IPv4(Standard・静的) | $3.65 ≒ ¥581 | 同上 |
+| VM `Standard_B2pts_v2`(Arm・2 vCPU・1 GiB) | $7.88 ≒ ¥1,254 | 1 年の予約なら $4.67(下の「予約」) |
+| OS ディスク Standard SSD E4(32 GiB) | $2.40 ≒ ¥382(+ I/O 1 万回 $0.002) | Debian の Azure のイメージが 30 GB なので E4 より小さくできない |
+| 公開 IPv4(Standard・静的) | $3.65 ≒ ¥581 | |
 | 公開 IPv6 | ¥0 | [IPv6 の概要](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/ipv6-overview) |
 | 送信 | 毎月 100 GB まで無料、超えた分 $0.12/GB | [帯域幅](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
 
-**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。B2ats v2(x64)なら VM が $8.98 ≒ ¥1,429。
-B1s は B シリーズ v1 で、新しいサブスクリプションでは作れない([廃止と容量の制限](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions))。
-参考: 無料アカウントなら B2pts v2・B2ats v2 が各 750 時間/月と P6 が 2 台まで無料([無料サービス](https://azure.microsoft.com/ja-jp/pricing/free-services/))。
+**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。**1 年の予約を買えば ≒ $10.7 ≒ ¥1,705/月。**
+
+### もっと安くできるか(調べた結果)
+
+| 案 | 月 | 採らない理由 |
+| --- | --- | --- |
+| 今の構成 | $13.93 | |
+| **+ 1 年の予約(月払い)** | **$10.72** | **採る(持ち主が買う)** |
+| + 3 年の予約 | $9.05 | 解約の手数料が始まると損が大きい(下) |
+| + Savings Plan 1 年 / 3 年 | $11.81 / $10.07 | 解約も交換もできない([Savings Plan の解約](https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/cancel-savings-plan)) |
+| ディスクを Standard HDD S4 に | −$0.86 | HDD の OS ディスクは 2028-09-08 に廃止で、新しく作らないよう案内されている([HDD の OS ディスクの廃止](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-hdd-os-retirement)) |
+| ディスクを E1(4 GiB)に | −$2.10 | 小さい VHD を自分で作ってアップロードし、イメージとして持つ手間が要る。Marketplace の Debian は 30 GB([image.yaml](https://salsa.debian.org/cloud-team/debian-cloud-images/-/blob/master/src/debian_cloud_images/resources/image.yaml) の `azure` の `size: 30`) |
+| Ephemeral OS disk(無料) | −$2.40 | B2pts v2 はローカルディスクが無く使えない([Bpsv2](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)) |
+| B1ls(x64・1 vCPU・0.5 GiB) | −$2.92 | B シリーズ v1 は**新しいサブスクリプションでは作れない**([廃止と容量の制限](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions))。B1s も同じ |
+| B2ats v2(x64) | +$1.10 | 高い |
+| Japan West | − | B2pts v2 が無い。B2ats v2 は同じ値段、B1ls は高い |
+| Spot | +$2.89 以上 | B シリーズは Spot にできない([Spot](https://learn.microsoft.com/en-us/azure/virtual-machines/spot-vms))。Spot で一番安い `D2pls_v6` が $10.77 で、B2pts v2 の従量課金より高い。30 秒前の通知で止まり、入口が止まる |
+| IPv4 を持たない | −$3.65 | IPv4 だけの端末から直接つなぐ名前(nb・fj・lk など)と LiveKit の UDP が届かない。この VM を置く理由がなくなる |
+| Public IP Prefix | +$0.73/個 | 1 個あたり $0.006/時で、単体の IP より高い。NAT Gateway は送信だけで受けられない |
+| Basic の公開 IP | − | 2025-09-30 に廃止([Basic の廃止](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/public-ip-basic-upgrade-guidance)) |
+| Container Instances / Container Apps | − | ACI は IP が変わりうる(固定には NAT Gateway などが要る)。Container Apps は UDP を受けられない(HTTP と TCP だけ) |
+| Routing preference: Internet | 100 GB を超えた分が $0.11/GB(−$0.01) | IPv4 だけで IPv6 には使えず、作った後に変えられない([Routing preference](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/routing-preference-overview))。100 GB に収まる見込みなので効かない |
+| 割引の制度 | − | Microsoft for Startups の $1,000〜$5,000 は Azure を初めて使う客だけ(Doa は使用済み)、$100,000 は提携の投資家の紹介が要る([変更点](https://learn.microsoft.com/en-us/startups/changes-microsoft-for-startups))。Visual Studio の特典の月 $50〜$150 は個人の開発・試験用で、本番に使えない([特典](https://azure.microsoft.com/en-us/pricing/member-offers/credit-for-visual-studio-subscribers/)) |
+
+### 予約
+
+**VM ができて落ち着いたら、持ち主がポータルで `Standard_B2pts_v2`・Japan East・1 年・月払いの予約を 1 つ買う**(VM の分だけ。ディスクと IP は対象外)。
+Pulumi(azure-native)には予約や Savings Plan を買うリソースが無いので、ここには入れない。
+
+- 1 年 $56(月 $4.67)・3 年 $108(月 $3.00)。従量課金 $7.88 と比べ、1 年は 7.1 か月で元が取れる
+- **途中でやめられる。** 残りの日数の分が返る。今は解約の手数料が無いが、将来 12% を取るかもしれないと書かれている。返金は請求先ごとに 12 か月で $50,000 まで
+  ([交換と返金](https://learn.microsoft.com/en-us/azure/cost-management-billing/reservations/exchange-and-refund-azure-reservations))。
+  固定回線が来て 2027-01 に VM をやめるなら、その時に返金する(手数料が始まっていても 1 年の残り ≒ $50 の 12% ≒ $6)
+- VM の予約は、2027-02-01 より後に買うと交換ができなくなる(返金はできる)。予約は値引きで、作れることの保証ではない
+
+### 送信の見込み
+
+VM は客と家の間を中継するので、**家から客への分も、客から家への分(アップロード)も、どちらも VM の送信になる**(受信は無料)。
+2026-12-10 の昼(ノードの再起動から約 3 時間)の数字から大まかに:
+
+- Web(cloudflared の Pod が送った分): 約 70 MB/3 時間 → 月 ≒ 17 GB
+- Forgejo(`forgejo-web` の Pod が送った分。クラスタの中の Renovate などを含む上限): 約 160 MB/3 時間 → 月 ≒ 40 GB 以下
+- ノードの外への送信の合計(eno1): 約 200 MB/3 時間 → 月 ≒ 47 GB(中継しない送信も含む上限)
+- 通話: 映像つきで外の 2 人(各 1.5 Mbps)なら、上りの転送と下りの配信で 1 時間 ≒ 2.7 GB。音声だけなら小さい
+
+**普段は月 20〜60 GB で 100 GB に収まる見込み。** 映像の通話が月に 15 時間を超えると危ない。超えた分は 1 GB ≒ ¥19(50 GB 超えて ≒ $6)。
+予算のアラートで気づけるようにする(手順 1)。
 
 ## 切り替える
 
@@ -177,7 +222,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 
 ## 要検証(まだ誰も試していない)
 
-- Debian 13 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか。eth0 の名前と v6 の住所(DHCPv6)
+- Debian 13 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか。eth0 の名前と v6 の住所(DHCPv6)。Debian の azure のイメージには FAI の `IPV6_DHCP` クラスが入っている(image.yaml)ので付く見込み
 - Cilium が wg0 を device として拾うか、Host Firewall が wg0 で通信を落とさないか(上の 4)
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
 - 楽天モバイルの経路の MTU(wg の MTU を 1380 にし、VM で TCP の MSS を絞っている)

@@ -49,7 +49,8 @@ const TCP_PORTS = ["443", "853", "8443"];
 const UDP_PORTS = ["443", "853", "8443-8446"];
 
 const LOCATION = "japaneast";
-// 従量課金で一番安い Arm のサイズ(2 vCPU・1 GiB。≒ ¥1,254/月)。B1s は新しいサブスクリプションでは作れない(../docs/relay.md「費用」)
+// 新しいサブスクリプションで作れる一番安いサイズ(Arm・2 vCPU・1 GiB。≒ ¥1,254/月、1 年の予約で ≒ ¥742/月)。B1ls・B1s(B シリーズ v1)は
+// 新しいサブスクリプションでは作れず、B シリーズは Spot にもできない。Japan West には無い。比べた表は ../docs/relay.md「費用」
 const VM_SIZE = "Standard_B2pts_v2";
 
 // Doa の MCA の請求アカウント。billing profile と invoice section(どちらも表示名「Doa」)の ID は Pulumi.prod.yaml。
@@ -243,7 +244,8 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
       storageProfile: {
         // Debian 13 の Arm 版(Bpsv2 は Gen2 だけ。https://wiki.debian.org/Cloud/MicrosoftAzure)
         imageReference: { publisher: "Debian", offer: "debian-13", sku: "13-arm64", version: "latest" },
-        // Standard SSD。イメージの既定の 30 GB で E4(32 GiB、≒ ¥382/月)に当たる。従量課金なので P6(≒ ¥1,868/月)にしない
+        // Standard SSD。Debian の Azure のイメージは 30 GB なので E4(32 GiB、≒ ¥382/月)より小さくできない。P6(≒ ¥1,868/月)にはしない。
+        // Standard HDD は OS ディスクとしては 2028-09 に廃止、Ephemeral は B2pts v2 にローカルディスクが無く使えない
         osDisk: {
           name: "relay-os",
           createOption: "FromImage",
