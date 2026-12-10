@@ -26,7 +26,7 @@ if [ -z "$SECRETS" ]; then
 	sops -d bootstrap/talos-secrets.sops.yaml > "$SECRETS"
 fi
 
-# 手で書く部分。password の値だけ SOPS で暗号化してある(../.sops.yaml)。CI は ENC をダミーにしたものを渡す。
+# 手で書く部分。password と privateKey の値だけ SOPS で暗号化してある(../.sops.yaml)。CI は ENC をダミーにしたものを渡す。
 # `sops -d … > file` は失敗すると set -e で止まる(パイプに繋がない。pipefail が無い)。
 CONTROLPLANE=${CONTROLPLANE:-}
 if [ -z "$CONTROLPLANE" ]; then

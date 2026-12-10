@@ -157,7 +157,7 @@ hostPort ならノードの全アドレスで受けられ、送信元 IP も保�
 | --- | --- |
 | Gateway(`cilium-gateway-doany`) | 80 / 443。Envoy が hostNetwork で bind し、外からの通信はそこに直接届く。Service の nodePort はランダムなままでよい(`bootstrap/cilium-values.yaml` の `nodePort`) |
 | adguardhome | 53 UDP・53 TCP・853 TCP |
-| matrix の LiveKit | 8443 UDP・8443 TCP |
+| matrix の LiveKit | 8443-8446 UDP・8443 TCP |
 | 3proxy(tls-terminator サイドカー) | 3129 TCP |
 
 - **Cilium の hostPort は既定で無効**(`hostPort.enabled`)。有効にしたら対象の Pod を作り直す(サンドボックス作成時に設定される)。
