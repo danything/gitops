@@ -9,15 +9,23 @@
 // - 外に出すのは TCP 443・853・8443 と UDP 443・853・8443-8446 だけ(docs/router.md の表)。3129 と 6443 は出さない
 // - 22 は開けない。VM の管理は Azure の Run Command と serial console(SSH は wg の中からだけ受ける)
 //
-// `doany-cloudflare:relay` が true のときだけ作る(既定は作らない。サブスクリプションが無くても preview が通る)。
+// 2 段に分けて作る。どちらも既定は作らない(preview は Azure を呼ばない)。
+//   relaySubscription: サブスクリプション(Doa の MCA の請求アカウントの下の Alias)と、CI のアプリ登録への RBAC。
+//     **最初の 1 回は手元で持ち主(請求アカウントの所有者)の az CLI のログインで流す**(bootstrap-azure.sh)。CI には作る権限が無い
+//   relay: その中の VM 一式。CI(OIDC)が当てる
 
+import * as authorization from "@pulumi/azure-native/authorization";
 import * as compute from "@pulumi/azure-native/compute";
 import * as network from "@pulumi/azure-native/network";
+import { Provider } from "@pulumi/azure-native/provider";
 import * as resources from "@pulumi/azure-native/resources";
+import * as subscription from "@pulumi/azure-native/subscription";
 import * as pulumi from "@pulumi/pulumi";
 
 const config = new pulumi.Config();
+export const subscriptionEnabled = config.getBoolean("relaySubscription") ?? false;
 export const relayEnabled = config.getBoolean("relay") ?? false;
+if (relayEnabled && !subscriptionEnabled) throw new Error("relay: true には relaySubscription: true が要る");
 
 // WireGuard のアドレス。**host-firewall が「内側」と見なす 10/8・100.64/10・fc00::/7(と AdGuard が 53 番を通す
 // 172.16/12・192.168/16)の外から取る。** VM で SNAT するので、外からの通信は全部この VM のアドレスから家に来る。
@@ -41,29 +49,127 @@ const TCP_PORTS = ["443", "853", "8443"];
 const UDP_PORTS = ["443", "853", "8443-8446"];
 
 const LOCATION = "japaneast";
-// 12 か月の無料枠(750 時間/月)に入る Arm のサイズ。B1s は新しいサブスクリプションでは作れない(../docs/relay.md「費用」)
+// 従量課金で一番安い Arm のサイズ(2 vCPU・1 GiB。≒ ¥1,254/月)。B1s は新しいサブスクリプションでは作れない(../docs/relay.md「費用」)
 const VM_SIZE = "Standard_B2pts_v2";
 
+// Doa の MCA の請求アカウント。billing profile と invoice section(どちらも表示名「Doa」)の ID は Pulumi.prod.yaml。
+// 取り方は README.md「中継 VM」
+const BILLING_ACCOUNT = "17a9c70f-396d-5e6c-623a-bab6e90a47cf:ceb4ed9b-8ed3-4169-803a-75df8c52fcee_2019-05-31";
+
+// 組み込みのロール(Reader)と、CI の apply に付ける VM まわりだけのロール・割り当ての名前(GUID。決めておくと import できる)
+const READER = "acdd72a7-3385-48ef-bd42-f606fba81ae7";
+const RELAY_ROLE = "fc9904f6-4950-48fc-813f-c23cafb3454c";
+const APPLY_ASSIGNMENT = "534cdcf1-6fdd-4cac-b19d-a1421d51221e";
+const PREVIEW_ASSIGNMENT = "e5998c2f-a0d5-4426-a581-fa511907ac55";
+
+let relaySubscriptionId: pulumi.Output<string> | undefined;
 let relayIPv4: pulumi.Output<string> | undefined;
 let relayIPv6: pulumi.Output<string> | undefined;
 
-if (relayEnabled) {
+if (subscriptionEnabled) {
+  const billingProfile = config.require("relayBillingProfile");
+  const invoiceSection = config.require("relayInvoiceSection");
+  for (const [k, v] of [["relayBillingProfile", billingProfile], ["relayInvoiceSection", invoiceSection]]) {
+    if (v.startsWith("<")) throw new Error(`${k} がプレースホルダーのまま: ${v}(README.md「中継 VM」)`);
+  }
+
+  // **サブスクリプションそのもの。** Alias を消してもサブスクリプションは消えない(解約はポータルから)。
+  // 作り直すと別のサブスクリプションになるので protect。作った人(最初は持ち主)がそのサブスクリプションの Owner になる
+  const alias = new subscription.Alias(
+    "relay",
+    {
+      aliasName: "doa-relay",
+      properties: {
+        displayName: "doa-relay",
+        workload: "Production",
+        billingScope: `/providers/Microsoft.Billing/billingAccounts/${BILLING_ACCOUNT}/billingProfiles/${billingProfile}/invoiceSections/${invoiceSection}`,
+      },
+    },
+    { protect: true },
+  );
+  const subscriptionId = alias.properties.apply((p) => p.subscriptionId);
+  const scope = pulumi.interpolate`/subscriptions/${subscriptionId}`;
+
+  // 以下は全部このサブスクリプションの中に作る(既定の provider はサブスクリプションを持たない)
+  const provider = new Provider("relay", { subscriptionId });
+  const opts = { provider };
+
+  // CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID(エンタープライズ アプリケーションのほう)
+  const applyPrincipal = config.require("relayApplyPrincipalId");
+  const previewPrincipal = config.require("relayPreviewPrincipalId");
+
+  // apply: VM まわりだけ(Contributor を VM の種類に絞ったもの)。ロールと割り当て自体は書けない(Microsoft.Authorization は読むだけ)
+  const role = new authorization.RoleDefinition(
+    "relay-apply",
+    {
+      roleDefinitionId: RELAY_ROLE,
+      scope,
+      roleName: "gitops pulumi relay",
+      description: "danything/gitops の Pulumi(pulumi/azure.ts)が中継 VM を作るのに要る権限だけ",
+      roleType: "CustomRole",
+      assignableScopes: [scope],
+      permissions: [
+        {
+          actions: [
+            "Microsoft.Authorization/*/read",
+            "Microsoft.Resources/subscriptions/read",
+            "Microsoft.Resources/subscriptions/resourceGroups/*",
+            "Microsoft.Network/virtualNetworks/*",
+            "Microsoft.Network/networkSecurityGroups/*",
+            "Microsoft.Network/publicIPAddresses/*",
+            "Microsoft.Network/networkInterfaces/*",
+            "Microsoft.Compute/virtualMachines/*",
+            "Microsoft.Compute/disks/*",
+          ],
+          notActions: [],
+        },
+      ],
+    },
+    opts,
+  );
+  new authorization.RoleAssignment(
+    "relay-apply",
+    { roleAssignmentName: APPLY_ASSIGNMENT, scope, roleDefinitionId: role.id, principalId: applyPrincipal, principalType: "ServicePrincipal" },
+    opts,
+  );
+  // preview: 読むだけ
+  new authorization.RoleAssignment(
+    "relay-preview",
+    {
+      roleAssignmentName: PREVIEW_ASSIGNMENT,
+      scope,
+      roleDefinitionId: pulumi.interpolate`${scope}/providers/Microsoft.Authorization/roleDefinitions/${READER}`,
+      principalId: previewPrincipal,
+      principalType: "ServicePrincipal",
+    },
+    opts,
+  );
+
+  relaySubscriptionId = subscriptionId;
+  if (relayEnabled) [relayIPv4, relayIPv6] = createRelay(opts);
+}
+
+function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>, pulumi.Output<string>] {
   // VM の WireGuard の秘密鍵(state には暗号化されて入る)と、家の側の公開鍵。作り方は README.md「中継 VM」
   const wgPrivateKey = config.requireSecret("relayWireguardPrivateKey");
   const homePublicKey = config.require("relayHomePublicKey");
   // Azure の Linux VM は鍵かパスワードのどちらかが要る。22 は外に開けないので、実際に使うのは wg の中からだけ
   const sshPublicKey = config.require("relaySshPublicKey");
 
-  const rg = new resources.ResourceGroup("relay", { resourceGroupName: "doany-relay", location: LOCATION });
+  const rg = new resources.ResourceGroup("relay", { resourceGroupName: "doany-relay", location: LOCATION }, opts);
   const common = { resourceGroupName: rg.name, location: LOCATION };
 
-  const vnet = new network.VirtualNetwork("relay", {
-    ...common,
-    virtualNetworkName: "relay",
-    addressSpace: { addressPrefixes: ["10.88.0.0/24", "fd88:88:88::/48"] },
-    // サブネットはここに書く(別のリソースにすると VNet の更新のたびに消し合う)。IPv6 のサブネットは /64 ちょうど
-    subnets: [{ name: "relay", addressPrefixes: ["10.88.0.0/26", "fd88:88:88::/64"] }],
-  });
+  const vnet = new network.VirtualNetwork(
+    "relay",
+    {
+      ...common,
+      virtualNetworkName: "relay",
+      addressSpace: { addressPrefixes: ["10.88.0.0/24", "fd88:88:88::/48"] },
+      // サブネットはここに書く(別のリソースにすると VNet の更新のたびに消し合う)。IPv6 のサブネットは /64 ちょうど
+      subnets: [{ name: "relay", addressPrefixes: ["10.88.0.0/26", "fd88:88:88::/64"] }],
+    },
+    opts,
+  );
 
   const rule = (name: string, priority: number, protocol: string, ports: string[]) => ({
     name,
@@ -77,17 +183,21 @@ if (relayEnabled) {
     destinationPortRanges: ports,
   });
   // Standard の公開 IP は、NSG で許したものしか通さない。ここに無いもの(22 も)は既定の DenyAllInBound で止まる
-  const nsg = new network.NetworkSecurityGroup("relay", {
-    ...common,
-    networkSecurityGroupName: "relay",
-    securityRules: [
-      rule("wireguard", 100, "Udp", [String(WG.port)]),
-      rule("dnat-tcp", 110, "Tcp", TCP_PORTS),
-      rule("dnat-udp", 120, "Udp", UDP_PORTS),
-    ],
-  });
+  const nsg = new network.NetworkSecurityGroup(
+    "relay",
+    {
+      ...common,
+      networkSecurityGroupName: "relay",
+      securityRules: [
+        rule("wireguard", 100, "Udp", [String(WG.port)]),
+        rule("dnat-tcp", 110, "Tcp", TCP_PORTS),
+        rule("dnat-udp", 120, "Udp", UDP_PORTS),
+      ],
+    },
+    opts,
+  );
 
-  // Standard は静的だけ。v6 は無料、v4 は無料枠の外(../docs/relay.md「費用」)。
+  // Standard は静的だけ。v6 は無料、v4 は ≒ ¥581/月(../docs/relay.md「費用」)。
   // **VM を作り直しても IP は残る**(別のリソース)。消すと DNS と LiveKit の node_ip の書き直しになるので protect
   const ip = (version: "IPv4" | "IPv6") =>
     new network.PublicIPAddress(
@@ -99,26 +209,29 @@ if (relayEnabled) {
         publicIPAllocationMethod: "Static",
         publicIPAddressVersion: version,
       },
-      { protect: true },
+      { ...opts, protect: true },
     );
   const ip4 = ip("IPv4");
   const ip6 = ip("IPv6");
 
   const subnetId = vnet.subnets.apply((s) => s?.[0]?.id ?? "");
-  const nic = new network.NetworkInterface("relay", {
-    ...common,
-    networkInterfaceName: "relay",
-    networkSecurityGroup: { id: nsg.id },
-    // IPv4 の設定が 1 つは要る(主)。v6 は 2 つめ
-    ipConfigurations: [
-      { name: "ipv4", primary: true, privateIPAddressVersion: "IPv4", subnet: { id: subnetId }, publicIPAddress: { id: ip4.id } },
-      { name: "ipv6", privateIPAddressVersion: "IPv6", subnet: { id: subnetId }, publicIPAddress: { id: ip6.id } },
-    ],
-  });
-
-  const cloudInit = pulumi.all([wgPrivateKey]).apply(([privateKey]) =>
-    renderCloudInit({ privateKey, homePublicKey }),
+  const nic = new network.NetworkInterface(
+    "relay",
+    {
+      ...common,
+      networkInterfaceName: "relay",
+      networkSecurityGroup: { id: nsg.id },
+      // IPv4 の設定が 1 つは要る(主)。v6 は 2 つめ
+      ipConfigurations: [
+        { name: "ipv4", primary: true, privateIPAddressVersion: "IPv4", subnet: { id: subnetId }, publicIPAddress: { id: ip4.id } },
+        { name: "ipv6", privateIPAddressVersion: "IPv6", subnet: { id: subnetId }, publicIPAddress: { id: ip6.id } },
+      ],
+    },
+    opts,
   );
+
+  // 秘密鍵が customData に入るので、VM の中からは IMDS と /var/lib/cloud/instance/user-data.txt で読める(22 は開けていない)
+  const cloudInit = wgPrivateKey.apply((privateKey) => renderCloudInit({ privateKey, homePublicKey }));
 
   // customData を変えると VM は作り直しになる(IP・NIC は残る)
   new compute.VirtualMachine(
@@ -130,12 +243,11 @@ if (relayEnabled) {
       storageProfile: {
         // Debian 13 の Arm 版(Bpsv2 は Gen2 だけ。https://wiki.debian.org/Cloud/MicrosoftAzure)
         imageReference: { publisher: "Debian", offer: "debian-13", sku: "13-arm64", version: "latest" },
-        // 無料枠は P6(64 GiB の Premium SSD)2 台まで。イメージの既定の大きさのままだと P6 に当たらない
+        // Standard SSD。イメージの既定の 30 GB で E4(32 GiB、≒ ¥382/月)に当たる。従量課金なので P6(≒ ¥1,868/月)にしない
         osDisk: {
           name: "relay-os",
           createOption: "FromImage",
-          managedDisk: { storageAccountType: "Premium_LRS" },
-          diskSizeGB: 64,
+          managedDisk: { storageAccountType: "StandardSSD_LRS" },
           deleteOption: "Delete",
         },
       },
@@ -152,12 +264,15 @@ if (relayEnabled) {
       // serial console に要る(保存先は Azure 持ち)
       diagnosticsProfile: { bootDiagnostics: { enabled: true } },
     },
-    { replaceOnChanges: ["osProfile.customData"] },
+    { ...opts, replaceOnChanges: ["osProfile.customData"] },
   );
 
-  relayIPv4 = ip4.ipAddress.apply((a) => a ?? "");
-  relayIPv6 = ip6.ipAddress.apply((a) => a ?? "");
+  return [ip4.ipAddress.apply((a) => a ?? ""), ip6.ipAddress.apply((a) => a ?? "")];
 }
+
+// bootstrap-azure.sh が `az provider register` に使う
+export { relaySubscriptionId };
+
 
 // dns.ts が `home.doany.io` に書く。LiveKit の node_ip(../deploy/matrix/livekit.yaml)にも手で写す
 export { relayIPv4, relayIPv6 };
@@ -199,8 +314,8 @@ table inet relay {
 
 	chain forward {
 		type filter hook forward priority filter; policy drop;
-		# wg の MTU が小さいので MSS を合わせる
-		tcp flags syn tcp option maxseg size set rt mtu
+		# wg の MTU が小さいので、wg へ出る SYN の MSS を合わせる(家からの SYN-ACK は家の wg0 の MTU で決まっている)
+		oifname "wg0" tcp flags syn tcp option maxseg size set rt mtu
 		ct state established,related accept
 		oifname "wg0" ct status dnat accept
 	}
@@ -214,7 +329,8 @@ table inet relay {
 		meta l4proto { icmp, ipv6-icmp } accept
 		udp dport ${WG.port} accept
 		iifname "wg0" tcp dport 22 accept
-		# DHCPv6(Azure は v6 の住所を DHCPv6 で配る)
+		# DHCP(リースの更新の unicast の返事)と DHCPv6(Azure は v6 の住所を DHCPv6 で配る)
+		udp sport 67 udp dport 68 accept
 		udp sport 547 udp dport 546 accept
 	}
 }

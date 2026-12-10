@@ -26,31 +26,34 @@ NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる
 
 ## 費用
 
-12 か月の無料枠に収める(2026-12-10 に調べた。Japan East、従量課金の 730 時間)。
+Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調べた。Japan East、730 時間)。12 か月の無料枠は無料アカウントのもので、ここには無い。
 
-| | 無料枠の中 | 外れたあと | 出典 |
-| --- | --- | --- | --- |
-| VM `Standard_B2pts_v2`(Arm・2 vCPU・1 GiB) | ¥0(B2pts v2 と B2ats v2 が各 750 時間/月) | $7.88 ≒ ¥1,254/月 | [無料サービス](https://azure.microsoft.com/ja-jp/pricing/free-services/)・[Retail Prices API](https://prices.azure.com/api/retail/prices) |
-| OS ディスク Premium SSD P6(64 GiB) | ¥0(P6 が 2 台まで) | $11.74 ≒ ¥1,868/月(E4 の Standard SSD にすれば ¥382) | 同上 |
-| 公開 IPv4(Standard・静的) | **無料枠に無い** | $3.65 ≒ ¥581/月 | Retail Prices API |
-| 公開 IPv6 | ¥0 | ¥0 | [IPv6 の概要](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/ipv6-overview) |
-| 送信 | 毎月 100 GB まで無料(+ 無料枠の 15 GB) | 超えた分 $0.12/GB | [帯域幅](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
+| | 月 | 出典 |
+| --- | --- | --- |
+| VM `Standard_B2pts_v2`(Arm・2 vCPU・1 GiB) | $7.88 ≒ ¥1,254 | [Retail Prices API](https://prices.azure.com/api/retail/prices)(`armRegionName eq 'japaneast'`) |
+| OS ディスク Standard SSD E4(32 GiB。イメージの既定の 30 GB) | $2.40 ≒ ¥382(+ I/O 1 万回 $0.002) | 同上 |
+| 公開 IPv4(Standard・静的) | $3.65 ≒ ¥581 | 同上 |
+| 公開 IPv6 | ¥0 | [IPv6 の概要](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/ipv6-overview) |
+| 送信 | 毎月 100 GB まで無料、超えた分 $0.12/GB | [帯域幅](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
 
-無料枠の間は **≒ ¥581/月(IPv4 だけ)**、外れたら **≒ ¥3,700/月**(ディスクを E4 にすれば ≒ ¥2,220)。
+**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。B2ats v2(x64)なら VM が $8.98 ≒ ¥1,429。
 B1s は B シリーズ v1 で、新しいサブスクリプションでは作れない([廃止と容量の制限](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions))。
+参考: 無料アカウントなら B2pts v2・B2ats v2 が各 750 時間/月と P6 が 2 台まで無料([無料サービス](https://azure.microsoft.com/ja-jp/pricing/free-services/))。
 
 ## 切り替える
 
 ### 1. サブスクリプションを作る
 
-Doa の Entra テナント(`vars.AZURE_TENANT_ID`)で Azure の無料アカウントを作る。**作ったら予算のアラートを付ける**(無料枠を超えたら気づくように)。
+Pulumi の Alias(`doa-relay`、Doa の billing profile と invoice section の下、Production)で作る。**最初の 1 回は持ち主が手元で
+[pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流す**(info@doany.io の `az login --use-device-code`。Alias・CI への RBAC・
+invoice section の Azure subscription creator・リソースプロバイダーの登録まで。[pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。
+変わった `Pulumi.prod.yaml` を PR にしてマージする。**作ったら予算のアラートを付ける**(月 ¥3,000 など)。
 Japan East で `Standard_B2pts_v2` が作れるか(容量の制限)を、ポータルの VM の作成画面で確かめておく。
 
 ### 2. 鍵を作る
 
 [pulumi/README.md](../pulumi/README.md)「鍵と config を入れる」。VM の秘密鍵は Pulumi の secret の config、家の秘密鍵は
 `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に。VM の公開鍵は同じ文書の `peers[].publicKey` に。
-あわせて CI の権限を付ける([pulumi/README.md](../pulumi/README.md)「CI の権限」)。
 
 ### 3. Pulumi で VM を作る
 
@@ -90,6 +93,8 @@ tools/t kubectl -n kube-system exec ds/cilium -- cilium-dbg status --verbose | g
   ([Host Policies の制限](https://docs.cilium.io/en/latest/security/policy/host/)・[cilium#17636](https://github.com/cilium/cilium/issues/17636))。
   wg0 から 443(Gateway。ホストの Envoy)が落ちるなら `hubble observe --from-ip 198.18.0.1 --verdict DROPPED` で理由を見る。
   wg0 で受けるのは VM が DNAT したもの(NSG と VM の nftables で絞ってある)と、wg の `allowedIPs` の VM だけ
+- どちらでも、**Host Firewall が wg0 で素通しになっていないか**を VM から見る。VM の wg のアドレスは world 扱いなので、
+  `az vm run-command invoke … --scripts "nc -zvw3 198.18.0.2 50000; nc -zvw3 198.18.0.2 10250"`(Talos の API・kubelet)が**つながらない**こと
 
 ### 5. 外から確かめる
 
@@ -124,8 +129,9 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 
 1. 7 の順で DNS・LiveKit・Talos を戻し、docs/router.md の手順で家の受けの口を作る
 2. `Pulumi.prod.yaml` を `relay: "false"` にする。**公開 IP は `protect` 付き**なので、先に azure.ts の `protect: true` を外す PR を当ててから
-3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)。CI のロールの割り当てとロールを消す
-4. 無料枠が切れる前に終える(費用は上の「費用」)。サブスクリプションごと消すなら Azure のポータルから
+3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)
+4. サブスクリプション: `relaySubscription: "false"` にする前に Alias の `protect` を外す。**Alias を消してもサブスクリプションは残る**ので、
+   ポータルでサブスクリプションを取り消す。invoice section の Azure subscription creator(apply 用のアプリ)も外す
 
 ## 要検証(まだ誰も試していない)
 
@@ -134,3 +140,6 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
 - 楽天モバイルの経路の MTU(wg の MTU を 1380 にし、VM で TCP の MSS を絞っている)
 - 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか
+- bootstrap-azure.sh: サブスクリプションの無い az のログインで Alias を作れるか、作った人が Owner になるか、`--target` でも Cloudflare などの provider が鍵を読むか
+- CI の preview(サブスクリプションの Reader)が週次の refresh で Alias を読めるか
+- VM の秘密鍵は customData に入るので、VM の中からは IMDS と `/var/lib/cloud/instance/user-data.txt` で読める(22 は開けていないので許容)
