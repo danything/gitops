@@ -144,7 +144,7 @@ Element X は前の答えを最大 1 日覚えている。つながらないと�
 
 ### ルーターの転送
 
-**UDP 8443-8446 と TCP 8443 がノードに届くこと。** CGNAT の間は中継 VM が同じ番号で渡す(docs/relay.md)。 ルーターは DMZ で全部をノードに向けているので、
+**UDP 8443-8446 と TCP 8443 がノードに届くこと。** CGNAT の間は中継 VM が同じ番号で渡す(docs/relay.md)。ルーターは DMZ で全部をノードに向けているので、
 転送の設定は要らない(docs/router.md)。Gateway と Cloudflare は通らない。
 
 外から見える IP は LiveKit が STUN で調べる(**CGNAT の間は STUN を使わず、node_ip に書いた中継 VM の IP を教える**。livekit.yaml)。家の中の端末も外の IP に向けて送るので、ルーターの
