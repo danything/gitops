@@ -1,7 +1,7 @@
 encryptionsalt: v1:wMfIR62sWdM=:v1:7joOT067rDGfKKNA:jjLhAEM8SMyX7+0ckCN9LhtuasYXZw==
 config:
   # 公開の Web(apex と *.doany.io)の入口。direct(家の IP)か tunnel(Cloudflare Tunnel)。docs/router.md「入口を切り替える」
-  doany-cloudflare:ingress: tunnel
+  doany-cloudflare:ingress: direct
   # 家の入口の中継 VM(azure.ts。Azure。../docs/relay.md、README.md「中継 VM」)。
   # relaySubscription: CI への RBAC(ロールと割り当て)を import して持つ。サブスクリプションと RBAC は bootstrap-azure.sh(az)で作った
   doany-cloudflare:relaySubscription: "true"
