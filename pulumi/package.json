@@ -9,16 +9,16 @@
   },
   "devDependencies": {
     "@types/bun": "1.4.5",
-    "cf": "1.0.0-rc.7",
+    "cf": "1.0.0",
     "typescript": "7.0.2"
   },
   "main": "index.ts",
   "dependencies": {
     "@pulumi/azure-native": "3.32.0",
     "@pulumi/azuread": "6.11.2",
-    "@pulumi/cloudflare": "6.24.0",
+    "@pulumi/cloudflare": "6.25.0",
     "@pulumi/netbird": "file:sdks/netbird",
-    "@pulumi/pulumi": "3.278.0"
+    "@pulumi/pulumi": "3.280.0"
   },
   "trustedDependencies": ["@pulumi/netbird"]
 }
