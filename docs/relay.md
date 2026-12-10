@@ -205,7 +205,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 4. Cloudflare の画面のトンネル `doany` の流量が 0 に落ちるのを見る。数日このまま置き、何も無ければ PR 3(cloudflared を外す)をマージする
 
 戻す(PR 3 の前): `ingress: tunnel` に戻す PR。cloudflared はまだ動いているのですぐ戻る。
-**PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)はマージ済み**なので、今は apex と `*.doany.io` が常に `home.doany.io` を指す。
+PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)をマージしたあとは、apex と `*.doany.io` は常に `home.doany.io` を指し、この戻し方は無くなる。
 
 ### 8. 戻す
 
