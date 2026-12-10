@@ -22,6 +22,7 @@ tools/t.ps1        # 引数なしならシェルに入る
 | kubectl / talosctl / helm | クラスタ(資格情報は下の「クラスタの資格情報」) |
 | restic | R2 のバックアップの中身を見る・戻す |
 | pulumi / bun | `pulumi/`(ふだんは CI が流す) |
+| az | Azure。中継 VM のサブスクリプションを作る最初の 1 回(`pulumi/bootstrap-azure.sh`)。ログインは `.home/.azure` に残るので、終わったら `az logout` |
 
 **jq はここに入れず、手元に置く**。上の出力の加工は
 `tools/t.ps1 … | jq …` のようにコンテナの外でする(コンテナを起こすほどではなく、パイプの先で使うことが多いため)。

@@ -36,6 +36,9 @@ env:
   # azuread provider は GitHub Actions の OIDC トークン(ACTIONS_ID_TOKEN_REQUEST_*)を自分で拾う
   ARM_USE_OIDC: "true"
   ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  # azure-native(中継 VM。azure.ts)も同じ OIDC で入る。VM などはサブスクリプションを Alias から取る provider で作るので要らないが、
+  # Alias を読む既定の provider がサブスクリプションを要求したら、作ったものの ID を Variables に入れる(要検証。pulumi/README.md「中継 VM」)
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
 
 jobs:
   preview:

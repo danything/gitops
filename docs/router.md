@@ -82,7 +82,7 @@ PR の preview で apex と `*.doany.io` の CNAME の行き先だけが変わ�
 cloudflared は `direct` の間も動かしておいてよい(DNS が向いていなければ何も来ない)。
 
 - **トンネルを通るのは apex と 1 段の `*.doany.io` のうち Cloudflare を通すものだけ。** 直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`ks`・`px`・`*.s`)は
-  `tunnel` でも `home.doany.io` に直接来るので、**回線が IPv6 で受けられる間しか使えない**
+  `tunnel` でも `home.doany.io` に直接来るので、**回線が IPv6 で受けられる間しか使えない**。受けの口が無い間は Azure の中継 VM で受ける([relay.md](relay.md))
 - 無料プランの上限はトンネルでも同じ(本文 100MB・応答 100 秒)
 - CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
 

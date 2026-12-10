@@ -23,9 +23,12 @@ ARG RESTIC_VERSION=v0.20.0
 ARG PULUMI_VERSION=v3.280.0
 # renovate: datasource=npm depName=cf
 ARG CF_VERSION=1.0.0
+# Azure CLI(中継 VM のサブスクリプションを作る最初の 1 回。pulumi/bootstrap-azure.sh)。Microsoft の apt は trixie 向けが無いので PyPI から
+# renovate: datasource=pypi depName=azure-cli
+ARG AZURE_CLI_VERSION=2.94.1
 
 RUN apt-get update \
- && apt-get install -y --no-install-recommends ca-certificates curl bzip2 git openssh-client less openssl \
+ && apt-get install -y --no-install-recommends ca-certificates curl bzip2 git openssh-client less openssl python3 python3-venv \
  && rm -rf /var/lib/apt/lists/*
 
 # 入れるものは全部、公式のチェックサムと照らす(ok は「ハッシュ  ファイル名」の形のファイルに照らす)
@@ -61,6 +64,12 @@ RUN a=$TARGETARCH; p=$a; [ "$a" = amd64 ] && p=x64; \
 
 # age はチェックサムのファイルを出していないので、Go のモジュールとして入れ sum.golang.org で確かめる
 COPY --from=age /go/bin/age /go/bin/age-keygen /usr/local/bin/
+
+# az は自分の venv に入れる(依存が多いので系の python を汚さない)。pulumi の azure-native は az のログインを使える。
+# **ここだけチェックサムと照らしていない**(依存が 100 を超え、全部のハッシュを持つのは割に合わない)。版の固定と PyPI の TLS だけ
+RUN python3 -m venv /opt/az \
+ && /opt/az/bin/pip install --no-cache-dir "azure-cli==${AZURE_CLI_VERSION}" \
+ && ln -s /opt/az/bin/az /usr/local/bin/az
 
 COPY --from=bun /usr/local/bin/bun /usr/local/bin/bun
 RUN npm install -g "cf@${CF_VERSION}" && npm cache clean --force
