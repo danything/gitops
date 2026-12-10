@@ -127,8 +127,8 @@ Japan East で `Standard_B2pts_v2` が作れるか(容量の制限)を、ポー�
 
 ### 2. 鍵を作る
 
-[pulumi/README.md](../pulumi/README.md)「鍵と config を入れる」。VM の秘密鍵は Pulumi の secret の config、家の秘密鍵は
-`tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に。VM の公開鍵は同じ文書の `peers[].publicKey` に。
+**済み(2026-12-10)。** [pulumi/README.md](../pulumi/README.md)「鍵」。VM の秘密鍵は VM が自分で作る。家の秘密鍵は
+`tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に。VM の公開鍵(Run Command で読む)は同じ文書の `peers[].publicKey` に。
 
 ### 3. Pulumi で VM を作る
 
@@ -216,7 +216,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 
 1. 8 の順で DNS・LiveKit・Talos を戻し(PR 3 の後は apex と `*.doany.io` が常に `home.doany.io` を指すので、そこが家の IP に戻れば Web も家へ行く)、docs/router.md の手順で家の受けの口を作る
 2. `Pulumi.prod.yaml` を `relay: "false"` にする。**公開 IP は `protect` 付き**なので、先に azure.ts の `protect: true` を外す PR を当ててから
-3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)
+3. `Pulumi.prod.yaml` から `relayHomePublicKey` などを消す
 4. サブスクリプション: `relaySubscription: "false"` にして RBAC を state から外し(`pulumi state delete` か、消えてもよいなら当てる)、
    中継のほかに使っていなければポータルで doa を取り消す(Alias は Pulumi の外。Alias を消してもサブスクリプションは残る)
 
