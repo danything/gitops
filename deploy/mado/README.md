@@ -11,7 +11,7 @@
 | | |
 | --- | --- |
 | 中身 | ブラウザの中の自前の RDP クライアント(TypeScript)が RDP を話し、mado は Entra の OIDC でのログインの確認と、ブラウザ ↔ つなぐ先の中継だけ。Windows のパスワードは mado に届かない |
-| 動かし方 | [mado.yaml](mado.yaml)。イメージは `ghcr.io/danything/mado`(Native AOT の mado と talosctl だけの distroless。版は digest で固定し Renovate が上げる。mado の自動更新は Windows のサービスのときだけで、ここでは動かない) |
+| 動かし方 | [mado.yaml](mado.yaml)。イメージは `ghcr.io/danything/mado`(Native AOT の mado だけの distroless。版は digest で固定し Renovate が上げる。mado の自動更新は Windows のサービスのときだけで、ここでは動かない) |
 | 入口 | Gateway `doany` の `https`(証明書はワイルドカード)→ `mado:8080`(http。`"tls": "proxy"`)。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す。今は Cloudflare Tunnel)。NetBird の端末は 10.0.0.2 の Gateway に直接来る |
 | WebTransport | 使わない(UDP はトンネルも Gateway も通らない)。中継は WebSocket だけ |
 | ログイン | Entra の共用のアプリ登録(戻り先 `https://md.doany.io/callback` は [pulumi/entra.ts](../../pulumi/entra.ts))。アプリロール `admin` が無いと入れない(ほかのアプリと共通) |
@@ -25,7 +25,7 @@
 | 名前 | 先 | |
 | --- | --- | --- |
 | OD00 | 10.10.0.196:3389(RDP) | J:COM 側の作業用 PC。Windows のユーザー名とパスワードで入る |
-| Z440(Talos) | 10.0.0.2:50000(このノードの Talos API) | `talosctl dashboard`(F1〜F4 で画面を切り替え、`q` で閉じる)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
+| Z440(Talos) | 10.0.0.2:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
 詳しくは mado の [docs/talos.md](https://github.com/danything/mado/blob/main/docs/talos.md)。
 

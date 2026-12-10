@@ -10,7 +10,7 @@ metadata:
 data:
   # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
   #   OD00: J:COM 側の作業用 PC の RDP。今は DHCP の 10.10.0.196(予約の 10.10.0.2 が効いていない。README.md「つなぐ先」)
-  #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(talosctl は mado のイメージに入っている)
+  #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(v0.19 から mado が Talos API を直接読む。talosctl は使わない)
   mado.json: |
     {
       "host": "md.doany.io",
@@ -33,8 +33,7 @@ data:
           "type": "talos",
           "talosconfig": "/secrets/talosconfig",
           "node": "10.0.0.2",
-          "endpoints": ["10.0.0.2"],
-          "talosctl": "/usr/local/bin/talosctl"
+          "endpoints": ["10.0.0.2"]
         }
       ]
     }
@@ -68,12 +67,8 @@ spec:
           type: RuntimeDefault
       containers:
         - name: mado
-          # distroless(runtime-deps の chiseled)。Native AOT の mado と talosctl だけ。自動更新はしない(版はここで上げる。Renovate)
-          image: ghcr.io/danything/mado:v0.18.0@sha256:a79514eee9a9371dd76c1e61799747f0cfc4014fbb48b0ef7bfedb1fe5bb8b5b
-          env:
-            # talosctl が家のフォルダに書こうとしても、ルートは読み取りだけなので /tmp に向ける
-            - name: HOME
-              value: /tmp
+          # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。自動更新はしない(版はここで上げる。Renovate)
+          image: ghcr.io/danything/mado:v0.19.0@sha256:adba87073d8cc6c0f7c8ba1ebca83296e86ca62bfa133880e22abe879e9db0f2
           ports:
             - name: http
               containerPort: 8080
@@ -90,7 +85,7 @@ spec:
             requests:
               cpu: 10m
               memory: 48Mi
-            # talosctl dashboard は 1 つ数十 MB。同時に 4 つまで(mado の上限)
+            # ダッシュボードは mado の中で Talos API を読む(talosctl は動かさない)。同時に 4 つまで(mado の上限)。余裕を見てそのまま
             limits:
               memory: 512Mi
           securityContext:
