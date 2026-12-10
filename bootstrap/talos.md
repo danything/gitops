@@ -31,7 +31,7 @@ SSH もシェルも無く gRPC API だけなので、**障害時は「直さず�
 描いたものはコミットしない([../docs/decisions.md](../docs/decisions.md)「machine config と Cilium の chart をどう連動させるか」)。
 
 **Talos の秘密は 2 か所、どちらも SOPS でコミット済み。** [talos-secrets.sops.yaml](talos-secrets.sops.yaml) はクラスタの CA 一式で丸ごと、
-[talos.sops.yaml](talos.sops.yaml) は `password` の値(下の fj.doany.io)**だけ**。**`talos-secrets.sops.yaml` を作り直すと別のクラスタになる**
+[talos.sops.yaml](talos.sops.yaml) は `password` の値(下の fj.doany.io)と `privateKey` の値(中継 VM への WireGuard。[../docs/relay.md](../docs/relay.md))**だけ**。**`talos-secrets.sops.yaml` を作り直すと別のクラスタになる**
 (`apiserver-ca.crt` も替わる)ので触らない。まっさらから組むときだけ
 `talosctl gen secrets -o bootstrap/talos-secrets.sops.yaml && sops -e -i bootstrap/talos-secrets.sops.yaml`。
 

@@ -113,7 +113,10 @@ jobs:
           talosctl gen secrets -o /tmp/secrets.yaml
           # talos.sops.yaml は password(fj.doany.io)だけ暗号化してある。ダミーに置き換える
           # (ダミーは fj.doany.io に置いたまま。ghcr.io に置くと kubelet の取得が 403 で落ちる)
-          yq 'del(.sops) | (.. | select(tag == "!!str" and test("^ENC\\["))) |= "ci-dummy"' \
+          # WireguardConfig の privateKey(中継 VM。docs/relay.md)は Talos が 32 バイトの base64 か確かめるので、その形のダミーにする
+          yq 'del(.sops)
+            | (.. | select(tag == "!!str" and key == "privateKey" and test("^ENC\\["))) |= "Q0ktRFVNTVktV0lSRUdVQVJELVBSSVZBVEUtS0VZLS0="
+            | (.. | select(tag == "!!str" and test("^ENC\\["))) |= "ci-dummy"' \
             bootstrap/talos.sops.yaml > /tmp/controlplane.yaml
           # <name>-values.sops.yaml も秘密の値だけ暗号化してある。平文の部分は本物を使う。
           # argocd: 秘密(通知先と GitHub App の鍵)は抜く。extraObjects は app-of-apps と repo-creds。CI で本物を同期させない
