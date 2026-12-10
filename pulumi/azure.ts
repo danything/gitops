@@ -108,7 +108,8 @@ if (subscriptionEnabled) {
         },
       ],
     },
-    { ...opts, ...imp("roleDefinitions", RELAY_ROLE) },
+    // 中身は bootstrap-azure.sh が持つ(CI は書き換えられない)。import のあとに permissions の差分が出て up が落ちるので見ない
+    { ...opts, ...imp("roleDefinitions", RELAY_ROLE), ignoreChanges: ["permissions"] },
   );
   new authorization.RoleAssignment(
     "relay-apply",
