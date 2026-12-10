@@ -102,6 +102,9 @@ if (subscriptionEnabled) {
             "Microsoft.Compute/disks/*",
           ],
           notActions: [],
+          // Azure が返す形に揃える(無いと import のあとに差分が出る)
+          dataActions: [],
+          notDataActions: [],
         },
       ],
     },
