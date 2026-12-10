@@ -76,7 +76,6 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`cert-manager/`](deploy/cert-manager/) | `ClusterIssuer`(Let's Encrypt、DNS-01)。cert-manager 本体と Cloudflare のトークンは `bootstrap/` |
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |
-| [`cloudflare-ddns/`](deploy/cloudflare-ddns/) | DDNS(家の IP を `home.doany.io` に。docs/router.md「家の IP の名前」) |
 | [`cloudflared/`](deploy/cloudflared/) | Cloudflare Tunnel のコネクタ(受けの口が無い回線のときの入口。docs/router.md「入口を切り替える」) |
 | [`external-dns/`](deploy/external-dns/) | ExternalDNS。**Cloudflare を通すアプリの DNS を、アプリの HTTPRoute の注釈から作る**(gitops には書かない)。直接つなぐアプリはワイルドカードで引ける |
 | [`mta-sts/`](deploy/mta-sts/) | MTA-STS の方針ファイル(`mta-sts.doany.io`)。DANE・TLS-RPT と合わせて、doany.io 宛てのメールのサーバー間の TLS を守る |

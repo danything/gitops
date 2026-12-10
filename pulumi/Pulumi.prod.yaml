@@ -17,4 +17,4 @@ config:
   doany-cloudflare:relaySshPublicKey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICe+8NnJJmCHA/aTMyBUbcfbBjsbkcJNW9OW9U+9MNFK doany-relay
   # home.doany.io の A / AAAA を誰が持つか。ddns(cloudflare-ddns)か relay(中継 VM の公開 IP。dns.ts)。
   # relay にする PR で deploy/cloudflare-ddns も外す(../docs/relay.md「DNS を切り替える」)
-  doany-cloudflare:home: ddns
+  doany-cloudflare:home: relay
