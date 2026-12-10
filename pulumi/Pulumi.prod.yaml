@@ -3,11 +3,13 @@ config:
   # 公開の Web(apex と *.doany.io)の入口。direct(家の IP)か tunnel(Cloudflare Tunnel)。docs/router.md「入口を切り替える」
   doany-cloudflare:ingress: tunnel
   # 家の入口の中継 VM(azure.ts。Azure。../docs/relay.md、README.md「中継 VM」)。
-  # relaySubscription: サブスクリプション(MCA の Alias)と CI への RBAC。最初の 1 回は bootstrap-azure.sh が true にして手元で当てる
-  doany-cloudflare:relaySubscription: "false"
-  # Doa の billing profile と invoice section(表示名はどちらも「Doa」)の ID。取り方は README.md「中継 VM」。今はプレースホルダー
-  doany-cloudflare:relayBillingProfile: "<billing profile の ID>"
-  doany-cloudflare:relayInvoiceSection: "<invoice section の ID>"
+  # relaySubscription: CI への RBAC(ロールと割り当て)を import して持つ。サブスクリプションと RBAC は bootstrap-azure.sh(az)で作った
+  doany-cloudflare:relaySubscription: "true"
+  # サブスクリプション doa-relay(Doa の MCA の Alias。Doa の billing profile と invoice section の下、Production)
+  doany-cloudflare:relaySubscriptionId: da9443de-6e7b-4e18-861c-404f083451f6
+  # CI のアプリ登録(entra-ci.ts)の service principal のオブジェクト ID。apply 用と preview 用
+  doany-cloudflare:relayApplyPrincipalId: 7d33dc7d-8a60-4f90-86d8-b22405da8972
+  doany-cloudflare:relayPreviewPrincipalId: 287c5bd9-d713-4221-b359-0f9e5d5d4202
   # relay: VM 一式。true にするときは relayWireguardPrivateKey(secret)・relayHomePublicKey・relaySshPublicKey も要る
   doany-cloudflare:relay: "false"
   # home.doany.io の A / AAAA を誰が持つか。ddns(cloudflare-ddns)か relay(中継 VM の公開 IP。dns.ts)。

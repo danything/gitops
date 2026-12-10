@@ -131,15 +131,15 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 ## 中継 VM
 
 [azure.ts](azure.ts)。家の回線が CGNAT(楽天モバイル)の間、直接つなぐ名前(`home.doany.io` への CNAME)を受ける Azure の VM
-(Japan East・`Standard_B2pts_v2`・Debian 13 arm64。サブスクリプションも Alias で作る)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
+(Japan East・`Standard_B2pts_v2`・Debian 13 arm64。サブスクリプションは doa-relay)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
 家(ノード main)が張りに来る素の WireGuard で渡す。**NetBird は使わない**(nb がこの入口の向こうにいる)。
 切り替えの手順・確かめ方・戻し方は [../docs/relay.md](../docs/relay.md)。
 
 | config(`doany-cloudflare:`) | 中身 |
 | --- | --- |
-| `relaySubscription` | `true` でサブスクリプション(Alias `doa-relay`)と CI への RBAC を作る。既定 `false`。**最初は bootstrap-azure.sh が手元で当てる**(下の「サブスクリプションと CI の権限」) |
-| `relayBillingProfile` / `relayInvoiceSection` | Doa の MCA の billing profile と invoice section(表示名はどちらも「Doa」)の ID。今はプレースホルダー。bootstrap-azure.sh が引いて入れる |
-| `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID。bootstrap-azure.sh が入れる |
+| `relaySubscription` | `true` で CI への RBAC(ロールと割り当て)を import して持つ(下の「サブスクリプションと CI の権限」) |
+| `relaySubscriptionId` | サブスクリプション doa-relay の ID(bootstrap-azure.sh で作った) |
+| `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID |
 | `relay` | `true` で VM 一式を作る(`relaySubscription` も要る)。既定 `false`(azure-native も呼ばない。preview が通る) |
 | `home` | `home.doany.io` の A / AAAA を持つもの。`ddns`(既定。cloudflare-ddns)か `relay`(VM の公開 IP を dns.ts が書く) |
 | `relayWireguardPrivateKey` | **secret。** VM の WireGuard の秘密鍵 |
@@ -174,38 +174,26 @@ cat /dev/shm/vm.pub    # 公開鍵は見てよい。bootstrap/talos.sops.yaml �
 家の側の秘密鍵(`/dev/shm/home.key`)は `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に入れる。
 終わったら `rm /dev/shm/vm.* /dev/shm/home.*`(コンテナを抜ければ消える)。
 
-### サブスクリプションと CI の権限(最初の 1 回は持ち主)
+### サブスクリプションと CI の権限(持ち主が az で作った)
 
-サブスクリプションは Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の、billing profile と invoice section「Doa」の下に
-**Alias(`azure-native:subscription:Alias`)で作る**(従量課金。12 か月の無料枠は無料アカウントのもので、ここには無い)。
-VM などはその `subscriptionId` を持つ provider で作る。
+サブスクリプション **doa-relay**(`da9443de-6e7b-4e18-861c-404f083451f6`)は、Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の
+billing profile と invoice section「Doa」の下に、持ち主(info@doany.io)が Alias で作った(2026-12-10。従量課金)。
+**サブスクリプションと CI の権限は Pulumi の外**([bootstrap-azure.sh](bootstrap-azure.sh)、az だけ)。Pulumi は `relaySubscriptionId` を受け取り、
+ロールと割り当ては `import` して持つ(CI は Microsoft.Authorization を読むだけなので、書き換えられない)。
 
-| 誰に | 何を | どこで付けるか |
-| --- | --- | --- |
-| 持ち主(info@doany.io) | 請求アカウントの所有者(今あるもの)。Alias を作った人は新しいサブスクリプションの Owner になる(**要検証**) | — |
-| apply 用のアプリ | invoice section の **Azure subscription creator**(Alias を作り直すときに要る。CI が Doa の請求でサブスクリプションを増やせるようになる) | **Pulumi では付けられない。** MCA の invoice section の請求のロールは `POST …/invoiceSections/{id}/createBillingRoleAssignment` だけで、azure-native の billing の role assignment のリソース(`BillingRoleAssignmentByBillingAccount` など)は EA 用。bootstrap-azure.sh が `az rest` で付ける(ポータルなら「コストの管理と請求」→ invoice section →「アクセス制御 (IAM)」。アプリを選べるかは**要検証**) |
-| apply 用のアプリ | サブスクリプションの VM まわりだけのロール `gitops pulumi relay`(リソースグループ・VNet・NSG・公開 IP・NIC・VM・ディスクと、読むだけの `Microsoft.Authorization/*/read`) | azure.ts(`RoleDefinition` / `RoleAssignment`)。最初は持ち主が Owner として当てる。CI は自分のロールを書き換えられない |
-| preview 用のアプリ | サブスクリプションの Reader | azure.ts |
+| 誰に | 何を |
+| --- | --- |
+| 持ち主(info@doany.io) | 請求アカウントの所有者。Alias を作ったのでサブスクリプションの Owner |
+| apply 用のアプリ | サブスクリプションの VM まわりだけのロール `gitops pulumi relay`(リソースグループ・VNet・NSG・公開 IP・NIC・VM・ディスクと、読むだけの `Microsoft.Authorization/*/read`) |
+| preview 用のアプリ | サブスクリプションの Reader |
 
-**最初の 1 回**は [bootstrap-azure.sh](bootstrap-azure.sh) を tools/ のコンテナの中で流す(az は tools/Dockerfile に入っている。ホストには何も入れない)。
-中身: `az login --use-device-code`(コードは持ち主がブラウザで入れる)→ billing profile と invoice section の ID を表示名「Doa」で引く →
-CI のアプリの service principal のオブジェクト ID を引く → Azure subscription creator を付ける → `pulumi config set` →
-`pulumi up --target`(Alias・provider・ロール・割り当ての 5 つだけ。Cloudflare・Entra・NetBird・R2 は対象にしない)→ `az provider register`(Compute・Network)。
-要るもの(state の backend・パスフレーズ・環境変数)はスクリプトの先頭に書いてある。**終わったら `az logout`。**
-`Pulumi.prod.yaml` の変更は PR にしてマージし、preview で差分が無いのを見る。**2 回目からは CI(OIDC)が当てる。**
+CI に請求のロール(Azure subscription creator)は付けない。サブスクリプションを増やせるのは持ち主だけ。
 
-billing profile と invoice section の ID を手で見るなら(`az login` のあと):
+作り直す・権限を直すときは、tools/ のコンテナの中で `tools/t sh pulumi/bootstrap-azure.sh <apply のクライアント ID> <preview のクライアント ID>`
+(`az login --use-device-code`。コードは持ち主がブラウザで入れ、確認の画面は「続行」)。名前を決めて PUT するので、もう一度流しても同じものになる。
+ロールの中身を変えるときは azure.ts と bootstrap-azure.sh の両方を変える(違うと import が通らない)。**終わったら `tools/t az logout`。**
 
-```shell
-BA=17a9c70f-396d-5e6c-623a-bab6e90a47cf:ceb4ed9b-8ed3-4169-803a-75df8c52fcee_2019-05-31
-az rest --method get --url "https://management.azure.com/providers/Microsoft.Billing/billingAccounts/$BA/billingProfiles?api-version=2024-04-01" \
-  --query "value[].{name:name, displayName:properties.displayName}" -o table
-az rest --method get --url "https://management.azure.com/providers/Microsoft.Billing/billingAccounts/$BA/billingProfiles/<billing profile>/invoiceSections?api-version=2024-04-01" \
-  --query "value[].{name:name, displayName:properties.displayName}" -o table
-```
-
-- **Alias を消してもサブスクリプションは消えない**(解約はポータルから)。作り直すと別のサブスクリプションになるので `protect`
-- 要検証: サブスクリプションの無いログインで azure-native の既定の provider が Alias を作れるか、CI の preview(Reader)が週次の refresh で Alias を読めるか
+- **Alias を消してもサブスクリプションは消えない**(解約はポータルから)
 
 ## 手元で流す
 
