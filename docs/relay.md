@@ -119,10 +119,10 @@ VM は客と家の間を中継するので、**家から客への分も、客か
 
 ### 1. サブスクリプションを作る
 
-Pulumi の Alias(`doa-relay`、Doa の billing profile と invoice section の下、Production)で作る。**最初の 1 回は持ち主が手元で
-[pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流す**(info@doany.io の `az login --use-device-code`。Alias・CI への RBAC・
-invoice section の Azure subscription creator・リソースプロバイダーの登録まで。[pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。
-変わった `Pulumi.prod.yaml` を PR にしてマージする。**作ったら予算のアラートを付ける**(月 ¥3,000 など)。
+**済み(2026-12-10)。** 持ち主の az のログインで [pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流して、Alias `doa-relay`
+(Doa の billing profile と invoice section の下、Production)・CI への RBAC・リソースプロバイダーの登録まで作った
+([pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。Pulumi は RBAC を import して持つ。
+**作ったら予算のアラートを付ける**(月 ¥3,000 など)。
 Japan East で `Standard_B2pts_v2` が作れるか(容量の制限)を、ポータルの VM の作成画面で確かめておく。
 
 ### 2. 鍵を作る
@@ -217,8 +217,8 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 1. 8 の順で DNS・LiveKit・Talos を戻し(PR 3 の後は apex と `*.doany.io` が常に `home.doany.io` を指すので、そこが家の IP に戻れば Web も家へ行く)、docs/router.md の手順で家の受けの口を作る
 2. `Pulumi.prod.yaml` を `relay: "false"` にする。**公開 IP は `protect` 付き**なので、先に azure.ts の `protect: true` を外す PR を当ててから
 3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)
-4. サブスクリプション: `relaySubscription: "false"` にする前に Alias の `protect` を外す。**Alias を消してもサブスクリプションは残る**ので、
-   ポータルでサブスクリプションを取り消す。invoice section の Azure subscription creator(apply 用のアプリ)も外す
+4. サブスクリプション: `relaySubscription: "false"` にして RBAC を state から外し(`pulumi state delete` か、消えてもよいなら当てる)、
+   ポータルで doa-relay を取り消す(Alias は Pulumi の外。Alias を消してもサブスクリプションは残る)
 
 ## 要検証(まだ誰も試していない)
 
@@ -227,8 +227,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
 - 楽天モバイルの経路の MTU(wg の MTU を 1380 にし、VM で TCP の MSS を絞っている)
 - 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか
-- bootstrap-azure.sh: サブスクリプションの無い az のログインで Alias を作れるか、作った人が Owner になるか、`--target` でも Cloudflare などの provider が鍵を読むか
-- CI の preview(サブスクリプションの Reader)が週次の refresh で Alias を読めるか
+- CI の preview(サブスクリプションの Reader)と apply(`Microsoft.Authorization/*/read`)で、ロールと割り当ての import が通るか(中身が bootstrap-azure.sh と同じか)
 - Cloudflare から VM へ v4 と v6 のどちらで来ても通るか(手順 7。`ssl: strict` で `doany-wildcard` の証明書を確かめる)
 - PR 3 で tunnel.ts を消したとき、cloudflared のつなぎがまだ残っているとトンネルを消せないか(Argo CD が cloudflared を消す前に pulumi up が走る。失敗したら workflow を流し直す)
 - VM の秘密鍵は customData に入るので、VM の中からは IMDS と `/var/lib/cloud/instance/user-data.txt` で読める(22 は開けていないので許容)

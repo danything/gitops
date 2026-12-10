@@ -10,8 +10,9 @@
 // - 22 は開けない。VM の管理は Azure の Run Command と serial console(SSH は wg の中からだけ受ける)
 //
 // 2 段に分けて作る。どちらも既定は作らない(preview は Azure を呼ばない)。
-//   relaySubscription: サブスクリプション(Doa の MCA の請求アカウントの下の Alias)と、CI のアプリ登録への RBAC。
-//     **最初の 1 回は手元で持ち主(請求アカウントの所有者)の az CLI のログインで流す**(bootstrap-azure.sh)。CI には作る権限が無い
+//   relaySubscription: CI のアプリ登録への RBAC(サブスクリプションの中のロールと割り当て)。
+//     サブスクリプション(Doa の MCA の Alias doa-relay)と RBAC は、持ち主が bootstrap-azure.sh(az)で作った。ここは import して持つだけ。
+//     CI には作る権限も直す権限も無い(apply のロールは Microsoft.Authorization を読むだけ)
 //   relay: その中の VM 一式。CI(OIDC)が当てる
 
 import * as authorization from "@pulumi/azure-native/authorization";
@@ -19,7 +20,6 @@ import * as compute from "@pulumi/azure-native/compute";
 import * as network from "@pulumi/azure-native/network";
 import { Provider } from "@pulumi/azure-native/provider";
 import * as resources from "@pulumi/azure-native/resources";
-import * as subscription from "@pulumi/azure-native/subscription";
 import * as pulumi from "@pulumi/pulumi";
 
 const config = new pulumi.Config();
@@ -53,10 +53,6 @@ const LOCATION = "japaneast";
 // 新しいサブスクリプションでは作れず、B シリーズは Spot にもできない。Japan West には無い。比べた表は ../docs/relay.md「費用」
 const VM_SIZE = "Standard_B2pts_v2";
 
-// Doa の MCA の請求アカウント。billing profile と invoice section(どちらも表示名「Doa」)の ID は Pulumi.prod.yaml。
-// 取り方は README.md「中継 VM」
-const BILLING_ACCOUNT = "17a9c70f-396d-5e6c-623a-bab6e90a47cf:ceb4ed9b-8ed3-4169-803a-75df8c52fcee_2019-05-31";
-
 // 組み込みのロール(Reader)と、CI の apply に付ける VM まわりだけのロール・割り当ての名前(GUID。決めておくと import できる)
 const READER = "acdd72a7-3385-48ef-bd42-f606fba81ae7";
 const RELAY_ROLE = "fc9904f6-4950-48fc-813f-c23cafb3454c";
@@ -68,28 +64,11 @@ let relayIPv4: pulumi.Output<string> | undefined;
 let relayIPv6: pulumi.Output<string> | undefined;
 
 if (subscriptionEnabled) {
-  const billingProfile = config.require("relayBillingProfile");
-  const invoiceSection = config.require("relayInvoiceSection");
-  for (const [k, v] of [["relayBillingProfile", billingProfile], ["relayInvoiceSection", invoiceSection]]) {
-    if (v.startsWith("<")) throw new Error(`${k} がプレースホルダーのまま: ${v}(README.md「中継 VM」)`);
-  }
-
-  // **サブスクリプションそのもの。** Alias を消してもサブスクリプションは消えない(解約はポータルから)。
-  // 作り直すと別のサブスクリプションになるので protect。作った人(最初は持ち主)がそのサブスクリプションの Owner になる
-  const alias = new subscription.Alias(
-    "relay",
-    {
-      aliasName: "doa-relay",
-      properties: {
-        displayName: "doa-relay",
-        workload: "Production",
-        billingScope: `/providers/Microsoft.Billing/billingAccounts/${BILLING_ACCOUNT}/billingProfiles/${billingProfile}/invoiceSections/${invoiceSection}`,
-      },
-    },
-    { protect: true },
-  );
-  const subscriptionId = alias.properties.apply((p) => p.subscriptionId);
-  const scope = pulumi.interpolate`/subscriptions/${subscriptionId}`;
+  // サブスクリプション(Alias doa-relay)は Pulumi の外(bootstrap-azure.sh)。Alias を CI が読めるかが分からず、
+  // 作り直すと別のサブスクリプションになるので、ID だけ受け取る。解約はポータルから
+  const subscriptionId = config.require("relaySubscriptionId");
+  const scope = `/subscriptions/${subscriptionId}`;
+  const imp = (kind: string, name: string) => ({ import: `${scope}/providers/Microsoft.Authorization/${kind}/${name}` });
 
   // 以下は全部このサブスクリプションの中に作る(既定の provider はサブスクリプションを持たない)
   const provider = new Provider("relay", { subscriptionId });
@@ -126,12 +105,12 @@ if (subscriptionEnabled) {
         },
       ],
     },
-    opts,
+    { ...opts, ...imp("roleDefinitions", RELAY_ROLE) },
   );
   new authorization.RoleAssignment(
     "relay-apply",
     { roleAssignmentName: APPLY_ASSIGNMENT, scope, roleDefinitionId: role.id, principalId: applyPrincipal, principalType: "ServicePrincipal" },
-    opts,
+    { ...opts, ...imp("roleAssignments", APPLY_ASSIGNMENT) },
   );
   // preview: 読むだけ
   new authorization.RoleAssignment(
@@ -139,14 +118,14 @@ if (subscriptionEnabled) {
     {
       roleAssignmentName: PREVIEW_ASSIGNMENT,
       scope,
-      roleDefinitionId: pulumi.interpolate`${scope}/providers/Microsoft.Authorization/roleDefinitions/${READER}`,
+      roleDefinitionId: `${scope}/providers/Microsoft.Authorization/roleDefinitions/${READER}`,
       principalId: previewPrincipal,
       principalType: "ServicePrincipal",
     },
-    opts,
+    { ...opts, ...imp("roleAssignments", PREVIEW_ASSIGNMENT) },
   );
 
-  relaySubscriptionId = subscriptionId;
+  relaySubscriptionId = pulumi.output(subscriptionId);
   if (relayEnabled) [relayIPv4, relayIPv6] = createRelay(opts);
 }
 
@@ -272,7 +251,6 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
   return [ip4.ipAddress.apply((a) => a ?? ""), ip6.ipAddress.apply((a) => a ?? "")];
 }
 
-// bootstrap-azure.sh が `az provider register` に使う
 export { relaySubscriptionId };
 
 
