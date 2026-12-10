@@ -25,7 +25,7 @@ Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel は
 - wg のアドレス(`198.18.0.0/30`・`2001:2::/64`。ベンチマーク用でインターネットに経路が無い)は、host-firewall が内側と見なす
   10/8・100.64/10・fc00::/7 と、AdGuard が 53 番を通す 172.16/12・192.168/16 の外。SNAT 中に外の通信が内側扱いにならないため
 
-## Web(Cloudflare を通す名前)も VM で受ける
+## Web も VM で受ける
 
 持ち主の判断(2026-12-10)で **Cloudflare Tunnel はやめる**。apex と 1 段の proxied な名前も VM の 443 で受け、cloudflared を外す。
 DNS は今の `ingress: direct`(apex と `*.doany.io` を proxied の CNAME で `home.doany.io` へ)に戻すだけで、
