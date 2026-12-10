@@ -1,8 +1,8 @@
 # LiveKit(通話の音声と映像を中継するサーバー = SFU。https://github.com/livekit/livekit)。
-# Element Call(Element X と Element Web の通話)が使う。手順は Tuwunel の docs/calls/matrix_rtc.md。
+# Element Call(Element X と Element Web の通話)が使う。手順は Tuwunel の docs/calls/matrix_rtc/native.md(トークンは Tuwunel が出すネイティブモード)。
 #
 # 通り道は 2 つ:
-#   - 合図(WebSocket)は lk.doany.io の Gateway 経由(httproute.yaml)
+#   - 合図(WebSocket)と API(Tuwunel が部屋を作る)は lk.doany.io の Gateway 経由(httproute.yaml)。トークンは Tuwunel が出す
 #   - 音声と映像は **hostPort 8443(UDP、つながらないとき TCP)** でノードに直接。Gateway も Cloudflare も通らない。
 #     ルーターは DMZ で全部をノードに向けているので、転送の設定は要らない(docs/router.md)
 #
@@ -27,13 +27,14 @@ data:
       external_ip_only: true
       enable_loopback_candidate: false
     room:
-      # 部屋を作れるのは lk-jwt-service が許した人(doany.io のユーザー)だけ。LiveKit 自身は勝手に作らない
+      # 部屋は Tuwunel がトークンを出す前に API で作る(通話のルームに入っている人だけ)。LiveKit 自身は勝手に作らない
       auto_create: false
-    # 抜けた人の検知を lk-jwt-service に知らせる(MSC4140 の退出の代行)。鍵の名前は LIVEKIT_KEYS と同じ
+    # 入った人・抜けた人を Tuwunel に知らせる(ルームを抜けた人や BAN された人を通話から外す、退出の代行)。
+    # 無いと、抜けた人が前のトークンで最大 1 時間入り直せる。鍵の名前は LIVEKIT_KEYS・Tuwunel の [global.livekit] と同じ
     webhook:
       api_key: matrix
       urls:
-        - http://lk-jwt-service.matrix.svc:8080/sfu_webhook
+        - http://tuwunel.matrix.svc:8008/_tuwunel/livekit/webhook
     logging:
       level: info
 ---

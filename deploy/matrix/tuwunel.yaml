@@ -45,11 +45,20 @@ data:
     # クライアントの案内(/.well-known/matrix/client)と、OAuth の issuer を兼ねる。外から見える URL と完全に一致させること
     [global.well_known]
     client = "https://m.doany.io"
-    # /.well-known/matrix/server。フェデレーションはしないが、lk-jwt-service が OpenID のトークンを確かめに
-    # m.doany.io の /_matrix/federation/v1/openid/userinfo を叩くための案内(無いと doany.io:8448 を探して失敗する)
-    server = "m.doany.io:443"
-    # 通話(Element Call)の LiveKit(livekit.yaml)。.well-known と rtc/transports の両方に出る
-    livekit_url = "https://lk.doany.io"
+
+    # 通話(Element Call)。LiveKit(livekit.yaml)に入るトークンを Tuwunel が出す(MSC4195 のネイティブモード。
+    # Tuwunel の docs/calls/matrix_rtc/native.md)。.well-known と rtc/transports には m.livekit として出る。
+    # 下の livekit は m.livekit を読まない Element Call 0.28.1・0.28.2(Element Web 1.12.36 と Element X 26.11 の内蔵)用。
+    # url は [global.livekit] の url と完全に一致させる。livekit_service_url は付けない(付けると lk-jwt-service を探しに行く)
+    [[global.well_known.rtc_transports]]
+    type = "livekit"
+    url = "wss://lk.doany.io"
+
+    # 秘密(api_secret)は環境変数 TUWUNEL_LIVEKIT__API_SECRET。鍵は LiveKit の LIVEKIT_KEYS と同じ。
+    # 変えたら再起動が要る(reload では変わらない)。Tuwunel は LiveKit の API を https://lk.doany.io で呼ぶ
+    [global.livekit]
+    url = "wss://lk.doany.io"
+    api_key = "matrix"
 
     # Entra。auth / argocd などと共用のアプリ登録。リダイレクト URI は pulumi/entra.ts
     [[global.identity_provider]]
@@ -144,6 +153,11 @@ spec:
                 secretKeyRef:
                   name: matrix
                   key: hookshot-hs-token
+            - name: TUWUNEL_LIVEKIT__API_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: matrix
+                  key: livekit-secret
           ports:
             - containerPort: 8008
           securityContext:

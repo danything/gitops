@@ -8,7 +8,7 @@ Matrix のサーバー一式(`m.doany.io`)。
 | **Element** | 使うアプリ。スマホは **Element X**、PC は Element Desktop か **https://e.doany.io** | Web 版だけ動かす([element-web.yaml](element-web.yaml))|
 | **Tuwunel** | Matrix のサーバー([tuwunel.yaml](tuwunel.yaml))。DB(RocksDB)も中にある | 動かす |
 | **hookshot** | 外からの通知をルームに流す([hookshot.yaml](hookshot.yaml)) | 動かす |
-| **LiveKit** | 通話(Element Call)の音声と映像の中継([livekit.yaml](livekit.yaml)、[lk-jwt-service.yaml](lk-jwt-service.yaml))。`lk.doany.io` | 動かす |
+| **LiveKit** | 通話(Element Call)の音声と映像の中継([livekit.yaml](livekit.yaml)。トークンは Tuwunel が出す)。`lk.doany.io` | 動かす |
 
 ## 最小構成にした理由
 
@@ -113,23 +113,34 @@ hookshot の feeds で RSS / Atom を購読する(10 分おき)。購読はル�
 
 ## 通話(LiveKit)
 
-LiveKit が Matrix の通話(Element Call)の音声と映像を中継する。手順の元は Tuwunel の
-`docs/calls/matrix_rtc.md`。
+LiveKit が Matrix の通話(Element Call)の音声と映像を中継する。LiveKit に入るトークンは **Tuwunel が出す**
+(MSC4195 のネイティブモード。Tuwunel の `docs/calls/matrix_rtc/native.md`)。lk-jwt-service は使わない。
 
 | 部品 | 役目 | 在処 |
 | --- | --- | --- |
 | LiveKit | 音声と映像の中継(SFU) | [livekit.yaml](livekit.yaml) |
-| lk-jwt-service | Matrix のユーザーを確かめて、LiveKit に入るトークンを出す | [lk-jwt-service.yaml](lk-jwt-service.yaml) |
+| Tuwunel | 通話のルームに入っている人にだけトークンを出す。LiveKit の部屋も作る | [tuwunel.yaml](tuwunel.yaml) の `[global.livekit]` |
 
 ### つながり方
 
-1. Element が Tuwunel に聞く(`/.well-known/matrix/client` か `rtc/transports`)→ `https://lk.doany.io`
-   (Tuwunel の `livekit_url`。[tuwunel.yaml](tuwunel.yaml))
-2. Element が Tuwunel の OpenID のトークンを `lk.doany.io/get_token` に出す。lk-jwt-service は
-   `doany.io/.well-known/matrix/server` → `m.doany.io` の `/_matrix/federation/v1/openid/userinfo` で確かめる
-   (フェデレーションは切っているが、この口は開いている)
+1. Element が Tuwunel に聞く(`/_matrix/client/v1/rtc/transports` か `/.well-known/matrix/client`)→ `wss://lk.doany.io`
+   (`m.livekit` と `livekit` の 2 つ)
+2. Element が Tuwunel(`m.doany.io`)にトークンを頼む。Tuwunel は LiveKit の API(`https://lk.doany.io`)で部屋を作ってから返す
 3. もらったトークンで `wss://lk.doany.io`(LiveKit の合図)につなぐ
 4. 音声と映像は **ノードの 8443(UDP。だめなら TCP)** に直接流れる
+5. LiveKit は入った人・抜けた人を webhook で Tuwunel に知らせる(`http://tuwunel.matrix.svc:8008/_tuwunel/livekit/webhook`)。
+   Tuwunel はルームを抜けた人や BAN された人を通話から外す
+
+### 使えるクライアント
+
+| クライアント | 使うもの |
+| --- | --- |
+| Element Call 0.29 以降 | `m.livekit` |
+| Element Call 0.28.1・0.28.2(Element Web 1.12.36 の内蔵、Element X 26.11 以降の内蔵) | `livekit`(tuwunel.yaml の `rtc_transports`) |
+| Element Call 0.28.0 以前、Element X 26.11 より前、Element X iOS の実験的なネイティブ通話 | **使えない**(lk-jwt-service が要る) |
+
+Element X は前の答えを最大 1 日覚えている。つながらないときはアプリを完全に閉じる(Android は「アプリ情報」→「強制停止」)。
+`livekit` の項目は、Element Web と Element X の内蔵が Element Call 0.29 以降になったら消してよい。
 
 ### ルーターの転送
 
