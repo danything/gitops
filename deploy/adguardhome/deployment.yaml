@@ -24,12 +24,20 @@ spec:
       labels:
         app: adguardhome
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       # 設定の正本は下の `CONFIG`。起動のたびに PVC の AdGuardHome.yaml に書き戻してから AdGuard を起動する
       # (AdGuard は設定ファイルを書き換えるので、読み取り専用の ConfigMap を直接マウントしない)。
       # **Pod の定義の中に置くのは、設定を変えれば Pod が作り直されるようにするため**(ConfigMap だと Pod は古い設定のまま)。
       initContainers:
         - name: config
           image: busybox:1.38
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           command: ["sh", "-c", 'printf "%s" "$CONFIG" > /opt/adguardhome/conf/AdGuardHome.yaml']
           volumeMounts:
             - name: adguardhome-conf
@@ -241,6 +249,9 @@ spec:
         - name: adguardhome
           # 版を上げる Renovate の PR では renovate-post-upgrade.sh が `CONFIG` も移行する(上の注記)。その PR は自動マージする
           image: adguard/adguardhome:v1.0.2
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           # LoadBalancer は使わず、ノードの全アドレスで受けるために hostPort を持つ(docs/decisions.md「LoadBalancer をどう置き換えるか」)。
           # hostPort は送信元 IP を保つので、AdGuard のクライアント別統計が取れる。
           ports:
@@ -266,9 +277,14 @@ spec:
               mountPath: /opt/adguardhome/work
             - name: adguardhome-ssl
               mountPath: /opt/adguardhome/ssl
+            - name: tmp
+              mountPath: /tmp
         # DoH(/dns-query)だけを平文で受けて AdGuard の HTTPS へ渡す。理由は doh-proxy-config.yaml。
         - name: doh-proxy
           image: nginx:1.31-alpine
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           ports:
             - name: doh
               containerPort: 8081
@@ -277,7 +293,16 @@ spec:
             - name: doh-proxy-config
               mountPath: /etc/nginx/nginx.conf
               subPath: nginx.conf
+            # pid と、大きい応答を一時的に置く場所
+            - name: tmp
+              mountPath: /tmp
+            - name: nginx-cache
+              mountPath: /var/cache/nginx
       volumes:
+        - name: tmp
+          emptyDir: {}
+        - name: nginx-cache
+          emptyDir: {}
         - name: adguardhome-conf
           persistentVolumeClaim:
             claimName: adguardhome-conf
