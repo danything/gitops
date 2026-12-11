@@ -1,6 +1,7 @@
 # Trivy で全リポジトリ(GitHub の danything・5ym、Forgejo の doa。アーカイブと fork は除く)を毎日調べ、
 # 結果をリポジトリごとの issue 1 つに書く(Renovate の Dependency Dashboard と同じ形。0 件になったら閉じる)。
-# Dependabot のアラートの代わり(5ym/repo-config がアラートを切る)。動いているイメージは Trivy Operator(../trivy-operator/)が見る。
+# Dependabot のアラートの代わり(5ym/repo-config がアラートを切る)。動いているイメージは Trivy Operator(../trivy-operator/)が調べ、
+# その VulnerabilityReport をここで読んで gitops の issue「動いているイメージの脆弱性 (Trivy)」に書く(HIGH 以上の表と知らせ)。
 #
 # - 調べるもの: ロックファイルの脆弱性(dev の依存も。SvelteKit はほぼ全部が devDependencies で、それがビルドに入る)と、
 #   Dockerfile・k8s のマニフェストの設定ミス(HIGH 以上だけ書く。LOW・MEDIUM は HEALTHCHECK や CPU の上限などで数が多い)。
@@ -24,6 +25,7 @@ data:
 
     const TITLE = "脆弱性と設定ミス (Trivy)";
     const MARK = "<!-- trivy-dashboard -->";
+    const IMG_TITLE = "動いているイメージの脆弱性 (Trivy)", IMG_MARK = "<!-- trivy-images -->";
     const SEV = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
     // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
     const MAX_ROWS = 100, MAX_KEYS = 3000;
@@ -108,35 +110,61 @@ data:
       return { vulns: vulns.sort(bySev), misconf: misconf.sort(bySev) };
     }
 
-    function render({ vulns, misconf }, commit) {
+    // 表を MAX_ROWS 行まで描く(1 つの本文の表で行数を分け合う)
+    function tables() {
       let rows = 0;
-      const table = (head, list, row) => {
+      return (head, list, row) => {
         const shown = list.slice(0, Math.max(0, MAX_ROWS - rows));
         rows += shown.length;
         const rest = list.length - shown.length;
         return [head, ...shown.map(row), ...(rest ? [`\n…ほか ${rest} 件`] : [])].join("\n");
       };
-      const keys = [...vulns, ...misconf].map((f) => f.key).slice(0, MAX_KEYS);
+    }
+    const VULN_HEAD = (where) => `| 重さ | ID | パッケージ | 今の版 | 直る版 | ${where} |\n| --- | --- | --- | --- | --- | --- |`;
+    const vulnRow = (v) =>
+      `| ${v.Severity} | [${cell(v.VulnerabilityID)}](${v.PrimaryURL ?? ""}) | ${cell(v.PkgName)} | ${cell(v.InstalledVersion)} | ${cell(v.FixedVersion) || "なし"} | ${cell(v.Target)} |`;
+    const footer = (list) => `\n<!-- trivy-keys: ${list.map((f) => f.key).slice(0, MAX_KEYS).join(" ")} -->`;
+
+    function render({ vulns, misconf }, commit) {
+      const table = tables();
       return [
         MARK,
         `毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ${commit?.slice(0, 7) ?? "?"}`,
         `\n## 脆弱性(${vulns.length})\n`,
-        table("| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |", vulns, (v) =>
-          `| ${v.Severity} | [${cell(v.VulnerabilityID)}](${v.PrimaryURL ?? ""}) | ${cell(v.PkgName)} | ${cell(v.InstalledVersion)} | ${cell(v.FixedVersion) || "なし"} | ${cell(v.Target)} |`),
+        table(VULN_HEAD("ファイル"), vulns, vulnRow),
         `\n## 設定ミス(HIGH 以上、${misconf.length})\n`,
         table("| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |", misconf, (m) =>
           `| ${m.Severity} | [${cell(m.ID)}](${m.PrimaryURL ?? ""}) | ${cell(m.Title)} | ${cell(m.Target)}${m.CauseMetadata?.StartLine ? `:${m.CauseMetadata.StartLine}` : ""} |`),
-        `\n<!-- trivy-keys: ${keys.join(" ")} -->`,
+        footer([...vulns, ...misconf]),
       ].join("\n");
     }
 
-    async function findIssue(p, repo) {
+    async function findIssue(p, repo, title, mark) {
       for (let page = 1; page <= 10; page++) {
         // type=issues は Forgejo だけが知っている(GitHub は 422 を返す)。GitHub は PR も混ざるので下で除く
         const q = p.base === `${FJ}/api/v1` ? "limit=50&type=issues" : "per_page=100";
         const list = await api(p, "GET", `/repos/${repo}/issues?state=open&${q}&page=${page}`);
-        const hit = list.find((i) => !i.pull_request && i.title === TITLE && i.body?.includes(MARK));
+        const hit = list.find((i) => !i.pull_request && i.title === title && i.body?.includes(mark));
         if (hit || list.length === 0) return hit;
+      }
+    }
+
+    // issue を書き換える(0 件なら閉じる)。前の本文の鍵に無いものを Matrix の知らせに積む
+    async function publish(p, repo, { title, mark, list, body }) {
+      const issue = await findIssue(p, repo, title, mark);
+      const prev = new Set(issue?.body?.match(/<!-- trivy-keys: (.*) -->/)?.[1].split(" ") ?? []);
+      const added = list.filter((x) => !prev.has(x.key));
+      if (list.length === 0) {
+        if (issue) await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body, state: "closed" });
+        return console.log(`${repo} ${title}: 0 件${issue ? "(issue を閉じた)" : ""}`);
+      }
+      const saved = issue
+        ? await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body })
+        : await api(p, "POST", `/repos/${repo}/issues`, { title, body });
+      console.log(`${repo} ${title}: ${list.length} 件、新しく ${added.length} 件`);
+      if (added.length) {
+        const worst = added.map((x) => x.Severity).sort((a, b) => SEV.indexOf(a) - SEV.indexOf(b))[0];
+        news.push(`${title} ${repo}: 新しく ${added.length} 件(一番重いのは ${worst}) ${saved.html_url}`);
       }
     }
 
@@ -144,25 +172,50 @@ data:
       const repo = r.full_name;
       const report = scan(owner, repo);
       const f = findings(report);
-      const count = f.vulns.length + f.misconf.length;
-      if (!r.has_issues) return console.log(`${repo}: ${count} 件(issue が無効なので書かない)`);
-      const p = platform(owner);
-      const issue = await findIssue(p, repo);
-      const prev = new Set(issue?.body?.match(/<!-- trivy-keys: (.*) -->/)?.[1].split(" ") ?? []);
-      const added = [...f.vulns, ...f.misconf].filter((x) => !prev.has(x.key));
-      if (count === 0) {
-        if (issue) await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body: render(f, report.Metadata?.Commit), state: "closed" });
-        return console.log(`${repo}: 0 件${issue ? "(issue を閉じた)" : ""}`);
+      const list = [...f.vulns, ...f.misconf];
+      if (!r.has_issues) return console.log(`${repo}: ${list.length} 件(issue が無効なので書かない)`);
+      await publish(platform(owner), repo, { title: TITLE, mark: MARK, list, body: render(f, report.Metadata?.Commit) });
+    }
+
+    // 動いているイメージ: Trivy Operator の VulnerabilityReport(コンテナごと)を読み、イメージごとにまとめて gitops の issue に書く。
+    // 数が多い(OS のパッケージの MEDIUM 以下が数千件)ので、表と知らせは HIGH 以上だけ。全部の件数はイメージの表に出す
+    const K8S = "/var/run/secrets/kubernetes.io/serviceaccount";
+    async function runningImages() {
+      const r = await fetch("https://kubernetes.default.svc/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", {
+        headers: { Authorization: `Bearer ${readFileSync(`${K8S}/token`, "utf8")}` },
+      });
+      if (!r.ok) throw new Error(`VulnerabilityReport を読めなかった: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      const images = new Map();
+      for (const { metadata: m, report: rep } of (await r.json()).items) {
+        const name = `${rep.registry.server}/${rep.artifact.repository}`;
+        const id = `${name}@${rep.artifact.digest ?? rep.artifact.tag}`;
+        const img = images.get(id) ?? { name: `${name}:${rep.artifact.tag ?? rep.artifact.digest?.slice(7, 19)}`, repo: name, rep, users: new Set() };
+        img.users.add(`${m.labels["trivy-operator.resource.namespace"]}/${m.labels["trivy-operator.resource.name"]}`);
+        images.set(id, img);
       }
-      const body = render(f, report.Metadata?.Commit);
-      const saved = issue
-        ? await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body })
-        : await api(p, "POST", `/repos/${repo}/issues`, { title: TITLE, body });
-      console.log(`${repo}: ${count} 件、新しく ${added.length} 件`);
-      if (added.length) {
-        const worst = added.map((x) => x.Severity).sort((a, b) => SEV.indexOf(a) - SEV.indexOf(b))[0];
-        news.push(`${repo}: 新しく ${added.length} 件(一番重いのは ${worst}) ${saved.html_url}`);
-      }
+      const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
+      const vulns = all.flatMap((img) =>
+        img.rep.vulnerabilities
+          .filter((v) => ["CRITICAL", "HIGH"].includes(v.severity))
+          .map((v) => ({ Severity: v.severity, VulnerabilityID: v.vulnerabilityID, PrimaryURL: v.primaryLink, PkgName: v.resource,
+            InstalledVersion: v.installedVersion, FixedVersion: v.fixedVersion, Target: img.name,
+            // イメージの版が上がっても残っているものは新しく数えない(鍵にタグを入れない)
+            key: key(`${v.vulnerabilityID}:${v.resource}:${img.repo}`) })),
+      ).sort(bySev);
+      const list = [...new Map(vulns.map((v) => [v.key, v])).values()];
+      const table = tables();
+      const s = (img) => img.rep.summary;
+      const body = [
+        IMG_MARK,
+        `毎日 Trivy が書き換える(deploy/renovate/trivy.yaml)。元は Trivy Operator の VulnerabilityReport(../trivy-operator/)。HIGH 以上が 0 件になると閉じる。`,
+        `\n## イメージ(${all.length})\n`,
+        table("| イメージ | 使っているところ | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- |", all, (img) =>
+          `| ${cell(img.name)} | ${cell([...img.users].join(", "))} | ${s(img).criticalCount} | ${s(img).highCount} | ${s(img).mediumCount} | ${s(img).lowCount} |`),
+        `\n## HIGH 以上の脆弱性(${list.length})\n`,
+        table(VULN_HEAD("イメージ"), list, vulnRow),
+        footer(list),
+      ].join("\n");
+      await publish(platform("danything"), "danything/gitops", { title: IMG_TITLE, mark: IMG_MARK, list, body });
     }
 
     for (const owner of ["danything", "5ym", "doa"]) {
@@ -183,6 +236,14 @@ data:
         } catch (e) {
           console.error(`${r.full_name}: 飛ばした(issue は触らない): ${e.message}`);
         }
+      }
+    }
+
+    if (APP_PRIVATE_KEY) {
+      try {
+        await runningImages();
+      } catch (e) {
+        console.error(`動いているイメージ: 飛ばした(issue は触らない): ${e.message}`);
       }
     }
 
@@ -213,7 +274,8 @@ spec:
       template:
         spec:
           restartPolicy: Never
-          automountServiceAccountToken: false
+          # VulnerabilityReport を読むためだけのトークン(下の ClusterRole。読むだけ)
+          serviceAccountName: trivy
           enableServiceLinks: false
           securityContext:
             runAsNonRoot: true
@@ -249,6 +311,9 @@ spec:
                 - name: MATRIX_WEBHOOK
                   valueFrom:
                     secretKeyRef: {name: renovate-secrets, key: trivy-matrix-webhook, optional: true}
+                # API サーバの証明書(kubernetes.default.svc)を信じる
+                - name: NODE_EXTRA_CA_CERTS
+                  value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
               resources:
                 requests:
                   cpu: 250m
@@ -288,3 +353,32 @@ spec:
             - name: cache
               persistentVolumeClaim:
                 claimName: renovate-cache
+---
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: trivy
+  namespace: renovate
+---
+# Trivy Operator の VulnerabilityReport を読むだけ(全部の namespace)
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: trivy-read-reports
+rules:
+  - apiGroups: [aquasecurity.github.io]
+    resources: [vulnerabilityreports]
+    verbs: [get, list]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRoleBinding
+metadata:
+  name: trivy-read-reports
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: ClusterRole
+  name: trivy-read-reports
+subjects:
+  - kind: ServiceAccount
+    name: trivy
+    namespace: renovate
