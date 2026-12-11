@@ -207,7 +207,7 @@ Pulumi.prod.yaml の差分をコミットして PR を出すと、preview が PR
 ## 中継 VM
 
 [azure.ts](azure.ts)。家の回線が CGNAT(楽天モバイル)の間、直接つなぐ名前(`home.doany.io` への CNAME)を受ける Azure の VM
-(Japan East・`Standard_B2pts_v2`・Debian 13 arm64。サブスクリプションは汎用の doa)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
+(Japan East・`Standard_B2pts_v2`・Azure Linux 4 arm64。サブスクリプションは汎用の doa)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
 家(ノード main)が張りに来る素の WireGuard で渡す。**NetBird は使わない**(nb がこの入口の向こうにいる)。
 切り替えの手順・確かめ方・戻し方は [../docs/relay.md](../docs/relay.md)。
 
