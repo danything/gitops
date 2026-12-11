@@ -25,7 +25,8 @@ data:
     const TITLE = "脆弱性と設定ミス (Trivy)";
     const MARK = "<!-- trivy-dashboard -->";
     const SEV = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
-    const MAX_ROWS = 300; // issue の本文は 65536 字まで
+    // issue の本文は 65536 字まで。表は 1 行 150 字ほどで 200 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
+    const MAX_ROWS = 200, MAX_KEYS = 3000;
     const FJ = "https://fj.doany.io";
     const { APP_PRIVATE_KEY, FORGEJO_TOKEN, MATRIX_WEBHOOK } = process.env;
     const news = [];
@@ -115,7 +116,7 @@ data:
         const rest = list.length - shown.length;
         return [head, ...shown.map(row), ...(rest ? [`\n…ほか ${rest} 件`] : [])].join("\n");
       };
-      const keys = [...vulns, ...misconf].map((f) => f.key);
+      const keys = [...vulns, ...misconf].map((f) => f.key).slice(0, MAX_KEYS);
       return [
         MARK,
         `毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ${commit?.slice(0, 7) ?? "?"}`,
