@@ -16,11 +16,18 @@ spec:
       labels:
         app: 3proxy
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         # TLS を終端して 127.0.0.1:3128 に渡すだけのサイドカー。証明書は cert-manager が発行する。
         # 更新は Secret の中身が変わるだけなので、nginx を定期的に読み直させる。
         - name: tls-terminator
           image: nginx:1.31-alpine
+          # nginx の親は root(子を nginx に落とす)。pid は /run に書く
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           command: ["/bin/sh", "-c"]
           args:
             - |
@@ -42,6 +49,8 @@ spec:
             - name: tls
               mountPath: /etc/nginx/tls
               readOnly: true
+            - name: run
+              mountPath: /run
         - name: 3proxy
           image: ghcr.io/3proxy/3proxy:1.0.5
           env:
@@ -70,6 +79,8 @@ spec:
             capabilities:
               drop: ["ALL"]
       volumes:
+        - name: run
+          emptyDir: {}
         - name: tls-terminator-config
           configMap:
             name: tls-terminator
