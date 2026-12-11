@@ -1,0 +1,288 @@
+# Trivy で全リポジトリ(GitHub の danything・5ym、Forgejo の doa。アーカイブと fork は除く)を毎日調べ、
+# 結果をリポジトリごとの issue 1 つに書く(Renovate の Dependency Dashboard と同じ形。0 件になったら閉じる)。
+# Dependabot のアラートの代わり(5ym/repo-config がアラートを切る)。動いているイメージは Trivy Operator(../trivy-operator/)が見る。
+#
+# - 調べるもの: ロックファイルの脆弱性(dev の依存も。SvelteKit はほぼ全部が devDependencies で、それがビルドに入る)と、
+#   Dockerfile・k8s のマニフェストの設定ミス(HIGH 以上だけ書く。LOW・MEDIUM は HEALTHCHECK や CPU の上限などで数が多い)。
+#   秘密の値は GitHub のシークレットの検出があるので見ない。.NET は packages.lock.json か Directory.Packages.props が無いと見えない
+# - **renovate の namespace に置く。** 使う秘密(GitHub App doa-renovate の鍵・Forgejo の renovate のトークン)とトークンを作るスクリプト
+#   (renovate-scripts の github-app-token.mjs)が同じで、別の namespace だと秘密を 2 か所で持つことになるため。
+#   DB(約 2GB)は renovate-cache の /cache/trivy に置く(新しい PVC を足さない)
+# - 前の本文に無かった脆弱性・設定ミスが出たら、Matrix のルーム server に知らせる(renovate-secrets の trivy-matrix-webhook。無ければ知らせない)
+# - **Pod はいつも成功で終える**(renovate.yaml の冒頭と同じ理由)。調べられなかったリポジトリの issue は触らない(誤って閉じない)。
+#   ログ: `kubectl -n renovate logs job/<名前> --all-containers`
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: trivy-scripts
+  namespace: renovate
+data:
+  scan.mjs: |
+    import { execFileSync } from "node:child_process";
+    import { readFileSync, rmSync } from "node:fs";
+    import { createHash } from "node:crypto";
+
+    const TITLE = "脆弱性と設定ミス (Trivy)";
+    const MARK = "<!-- trivy-dashboard -->";
+    const SEV = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
+    // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
+    const MAX_ROWS = 100, MAX_KEYS = 3000;
+    const FJ = "https://fj.doany.io";
+    const { APP_PRIVATE_KEY, FORGEJO_TOKEN, MATRIX_WEBHOOK } = process.env;
+    const news = [];
+
+    // GitHub App のトークンは 1 時間で切れるので、50 分で作り直す
+    const tokens = {};
+    function ghToken(owner) {
+      const t = tokens[owner];
+      if (t && Date.now() - t.at < 50 * 60e3) return t.value;
+      const value = execFileSync(process.execPath, ["/scripts/github-app-token.mjs"], {
+        env: { APP_CLIENT_ID: "Iv23liZjExRcK6lxJueN", APP_PRIVATE_KEY, OWNER: owner },
+      }).toString();
+      tokens[owner] = { value, at: Date.now() };
+      return value;
+    }
+
+    // GitHub と Forgejo は issue の API の形が同じ(一覧・作成・PATCH の body と state)
+    function platform(owner) {
+      return owner === "doa"
+        ? { base: `${FJ}/api/v1`, auth: () => `token ${FORGEJO_TOKEN}` }
+        : { base: "https://api.github.com", auth: () => `Bearer ${ghToken(owner)}` };
+    }
+    async function api(p, method, path, body) {
+      const r = await fetch(p.base + path, {
+        method,
+        headers: { Authorization: p.auth(), Accept: "application/json", "Content-Type": "application/json" },
+        body: body && JSON.stringify(body),
+      });
+      if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      return r.status === 204 ? null : r.json();
+    }
+
+    async function repos(owner) {
+      const p = platform(owner);
+      const out = [];
+      for (let page = 1; ; page++) {
+        const list =
+          owner === "doa"
+            ? await api(p, "GET", `/orgs/doa/repos?limit=50&page=${page}`)
+            : (await api(p, "GET", `/installation/repositories?per_page=100&page=${page}`)).repositories;
+        out.push(...list.filter((r) => !r.archived && !r.fork && !r.empty));
+        if (list.length < (owner === "doa" ? 50 : 100)) return out;
+      }
+    }
+
+    function scan(owner, repo) {
+      const out = "/tmp/result.json";
+      rmSync(out, { force: true });
+      // 認証は URL に入れる(clone の go-git が Basic 認証に使う。Trivy は ArtifactName から消す)
+      const token = owner === "doa" ? FORGEJO_TOKEN : ghToken(owner);
+      const url = owner === "doa"
+        ? `https://renovate:${token}@fj.doany.io/${repo}.git`
+        : `https://x-access-token:${token}@github.com/${repo}.git`;
+      try {
+        execFileSync("/tools/trivy", ["repo", "--scanners", "vuln,misconfig", "--include-dev-deps",
+          "--format", "json", "--output", out, "--quiet", "--timeout", "15m", url], {
+          env: { HOME: "/tmp", TMPDIR: "/tmp", TRIVY_CACHE_DIR: "/cache/trivy" },
+          stdio: ["ignore", "ignore", "pipe"],
+        });
+      } catch (e) {
+        throw new Error(`trivy: ${String(e.stderr || e.message).replaceAll(token, "***").slice(-500)}`);
+      }
+      return JSON.parse(readFileSync(out, "utf8"));
+    }
+
+    const cell = (s) => String(s ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
+    const bySev = (a, b) => SEV.indexOf(a.Severity) - SEV.indexOf(b.Severity);
+    // 前の回と比べる鍵。本文の字数を食わないよう短いハッシュにする
+    const key = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
+
+    function findings(report) {
+      const vulns = [], misconf = [];
+      for (const r of report.Results ?? []) {
+        for (const v of r.Vulnerabilities ?? []) vulns.push({ ...v, Target: r.Target, key: key(`${v.VulnerabilityID}:${v.PkgName}:${r.Target}`) });
+        for (const m of r.Misconfigurations ?? []) {
+          if (m.Status === "FAIL" && ["CRITICAL", "HIGH"].includes(m.Severity)) misconf.push({ ...m, Target: r.Target, key: key(`${m.ID}:${r.Target}`) });
+        }
+      }
+      return { vulns: vulns.sort(bySev), misconf: misconf.sort(bySev) };
+    }
+
+    function render({ vulns, misconf }, commit) {
+      let rows = 0;
+      const table = (head, list, row) => {
+        const shown = list.slice(0, Math.max(0, MAX_ROWS - rows));
+        rows += shown.length;
+        const rest = list.length - shown.length;
+        return [head, ...shown.map(row), ...(rest ? [`\n…ほか ${rest} 件`] : [])].join("\n");
+      };
+      const keys = [...vulns, ...misconf].map((f) => f.key).slice(0, MAX_KEYS);
+      return [
+        MARK,
+        `毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ${commit?.slice(0, 7) ?? "?"}`,
+        `\n## 脆弱性(${vulns.length})\n`,
+        table("| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |", vulns, (v) =>
+          `| ${v.Severity} | [${cell(v.VulnerabilityID)}](${v.PrimaryURL ?? ""}) | ${cell(v.PkgName)} | ${cell(v.InstalledVersion)} | ${cell(v.FixedVersion) || "なし"} | ${cell(v.Target)} |`),
+        `\n## 設定ミス(HIGH 以上、${misconf.length})\n`,
+        table("| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |", misconf, (m) =>
+          `| ${m.Severity} | [${cell(m.ID)}](${m.PrimaryURL ?? ""}) | ${cell(m.Title)} | ${cell(m.Target)}${m.CauseMetadata?.StartLine ? `:${m.CauseMetadata.StartLine}` : ""} |`),
+        `\n<!-- trivy-keys: ${keys.join(" ")} -->`,
+      ].join("\n");
+    }
+
+    async function findIssue(p, repo) {
+      for (let page = 1; page <= 10; page++) {
+        const list = await api(p, "GET", `/repos/${repo}/issues?state=open&per_page=100&limit=50&type=issues&page=${page}`);
+        const hit = list.find((i) => !i.pull_request && i.title === TITLE && i.body?.includes(MARK));
+        if (hit || list.length === 0) return hit;
+      }
+    }
+
+    async function one(owner, r) {
+      const repo = r.full_name;
+      const report = scan(owner, repo);
+      const f = findings(report);
+      const count = f.vulns.length + f.misconf.length;
+      if (!r.has_issues) return console.log(`${repo}: ${count} 件(issue が無効なので書かない)`);
+      const p = platform(owner);
+      const issue = await findIssue(p, repo);
+      const prev = new Set(issue?.body?.match(/<!-- trivy-keys: (.*) -->/)?.[1].split(" ") ?? []);
+      const added = [...f.vulns, ...f.misconf].filter((x) => !prev.has(x.key));
+      if (count === 0) {
+        if (issue) await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body: render(f, report.Metadata?.Commit), state: "closed" });
+        return console.log(`${repo}: 0 件${issue ? "(issue を閉じた)" : ""}`);
+      }
+      const body = render(f, report.Metadata?.Commit);
+      const saved = issue
+        ? await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body })
+        : await api(p, "POST", `/repos/${repo}/issues`, { title: TITLE, body });
+      console.log(`${repo}: ${count} 件、新しく ${added.length} 件`);
+      if (added.length) {
+        const worst = added.map((x) => x.Severity).sort((a, b) => SEV.indexOf(a) - SEV.indexOf(b))[0];
+        news.push(`${repo}: 新しく ${added.length} 件(一番重いのは ${worst}) ${saved.html_url}`);
+      }
+    }
+
+    for (const owner of ["danything", "5ym", "doa"]) {
+      if (owner === "doa" ? !FORGEJO_TOKEN : !APP_PRIVATE_KEY) {
+        console.error(`${owner}: 秘密が無いので飛ばす`);
+        continue;
+      }
+      let list;
+      try {
+        list = await repos(owner);
+      } catch (e) {
+        console.error(`${owner}: リポジトリの一覧を取れなかった: ${e.message}`);
+        continue;
+      }
+      for (const r of list) {
+        try {
+          await one(owner, r);
+        } catch (e) {
+          console.error(`${r.full_name}: 飛ばした(issue は触らない): ${e.message}`);
+        }
+      }
+    }
+
+    if (news.length && MATRIX_WEBHOOK) {
+      const r = await fetch(MATRIX_WEBHOOK, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ text: `Trivy: 新しい脆弱性・設定ミス\n${news.join("\n")}` }),
+      }).catch((e) => e);
+      if (!r.ok) console.error(`Matrix に送れなかった: ${r.status ?? r.message}`);
+    }
+---
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: trivy
+  namespace: renovate
+spec:
+  # 毎日 06:00 JST(VolSync の 03:00〜05:30 JST を避ける)
+  schedule: "0 21 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 3
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      backoffLimit: 0
+      activeDeadlineSeconds: 10800
+      template:
+        spec:
+          restartPolicy: Never
+          automountServiceAccountToken: false
+          enableServiceLinks: false
+          securityContext:
+            runAsNonRoot: true
+            # renovate.yaml と同じ(renovate-cache の持ち主に合わせる)
+            runAsUser: 12021
+            fsGroup: 12021
+            fsGroupChangePolicy: OnRootMismatch
+            seccompProfile:
+              type: RuntimeDefault
+          # Trivy のイメージには node が無いので、バイナリ(静的リンク)だけを Renovate のイメージに写して動かす
+          initContainers:
+            - name: trivy
+              image: mirror.gcr.io/aquasec/trivy:0.77.0
+              command: [cp, /usr/local/bin/trivy, /tools/trivy]
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: tools
+                  mountPath: /tools
+          containers:
+            - name: scan
+              image: ghcr.io/renovatebot/renovate:45.28.5
+              args: [node, /trivy/scan.mjs]
+              env:
+                - name: APP_PRIVATE_KEY
+                  valueFrom:
+                    secretKeyRef: {name: renovate-secrets, key: github-app-private-key, optional: true}
+                - name: FORGEJO_TOKEN
+                  valueFrom:
+                    secretKeyRef: {name: renovate-secrets, key: forgejo-token, optional: true}
+                - name: MATRIX_WEBHOOK
+                  valueFrom:
+                    secretKeyRef: {name: renovate-secrets, key: trivy-matrix-webhook, optional: true}
+              resources:
+                requests:
+                  cpu: 250m
+                  memory: 512Mi
+                limits:
+                  memory: 4Gi
+              securityContext:
+                allowPrivilegeEscalation: false
+                capabilities:
+                  drop: [ALL]
+              volumeMounts:
+                - name: trivy-scripts
+                  mountPath: /trivy
+                - name: renovate-scripts
+                  mountPath: /scripts
+                - name: tools
+                  mountPath: /tools
+                - name: tmp
+                  mountPath: /tmp
+                - name: cache
+                  mountPath: /cache
+          volumes:
+            - name: trivy-scripts
+              configMap:
+                name: trivy-scripts
+            - name: renovate-scripts
+              configMap:
+                name: renovate-scripts
+                items:
+                  - key: github-app-token.mjs
+                    path: github-app-token.mjs
+            - name: tools
+              emptyDir: {}
+            # Trivy が clone する場所(1 つずつ消える)
+            - name: tmp
+              emptyDir: {}
+            - name: cache
+              persistentVolumeClaim:
+                claimName: renovate-cache

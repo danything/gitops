@@ -1,0 +1,48 @@
+# Trivy Operator。クラスタで動いているイメージの脆弱性(VulnerabilityReport)と、workload の設定ミス(ConfigAuditReport)を
+# 調べ続ける。リポジトリの中(ロックファイル・Dockerfile・マニフェスト)は ../renovate/trivy.yaml が見る。
+#
+# - DB は内蔵の Trivy サーバー(StatefulSet、PVC 5Gi)が持ち、調べる Job はそれに問い合わせる(既定の Standalone は Job ごとに約 2GB を落とす)
+# - 同時に走る Job は 2 本(ノード 1 台)
+# - RBAC・ノード・秘密の値・コンプライアンスの検査と SBOM は切る(ノードの検査は hostPath を使う。秘密の値は GitHub のシークレットの検出がある)
+# - 見るとき: `tools/t kubectl get vulnerabilityreports -A -o wide`(Headlamp でも見られる)。通知はしない
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: trivy-operator
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: trivy-system
+  source:
+    repoURL: https://aquasecurity.github.io/helm-charts/
+    chart: trivy-operator
+    targetRevision: 0.39.0
+    helm:
+      valuesObject:
+        operator:
+          builtInTrivyServer: true
+          scanJobsConcurrentLimit: 2
+          scanJobTTL: 10m
+          rbacAssessmentScannerEnabled: false
+          infraAssessmentScannerEnabled: false
+          exposedSecretScannerEnabled: false
+          clusterComplianceEnabled: false
+          sbomGenerationEnabled: false
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # CRD より先に同期しにいくと既定の 5 回で諦める(volsync と同じ)
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+      - CreateNamespace=true
+      - ServerSideApply=true
