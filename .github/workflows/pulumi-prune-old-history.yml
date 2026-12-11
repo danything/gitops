@@ -107,7 +107,7 @@ jobs:
             esac
             [ "$key" != "$live" ] || { echo "::error::今の state が対象に入った"; exit 1; }
             i=$((i + 1))
-            s3 get-object --bucket "$bucket" --key "$key" "$W/obj/$i" > /dev/null
+            s3 get-object --bucket "$bucket" --key "$key" "$W/obj/$i" < /dev/null > /dev/null
             s=$(salt "$W/obj/$i") || { echo "::error::$rel を JSON として読めない"; exit 1; }
             rm -f "$W/obj/$i"
             t=$(date -d "$mod" +%s)
@@ -128,6 +128,9 @@ jobs:
               printf '%s\t%s\t%s\t%s\n' "$rel" "$size" "$mod" "$note" >> "$W/keep.tsv"
             fi
           done < <(jq -r 'sort_by(.key)[] | [.key, .size, .mod] | @tsv' "$W/all.json")
+          # 一覧が途中で欠けていない(消す + 残す = 全部。今の state は残すの「対象外」に入る)
+          [ $(($(wc -l < "$W/delete.tsv") + $(wc -l < "$W/keep.tsv"))) = "$(jq length "$W/all.json")" ] ||
+            { echo "::error::数が合わない"; exit 1; }
 
           {
             echo "## 古い鍵の記録 (stack $STACK)"
@@ -163,7 +166,7 @@ jobs:
           s3() { aws s3api --endpoint-url "$ENDPOINT" --region auto "$@"; }
           n=0
           while IFS=$'\t' read -r rel _; do
-            s3 delete-object --bucket "$BUCKET" --key "$BASE/$rel" > /dev/null
+            s3 delete-object --bucket "$BUCKET" --key "$BASE/$rel" < /dev/null > /dev/null
             n=$((n + 1))
           done < "$W/delete.tsv"
           # 消えたこと・今の state が残っていることを見る
