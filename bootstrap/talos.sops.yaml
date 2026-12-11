@@ -667,7 +667,7 @@ addresses:
     - address: 2001:2::2/64
 peers:
     # VM の公開鍵(Run Command の `wg show wg0 public-key`。pulumi/README.md「鍵」)
-    - publicKey: icFq5kDKuZT4150ZKu6AqyMt0ljpFG/iNuL58WMKtD8=
+    - publicKey: qyo909+feaBfx3aLP0OqZGMhrauYE3nPOArIhWjADDg=
       # VM の公開 IPv4(`pulumi stack output relayIPv4`)と WireGuard のポート(azure.ts の WG.port)
       endpoint: 20.89.145.198:51820
       persistentKeepaliveInterval: 25s
