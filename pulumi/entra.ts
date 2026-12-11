@@ -20,6 +20,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["md.doany.io", "/callback", "mado(deploy/mado/)"],
   ["nb.doany.io", "/oauth2/callback", "NetBird"],
   ["nb.doany.io", "/oauth2/logout/callback", "NetBird(ログアウト)"],
+  ["ry.doany.io", "/api/auth/callback/microsoft-entra-id", "Rallly(deploy/rallly/)"],
   ["s.doany.io", "/auth/callback", "sonae(地震情報。danything/sonae)"],
   ["yk.doany.io", "/admin/callback", "yosegaki の管理画面"],
 ];
