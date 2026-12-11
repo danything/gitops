@@ -59,7 +59,7 @@ waagent の無い OS では serial console にも入れない。
 | Debian azure | unattended-upgrades(**イメージに入っている**)。再起動の時刻は今の設定。Azure の自動パッチ(AutomaticByPlatform)は**対象外**([Learn](https://learn.microsoft.com/en-us/azure/virtual-machines/automatic-vm-guest-patching)) | 2028-08-09 まで security、LTS 2030-06-30([Debian](https://www.debian.org/releases/trixie/)) | どちらも `=m`([kernel config](https://salsa.debian.org/kernel-team/linux/-/blob/debian/6.12/trixie/debian/config/config))。cloud 版でも外していない。`nftables` と `wireguard-tools` は入っていない(cloud-init が入れる) | 約 330 パッケージ([一覧](https://cloud.debian.org/images/cloud/trixie/latest/debian-13-azure-arm64.json)。2026-12-09 の版)。waagent(Python・root)・sshd(NSG と nft で閉じている)。ルートは書ける | 無料 | **無し** |
 | Debian genericcloud | 同じ | 同じ | 同じ | 約 350 パッケージ([一覧](https://cloud.debian.org/images/cloud/trixie/latest/debian-13-genericcloud-arm64.json))。waagent 無し | 無料(ギャラリーの置き場が少し) | 中〜大: アップロード・ギャラリー・CI のロールに `Microsoft.Compute/galleries` を足す(今の `gitops pulumi relay` は VM とディスクだけ)。新しい版のたびにアップロードし直す |
 | Ubuntu 24.04 | unattended-upgrades。**AutomaticByPlatform は `server-arm64` だけ**(minimal は対象外) | 2029-05(Pro の ESM で 2034-05。26.04 は 2031-05)([Ubuntu](https://ubuntu.com/about/release-cycle)) | 入っている(推定) | server は snapd などが増える。minimal は少ない | 無料(Pro の SKU は有料) | 小: `imageReference` だけ |
-| **Azure Linux 4(採った)** | AutomaticByPlatform の対象(`azurelinux-4` の `4-arm64`)。入るのは Critical・Security だけ。ほかは dnf5-automatic(下の「決めたこと」) | **未公表**(2026-12-11 時点。公表されたら直す)。GA は 2026-11-17([Microsoft](https://techcommunity.microsoft.com/blog/linuxandopensourceblog/azure-linux-4-is-generally-available/4573381)) | どちらも `=m`(カーネル 6.18。[config](https://github.com/microsoft/azurelinux/blob/4.0/base/comps/kernel/6.18-aarch64-azl.config))。`wireguard.ko` と `nf_tables.ko` は kernel-modules-core。`nftables` はイメージに入っていて、`wireguard-tools` と `nftables-services` は cloud-init が入れる | 小さい。SELinux(targeted)入り。CIS 寄りの既定(forwarding 0 など)。ルートは書ける | 無料 | 中(済み): パッケージ名・サービス名・自動更新・sysctl を書き直した |
+| **Azure Linux 4(採った)** | dnf5-automatic で全部を毎日。AutomaticByPlatform は文書では対象だが、作成で断られた(下の「決めたこと」) | **未公表**(2026-12-11 時点。公表されたら直す)。GA は 2026-11-17([Microsoft](https://techcommunity.microsoft.com/blog/linuxandopensourceblog/azure-linux-4-is-generally-available/4573381)) | どちらも `=m`(カーネル 6.18。[config](https://github.com/microsoft/azurelinux/blob/4.0/base/comps/kernel/6.18-aarch64-azl.config))。`wireguard.ko` と `nf_tables.ko` は kernel-modules-core。`nftables` はイメージに入っていて、`wireguard-tools` と `nftables-services` は cloud-init が入れる | 小さい。SELinux(targeted)入り。CIS 寄りの既定(forwarding 0 など)。ルートは書ける | 無料 | 中(済み): パッケージ名・サービス名・自動更新・sysctl を書き直した |
 | Flatcar | update_engine が A/B の `/usr` に入れ、locksmithd が再起動(時間帯を指定できる。[Flatcar](https://www.flatcar.org/docs/latest/updates-releases/releases/update-strategies/)) | 常に最新の stable。LTS は 18 か月([releases](https://www.flatcar.org/releases)) | 入っている(推定) | **`/usr` は読み取り専用**。最小限 | 無料(arm64 の CoreVM は同意不要(推定)) | 大: cloud-init を Ignition に書き直す(wg は networkd、nft は unit で) |
 | Fedora CoreOS | Zincati(immediate / periodic / fleet_lock。[Zincati](https://raw.githubusercontent.com/coreos/zincati/main/docs/usage/updates-strategy.md)) | Fedora に合わせて常に最新 | 入っている(推定) | `/usr` は読み取り専用 | 無料(ギャラリーの置き場) | 大: Ignition + アップロード + Run Command 無し |
 | Alpine 3.25 | 仕組みは無い(cron で `apk upgrade` を自分で。推定) | 2028-11-01([Alpine](https://alpinelinux.org/releases/)) | 入っている(推定) | 最小 | 無料(同上) | 大: アップロード + OpenRC 用に書き直し + Run Command 無し |
@@ -75,10 +75,10 @@ DNAT + SNAT も Pod で持つことになり、Run Command も無い。
 ## 決めたこと
 
 **Azure Linux 4(`microsoftazurelinux:azurelinux-4:4-arm64:latest`)にした(2026-12-11、持ち主の判断)。** 書いたものは
-[pulumi/azure.ts](../pulumi/azure.ts)(`imageReference`・`patchSettings`・OS ディスク・`renderCloudInit`)。
+[pulumi/azure.ts](../pulumi/azure.ts)(`imageReference`・OS ディスク・`renderCloudInit`)。2026-12-11 04:25 UTC に作り直した VM で動いている。
 
 最初の比べた結果は「Debian 13 のまま」だった(変えて得られるのはディスク代の月 $1.80 だけで、Run Command の可否を確かめ直す手間が要る、という理由)。
-持ち主はそれを見たうえで、Azure の自動パッチ・Microsoft が持つイメージ・小さいディスクを取った。
+持ち主はそれを見たうえで、Azure の自動パッチ・Microsoft が持つイメージ・小さいディスクを取った(自動パッチは作成で断られ、使えなかった。下)。
 
 ### 確かめた事実(2026-12-11)
 
@@ -93,36 +93,29 @@ DNAT + SNAT も Pod で持つことになり、Run Command も無い。
 | パッケージ名 | `wireguard-tools`(`wg`・`wg-quick@.service`)、`nftables`(`nft`)と **`nftables-services`(`nftables.service`。`/etc/sysconfig/nftables.conf` を読む)**、`dnf5-plugin-automatic`(`dnf5-automatic.timer`。`dnf-automatic.timer` はその別名) | repodata の filelists |
 | カーネル | `CONFIG_WIREGUARD=m`・`CONFIG_NF_TABLES=m`・`CONFIG_NFT_NAT`・`NFT_MASQ`・`NFT_FIB_INET` ほか `=m`。`.ko` は kernel-modules-core。CIS の denylist(`/usr/lib/modprobe.d/60-…`)は atm・can・jffs2・tipc・sctp・usb-storage だけ | [kernel config](https://github.com/microsoft/azurelinux/blob/4.0/base/comps/kernel/6.18-aarch64-azl.config)・[azurelinux-release](https://github.com/microsoft/azurelinux/tree/4.0/base/comps/azurelinux-release) |
 | 既定の sysctl | `/usr/lib/sysctl.d/70-azurelinux-hardening.conf` が forwarding を 0、`rp_filter` を 1、`accept_ra` を 0 にする。**`/etc/sysctl.d/90-relay.conf` で forwarding を上書きした** | azurelinux-release |
-| 自動パッチ | **`Microsoft`・`azurelinux-4`・`4` / `4-arm64` が対象の表にある。** 入るのは Critical と Security だけ。月 1 回の配布を 30 日以内に、VM の off-peak の時間に入れる。評価は数日おき。`rebootSetting` は `IfRequired`・`Never`・`Always`。waagent 2.2.53.1 以上が要る | [自動パッチ](https://learn.microsoft.com/en-us/azure/virtual-machines/automatic-vm-guest-patching) |
+| 自動パッチ | 文書の対象の表には `Microsoft`・`azurelinux-4`・`4` / `4-arm64` がある(入るのは Critical と Security だけ、月 1 回)。**だが 2026-12-11 の作成で `The selected VM image is not supported for VM Guest patch operations` と断られた**(Marketplace の publisher は `microsoftazurelinux`)。外した | [自動パッチ](https://learn.microsoft.com/en-us/azure/virtual-machines/automatic-vm-guest-patching) |
 | 更新の出し方 | セキュリティの修正は毎月。Critical と High の CVE は月を待たずに出す。半年ごとに 4.1・4.2 のマイナー版 | [リリースの周期](https://learn.microsoft.com/en-us/azure/azure-linux/release-cadence-lifecycle) |
-| Run Command | action も managed も、表の Azure Linux は **2.x だけ**(x64・ARM64) | [action](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command)・[managed](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed) |
+| Run Command | action も managed も、表の Azure Linux は **2.x だけ**(x64・ARM64)。**ただし実機(4、arm64)では action も managed も動いた**(2026-12-11) | [action](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command)・[managed](https://learn.microsoft.com/en-us/azure/virtual-machines/linux/run-command-managed) |
 | VMAccess | **Azure Linux 4 を x64・ARM64 とも掲載**(serial console のパスワードのリセットに使う) | [VMAccess](https://learn.microsoft.com/en-us/azure/virtual-machines/extensions/vmaccess-linux) |
 | 期限 | **未公表。** リリースの周期の文書は「カーネルと主なパッケージごとに始まりと終わりの日を出す」とだけ書き、4 の終わりの日は無い | リリースの周期 |
 
 ### 自動更新
 
-**2 つを重ねる。** 持ち主の希望は「全部のパッケージが自動で更新される」。Azure の自動パッチだけでは足りないので、VM の中の dnf5-automatic を足した。
+**VM の中の dnf5-automatic だけ。** 持ち主の希望は「全部のパッケージが自動で更新される」。Azure の自動パッチ(`AutomaticByPlatform`)も重ねるつもりだったが、
+作成で断られたので外した(#1168。持ち主の判断どおり)。
 
 | | 何を | いつ | 再起動 |
 | --- | --- | --- | --- |
-| Azure の自動パッチ(`patchMode: AutomaticByPlatform`) | Critical と Security だけ | 月 1 回の配布を、30 日以内の VM の off-peak の時間に。評価(`assessmentMode: AutomaticByPlatform`)は数日おき | `rebootSetting: IfRequired`(要るときだけ) |
 | dnf5-automatic(cloud-init が入れる) | **全部**(`upgrade_type = default`) | 毎日 19:00 UTC(04:00 JST)+ 最大 30 分 | `reboot = when-needed`(要るときだけ、5 分後) |
 
-- **dnf5-automatic が本体。** Azure Linux は Critical と High の CVE を月を待たずに出すので、毎日入れるほうが早い。自動パッチは、dnf5-automatic が止まったときの受け皿と、
-  更新の状態をポータル(Azure Update Manager・Resource Graph)で見るために入れる。評価は自動パッチを使うなら Azure 任せでよく、別に要るものではないが、
-  `ImageDefault` のままだと Azure が評価しないので `AutomaticByPlatform` にした
-- 2 つが同じ時刻に dnf を動かすと片方がロック待ちで失敗する(次の回にやり直す)。害は無い
-- Ubuntu は自動パッチが有効になると OS の自動更新を止める、RHEL は手で止める、と文書にあるが、Azure Linux については書いていない。**止めない**(止めると全部のパッケージが入らなくなる)
+- Azure Linux は Critical と High の CVE を月を待たずに出すので、毎日入れれば月 1 回の自動パッチより早い
+- 更新の状態はポータルでは見えない。見るときは Run Command で `journalctl -u dnf5-automatic`
+- 自動パッチの対象の表が直ったら(publisher が `microsoftazurelinux` になるなど)、また試してよい
 
 ### 残る不確かなこと
 
 - **期限が未公表。** 公表されたらここと [relay.md](relay.md) を直す。en ひかりが来るまでの一時的な VM なので、今は困らない
-- **Run Command(action・managed)の表に Azure Linux 4 が無い。** waagent は入っていて VMAccess の表には 4 があるので動く見込みだが、実機で確かめていない。
-  動かなければ serial console(VMAccess でパスワードを作る)で入る。どちらも駄目なら、wg の中から SSH(22 は wg0 だけ開けている)
-- **自動パッチの表の publisher が `Microsoft`**(Marketplace の publisher は `microsoftazurelinux`)。表は「publisher・offer・sku の組み合わせがちょうど合うものだけ」と書く。
-  作るときに `AutomaticByPlatform` が断られたら、`patchMode` と `assessmentMode` を外し(`ImageDefault`)、dnf5-automatic だけにする
-- **eth0 の v6。** networkd は forwarding が 1 の口では RA を受けない。`10-cloud-init-eth0.network` の drop-in で `IPv6AcceptRA=yes` にしたが、cloud-init がこの名前で書くかは実機で見る
-- **SELinux(targeted)の下で wg-quick と nftables.service が動くか。** Fedora と同じ作りなので動く見込み
-- メモリ(1 GiB で足りるか)は `free -m` で見る
+- **serial console(VMAccess でのパスワードのリセット)は試していない。** Run Command(action・managed)は動いたので、ふだんはそれで足りる
+- dnf5-automatic が毎日流れるか(最初の 19:00 UTC の後に `journalctl -u dnf5-automatic` を見る)
 
-確かめ方は [relay.md](relay.md)「VM を作ったら確かめること」。
+確かめた結果は [relay.md](relay.md)「VM を作ったら確かめること」(2026-12-11 にほぼ全部確かめた)。
