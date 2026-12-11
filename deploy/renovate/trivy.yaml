@@ -132,7 +132,9 @@ data:
 
     async function findIssue(p, repo) {
       for (let page = 1; page <= 10; page++) {
-        const list = await api(p, "GET", `/repos/${repo}/issues?state=open&per_page=100&limit=50&type=issues&page=${page}`);
+        // type=issues は Forgejo だけが知っている(GitHub は 422 を返す)。GitHub は PR も混ざるので下で除く
+        const q = p.base === `${FJ}/api/v1` ? "limit=50&type=issues" : "per_page=100";
+        const list = await api(p, "GET", `/repos/${repo}/issues?state=open&${q}&page=${page}`);
         const hit = list.find((i) => !i.pull_request && i.title === TITLE && i.body?.includes(MARK));
         if (hit || list.length === 0) return hit;
       }
