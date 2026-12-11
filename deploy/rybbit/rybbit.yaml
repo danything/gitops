@@ -46,6 +46,9 @@ spec:
       labels:
         app: backend
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         # backend は DB を一定回数しか待たずに落ちるので、初回(initdb 中・ClickHouse の起動中)は先に待つ
         - name: wait-for-db
@@ -57,6 +60,11 @@ spec:
               until wget -q -O- http://clickhouse:8123/ping >/dev/null 2>&1; do echo "ClickHouse を待っている"; sleep 5; done
               until nc -z postgres 5432; do echo "PostgreSQL を待っている"; sleep 5; done
               until nc -z redis 6379; do echo "Redis を待っている"; sleep 5; done
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
       containers:
         - name: backend
           image: ghcr.io/rybbit-io/rybbit-backend:v2.10.0
@@ -128,6 +136,17 @@ spec:
               memory: 256Mi
             limits:
               memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: tmp
+          emptyDir: {}
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -144,6 +163,9 @@ spec:
       labels:
         app: client
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: client
           image: ghcr.io/rybbit-io/rybbit-client:v2.10.0
@@ -168,3 +190,15 @@ spec:
               memory: 128Mi
             limits:
               memory: 512Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            # Next.js のキャッシュ(画像の最適化など)
+            - name: cache
+              mountPath: /app/client/.next/cache
+      volumes:
+        - name: cache
+          emptyDir: {}
