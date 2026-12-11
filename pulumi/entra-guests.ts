@@ -35,23 +35,34 @@ const DOMAIN = "doany.io";
 // (secret の config を getObject で読んでも、値は暗号化されたまま Pulumi.prod.yaml に残る)
 const guests = new pulumi.Config().getObject<Guest[]>("guests") ?? [];
 
+// UPN の @ の前に使える文字(Entra の UPN の決まりのうち、メールの @ の前でふつう使うもの)。. で始まる・終わるのは不可
+const UPN_PART = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
+
+// エラーにメールアドレスを書かない(CI のログは公開)。key だけで指す
 const keys = new Set<string>();
+const upns = new Set<string>();
 for (const guest of guests) {
   if (!/^[a-z0-9-]+$/.test(guest.key)) throw new Error(`guests の key は英小文字・数字・- だけ: ${guest.key}`);
   if (keys.has(guest.key)) throw new Error(`guests の key が重なっている: ${guest.key}`);
   keys.add(guest.key);
 
-  const at = guest.email.lastIndexOf("@");
-  if (at <= 0) throw new Error(`guests の ${guest.key} の email が正しくない`);
-  const local = guest.email.slice(0, at);
-  const idp = guest.idp ?? guest.email.slice(at + 1).split(".")[0];
-  const upn = pulumi.secret(`guest.${idp}.${local}@${DOMAIN}`);
+  const email = guest.email.trim();
+  const at = email.lastIndexOf("@");
+  const local = email.slice(0, at);
+  const idp = guest.idp ?? email.slice(at + 1).split(".")[0];
+  if (at <= 0 || !UPN_PART.test(local)) throw new Error(`guests の ${guest.key} の email の @ の前が UPN に使えない`);
+  if (!idp || !/^[a-z0-9-]+$/.test(idp)) throw new Error(`guests の ${guest.key} の idp は英小文字・数字・- だけ`);
+  const upnPlain = `guest.${idp}.${local}@${DOMAIN}`;
+  // UPN は大文字と小文字を区別しない
+  if (upns.has(upnPlain.toLowerCase())) throw new Error(`guests の ${guest.key} の UPN がほかの人と重なっている`);
+  upns.add(upnPlain.toLowerCase());
+  const upn = pulumi.secret(upnPlain);
 
   const userId: pulumi.Input<string> =
     guest.objectId ??
     new azuread.Invitation(
       `guest-${guest.key}`,
-      { userEmailAddress: pulumi.secret(guest.email), redirectUrl: "https://myapps.microsoft.com" },
+      { userEmailAddress: pulumi.secret(email), redirectUrl: "https://myapps.microsoft.com" },
       { retainOnDelete: true },
     ).userId;
 
