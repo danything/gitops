@@ -16,3 +16,28 @@ config:
   # home.doany.io の A / AAAA を誰が持つか。ddns(cloudflare-ddns)か relay(中継 VM の公開 IP。dns.ts)。
   # relay にする PR で deploy/cloudflare-ddns も外す(../docs/relay.md「DNS を切り替える」)
   doany-cloudflare:home: relay
+  doany-cloudflare:guests:
+    - key:
+        secure: v1:nDKmKzo4aC/V0l6D:oHvdl3Fj+P5meTdoEUWkLyeq
+      email:
+        secure: v1:XkphJfVqFW06f1H4:CtWWCwP4BdZ/mpXbGXIna2yHOMcEEQVLSPX40lzt7pI=
+      objectId:
+        secure: v1:LjxIjGR2hiHFsSuO:Nr3IQS/Q09+p71uV2wnY9alYaEEvIC8xf32lzniVXV8VmOSfQWm6bO2DXEGTg6UkqB1A3g==
+    - key:
+        secure: v1:BS6R+PFA2g5tei3l:8UCcT4FYRlKvjUQH9Myj501n
+      email:
+        secure: v1:9oN2IsmJRxNri+1f:HcGhlC5uWovDIs/xQzoKwOm6K9mg5jSsC2PH5UfXG/W+tZ9rgQg=
+      objectId:
+        secure: v1:PzHLRtEY5qYYuMqE:MwgWO81NmY2tQtdTbzrGtIROM5/ghtH9qxXiiyt/OYw6je5A1G8yuvZzaz9neyr5Y10LwQ==
+    - key:
+        secure: v1:yydnu3Ofzoh4RPh1:KqOkxFVuXrSK2d/c+EA9xmxR
+      email:
+        secure: v1:cJ6gP5hD+sc/9ib2:qtdBkCOuTnKiHk2DfAbZS22xiqbr9N88TqSmp3Rk06JMW/CNTndJpEtI
+      objectId:
+        secure: v1:UCAZoeCJxTM1GIuQ:svctM0DyfL1c0gaF0hK8QlD0jul1eN8+pI222D9tp78+gCZ4pJltFoclCxkreNNkbIv4RA==
+    - key:
+        secure: v1:Ua80FWgwNNyhmHKo:LTt01bwHVIK/BVIq1x9gb/Tj
+      email:
+        secure: v1:lhYlUjT1nNm3lLC0:1ZW+p+rj4wpVG8wI8Tod5LuqvYKB8BTvzlPtY/qIirtQ
+      objectId:
+        secure: v1:od2BVjRsmwoUynfR:Z1woE34eePfc3aYIqluZzKom8XGV3yLzsKki4O/1YcwxaxMS2CoyQwHf5SZW5aAeHL65Zg==
