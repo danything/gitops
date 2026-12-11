@@ -216,7 +216,8 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
 
   const cloudInit = renderCloudInit({ homePublicKey });
 
-  // customData を変えると VM は作り直しになる(IP・NIC は残る)
+  // customData を変えると VM は作り直しになる(IP・NIC は残る)。名前(relay・relay-os)を決めているので、
+  // 先に消してから作る(既定の「作ってから消す」だと同じ名前の VM が既にあると断られる。2026-12-11 の up で落ちた)
   new compute.VirtualMachine(
     "relay",
     {
@@ -262,7 +263,7 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
       // serial console に要る(保存先は Azure 持ち)
       diagnosticsProfile: { bootDiagnostics: { enabled: true } },
     },
-    { ...opts, replaceOnChanges: ["osProfile.customData"] },
+    { ...opts, replaceOnChanges: ["osProfile.customData"], deleteBeforeReplace: true },
   );
 
   return [ip4.ipAddress.apply((a) => a ?? ""), ip6.ipAddress.apply((a) => a ?? "")];
