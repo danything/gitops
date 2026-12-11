@@ -43,8 +43,9 @@ PR を出せる人は、ワークフローを書き換えて state をいじれ�
 読めるだけで変えられない。書けるのは本人だけ、という前提で受け入れている。
 
 state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレーズで暗号化している。
-**state に入れている秘密は中継 VM の WireGuard の秘密鍵だけ**(secret の config。パスフレーズで暗号化される。下の「中継 VM」)。
-アカウント ID は環境変数で渡す。パスフレーズを失くしても `pulumi stack init` からやり直せる(中継 VM の鍵は作り直して家の側にも入れ直す)。`doany-restic` は `import` で取り込み直される。
+**state に入れている秘密**は、通知の webhook の URL(notifications.ts)と、ゲストのメールアドレス・UPN(entra-guests.ts。config に入れたら)。どれもパスフレーズで暗号化される。
+中継 VM の WireGuard の秘密鍵は VM が最初の起動で作るので、state には無い(下の「鍵」)。
+アカウント ID は環境変数で渡す。パスフレーズの写しは SOPS の `pulumi/passphrase.sops.yaml` にもある(下の「パスフレーズを替える」)。それも失くしたら `pulumi stack init` からやり直す(webhook の URL とゲストの config を入れ直す)。`doany-restic` は `import` で取り込み直される。
 `doany-pulumi` 自体は Pulumi で持っていない(state の置き場を state で持つと鶏卵になる)。
 
 | どこ | 何 |
