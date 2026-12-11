@@ -56,9 +56,17 @@ data:
       },
       {
         image: "quay.io/argoproj/argocd",
-        tags: ["v3.6.4"],
+        // v3.6.4 は前の版のレポート(作り直されるまで残る)
+        tags: ["v3.6.4", "v3.6.6"],
         ids: ["CVE-2026-116591", GLIBC],
-        why: "klauspost/compress・glibc。v3.6.6 で直る。bootstrap/ なので talosctl で当てるまで残る(bootstrap/talos.md)",
+        why: "klauspost/compress 1.19.1 が同梱のバイナリに残る(本体の go.mod は 1.20.2)。glibc は v3.6.6 で直った",
+      },
+      {
+        image: "ghcr.io/rybbit-io/rybbit-client",
+        tags: ["v2.10.0"],
+        ids: [...TAR, "CVE-2026-102276", "CVE-2026-102278", "CVE-2026-109383", "CVE-2026-109869", "CVE-2026-19534",
+          "CVE-2026-87018"],
+        why: "npm の tar・undici・brace-expansion。undici・brace-expansion は上流の master の lock で直っている(次のリリース待ち)",
       },
     ];
   scan.mjs: |
