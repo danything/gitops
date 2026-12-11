@@ -16,6 +16,7 @@ Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel は
 | `home.doany.io` の A / AAAA | [pulumi/dns.ts](../pulumi/dns.ts)(`doany-cloudflare:home`。既定は cloudflare-ddns のまま) |
 | 家の側の WireGuard | [bootstrap/talos.sops.yaml](../bootstrap/talos.sops.yaml) の `WireguardConfig` |
 | LiveKit の候補の IP | [deploy/matrix/livekit.yaml](../deploy/matrix/livekit.yaml) の `node_ip` |
+| OS(Debian 13 にした理由) | [relay-os.md](relay-os.md) |
 
 - **NetBird はこのトンネルに使わない。** NetBird がこの入口に頼るので、互いに頼り合う形になる
 - 外に出すのは TCP 443(Gateway)・853(DoT)・8443(LiveKit)と UDP 443・853・8443-8446(LiveKit)。**3129(3proxy)と 6443(`ks`)は出さない**
