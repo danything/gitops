@@ -138,10 +138,14 @@ Japan East で `Standard_B2pts_v2` が作れるか(容量の制限)を、ポー�
 `Pulumi.prod.yaml` の `doany-cloudflare:relay` を `"true"` にした PR を出す(`home` は `ddns` のまま)。preview で
 リソースグループ・VNet・NSG・公開 IP 2 つ・NIC・VM だけが増えるのを見てマージ。`pulumi stack output relayIPv4` / `relayIPv6` で公開 IP を見る。
 
-**作る前に持ち主が決める:** OS は Azure Linux 4(2026-12-11 に決めた。[relay-os.md](relay-os.md))。期限が未公表なこと、
-Run Command の表に 4 が無いこと、自動パッチの表の publisher の書き方がずれていることを承知のうえで作るか。
+**2026-12-11 に Azure Linux 4 で作り直した**(持ち主の判断。[relay-os.md](relay-os.md))。入口が止まったのは 04:16〜04:25 UTC(約 9 分)。
+VM の名前を決めているので作り直しは「先に消してから作る」(`deleteBeforeReplace`)。**作り直すと wg の鍵が変わる**ので、
+新しい公開鍵(`az vm run-command invoke … --scripts "wg pubkey < /etc/wireguard/private.key"`)を
+`bootstrap/talos.sops.yaml` の `peers[].publicKey` に入れて手順 4 で当て直す(`publicKey` は暗号化していないので、ファイルを直に書き換えてよい)。
 
 #### VM を作ったら確かめること
+
+2026-12-11 の結果を `[x]` で付けた。作り直したらまた全部見る。
 
 cloud-init は最後に 1 回再起動する。**作ってから 10 分ほど待ってから**見る(SSH は開けていないので Run Command)。
 
@@ -156,23 +160,19 @@ az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript --s
   systemctl list-timers dnf5-automatic.timer; cat /etc/dnf/automatic.conf"
 ```
 
-- [ ] **Run Command が返ってくる**(action。表に Azure Linux 4 が無い)。managed も 1 回試す: `az vm run-command create -g doany-relay --vm-name relay --name check --script "id"` →
-  `az vm run-command show … --name check --expand instanceView` → `az vm run-command delete …`。駄目なら serial console(下)で入って `/var/log/azure/run-command/handler.log` と `/var/log/waagent.log` を見る
+- [x] **Run Command が返ってくる。** action も managed(`az vm run-command create … --script "id"` → `show … --expand instanceView` → `delete`)も動いた(表に 4 は無いが効く)
 - [ ] **serial console に入れる。** ポータルの「パスワードのリセット」(VMAccess。Azure Linux 4 は対象)で `doany` にパスワードを付け、ポータルの serial console で入る。
-  入れたら同じ画面で `disablePasswordAuthentication` に戻すか、パスワードを消す(`passwd -d doany`)
-- [ ] `cloud-init status --long` が `done` で errors が無い。`systemctl is-system-running` が `running`
-- [ ] **wg と nft:** `nftables`・`wg-quick@wg0`・`dnf5-automatic.timer` が `enabled`、上の 2 つが `active`。`nft list ruleset` に `table inet relay` がある。
-  家の Talos を当てた後(手順 4)は `wg show` に `latest handshake` が出る
-- [ ] forwarding が全部 1(Azure Linux の `70-azurelinux-hardening.conf` は 0 にする。`90-relay.conf` が勝っているか)
-- [ ] **eth0 の v6:** `ip -6 addr` に VNet の v6(`fd88:88:88::…`)、`ip -6 route` に `default via fe80::…`。無ければ `networkctl status eth0` で `.network` の名前を見て、
-  `renderCloudInit` の drop-in(`10-cloud-init-eth0.network.d`)の名前を合わせる
-- [ ] **自動パッチが有効:** `az vm get-instance-view -g doany-relay -n relay --query "{patch: instanceView.patchStatus, ext: instanceView.extensions[].name}"`。
-  有効になるまで 3 時間以上かかる(off-peak の時間に済ませる)。`Microsoft.CPlat.Core.LinuxPatchExtension` が入り、`patchStatus.availablePatchSummary` に評価が出る。
-  ポータルの Azure Update Manager でも見える。**作るときに `AutomaticByPlatform` が断られたら**、azure.ts の `patchSettings` を外して作り直す(dnf5-automatic だけになる)
-- [ ] **dnf5-automatic:** `list-timers` の次の時刻が 19:00 UTC 台。翌日 `journalctl -u dnf5-automatic` に流れた跡がある
-- [ ] `getenforce`(`Enforcing` の見込み)で wg と nft が動いていること。`ausearch -m avc -ts boot`(audit が無ければ `journalctl -k | grep avc`)に拒否が無い
-- [ ] **`free -m`:** 1 GiB で `available` が 300 MB 以上残るか(アイドルで 150〜250 MB 使う見込み)。足りなければ relay-os.md に書いて相談
-- [ ] `df -h /` が 8 GiB 近くに広がっている(growpart)
+  入れたら同じ画面で `disablePasswordAuthentication` に戻すか、パスワードを消す(`passwd -d doany`)。**未確認**(VM の設定を変える操作なので、要るときに)
+- [x] `cloud-init status --long` が `done`。`systemctl is-system-running` が `running`(Azure Linux 4.0 Cloud Variant、カーネル 6.18.66)
+- [x] **wg と nft:** `nftables`・`wg-quick@wg0`・`dnf5-automatic.timer` が `enabled`、上の 2 つが `active`。`table inet relay` がある。
+  Talos を当てたあと handshake が出て、VM から `198.18.0.2`・`2001:2::2` に ping が通る
+- [x] forwarding が全部 1(`ip_forward`・`wg0`・v6 の `all`)
+- [x] **eth0 の v6:** `fd88:88:88::4/128`、`default via fe80::… proto ra`。cloud-init は `10-cloud-init-eth0.network` を書き、drop-in が効いている
+- [x] ~~自動パッチ~~ **使えない。** `AutomaticByPlatform` は作成で `The selected VM image is not supported for VM Guest patch operations` と断られたので外した(#1168)
+- [x] **dnf5-automatic:** 次の時刻が 19:26 UTC(19:00 + 乱数)。[ ] 翌日 `journalctl -u dnf5-automatic` に流れた跡があるか(未確認)
+- [x] `getenforce` が `Enforcing` で wg と nft が動き、起動からの `avc: denied` は 0
+- [x] **`free -m`:** total 949・used 297・available 652 MB(swap なし)
+- [x] `df -h /` が 7.6G(growpart で広がった。使用 1.9G)
 
 ### 4. Talos に当てる
 
