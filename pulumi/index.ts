@@ -7,6 +7,7 @@ import "./entra.ts";
 import "./entra-ci.ts";
 export * from "./entra-smtp.ts";
 export * from "./entra-twenty.ts";
+import "./entra-guests.ts";
 import "./notifications.ts";
 import "./dns.ts";
 import "./netbird.ts";

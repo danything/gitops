@@ -195,7 +195,7 @@
             "groupSlug": "netbird"
         },
         {
-            "description": "NetBird の provider は自動マージしない(0.0.x で、マージが実物への up になる)。Pulumi.yaml に絞る(イメージと同名で、混ざると skipArtifactsUpdate が効かない)。",
+            "description": "NetBird の provider は自動マージしない(0.0.x で、マージが実物への up になる)。Pulumi.yaml に絞る(イメージと同名で、混ざると skipArtifactsUpdate が効かない)。包む側のプラグイン(pulumi-terraform-provider)もここに入れる。",
             "matchFileNames": [
                 "pulumi/Pulumi.yaml"
             ],
@@ -205,6 +205,21 @@
             ],
             "groupName": "netbird provider",
             "groupSlug": "netbird-provider",
+            "automerge": false,
+            "addLabels": [
+                "needs-review"
+            ]
+        },
+        {
+            "description": "msgraph の provider(Entra のゲストの UPN。pulumi/entra-guests.ts)も自動マージしない(0.x で、マージが実物への up になる)。NetBird とは実物が別なので PR を分ける。",
+            "matchFileNames": [
+                "pulumi/Pulumi.yaml"
+            ],
+            "matchPackageNames": [
+                "microsoft/msgraph"
+            ],
+            "groupName": "msgraph provider",
+            "groupSlug": "msgraph-provider",
             "automerge": false,
             "addLabels": [
                 "needs-review"

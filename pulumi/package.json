@@ -18,7 +18,8 @@
     "@pulumi/azuread": "6.11.2",
     "@pulumi/cloudflare": "6.25.0",
     "@pulumi/netbird": "file:sdks/netbird",
-    "@pulumi/pulumi": "3.280.0"
+    "@pulumi/pulumi": "3.280.0",
+    "@pulumi/msgraph": "file:sdks/msgraph"
   },
-  "trustedDependencies": ["@pulumi/netbird"]
+  "trustedDependencies": ["@pulumi/netbird", "@pulumi/msgraph"]
 }
