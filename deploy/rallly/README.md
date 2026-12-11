@@ -13,7 +13,7 @@
 - **メールのワンタイムコード**: 使わない(`EMAIL_LOGIN_ENABLED=false`)。ログインは下の Microsoft だけ。
 - **Microsoft**: 共用のアプリ登録(pulumi/entra.ts にリダイレクト URI)。シークレットは deploy/auth と同じ値を secrets.sops.yaml の
   `microsoft-client-secret` に写してある。共用のシークレットを替えたらここも替える。
-- **管理者**: 最初に info@doany.io で入ったあと `/control-panel` で管理者を取る(`INITIAL_ADMIN_EMAIL`)。
+- **管理者**: 最初に Microsoft(info@doany.io)で入ったあと `/control-panel` で管理者を取る(`INITIAL_ADMIN_EMAIL`)。
 
 ## 入れていないもの
 
