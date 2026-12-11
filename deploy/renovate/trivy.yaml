@@ -307,6 +307,7 @@ spec:
               command: [cp, /usr/local/bin/trivy, /tools/trivy]
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
               volumeMounts:
@@ -337,6 +338,7 @@ spec:
                   memory: 4Gi
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
               volumeMounts:

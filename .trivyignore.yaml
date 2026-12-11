@@ -15,6 +15,7 @@ misconfigurations:
       - deploy/rybbit/clickhouse.yaml # 起動のときに /etc/clickhouse-server/users.d に書く
       - deploy/twenty/twenty.yaml # entrypoint の yarn が書く
       - deploy/renovate/renovate.yaml # containerbase が実行時にツールを入れる
+      - deploy/rallly/rallly.yaml # 起動のときに prisma の設定を node_modules/.cache に書く
     statement: 実行時にルートの FS に書く
   - id: KSV-0017
     paths:
