@@ -43,7 +43,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
 ## 通知のルーム
 
 **スペース「通知」**にまとめてある。部屋の名前は接頭辞を付けず短く(`server`・`argocd`・`ashi`・
-`todoroku`・`worklog`・`denpa`・`forgejo`・`contact`・`feed`)。名前は表示用で、hookshot も webhook も部屋の ID で動くので、変えても影響しない。
+`todoroku`・`worklog`・`denpa`・`forgejo`・`contact`・`twenty`・`feed`)。名前は表示用で、hookshot も webhook も部屋の ID で動くので、変えても影響しない。
 
 - 作ったのは hookshot(`@hookshot:doany.io`)。`@info:doany.io` も作成者(room version 12 の `additional_creators`)
   なので、権限は最上位で外されない
@@ -53,7 +53,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
   - **静的な接続**: [hookshot.yaml](hookshot.yaml) の `connections`。ID は [secrets.sops.yaml](secrets.sops.yaml) の `matrix` の
     `hook-<部屋>`(公開のリポジトリなので平文では置かない)。変換のスクリプト(Slack の attachments など)が要るものと、gitops の中のもの
   - **ルームの state**: 部屋で `!hookshot webhook <名前>` を打って作る(下の「webhook」)。gitops には何も書かないので、
-    gitops の外のアプリはこちらにする(アプリを消しても gitops を直さなくてよい)。今は `denpa`・`ashi`・`todoroku`・`worklog`・`contact`。
+    gitops の外のアプリはこちらにする(アプリを消しても gitops を直さなくてよい)。今は `denpa`・`ashi`・`todoroku`・`worklog`・`contact`・`twenty`。
     Slack 形式を Markdown に直す変換が要るものは、state の `transformationFunction` に hookshot.yaml の `&slack` と同じ中身を入れてある
     (Element の `/devtools` →「ルームの状態を調査」→ `uk.half-shot.matrix-hookshot.generic.hook` → 名前 → 編集)
 - **投稿は全部 m.notice(bot の発言)**。通知と音は Element の設定で決める:
@@ -70,6 +70,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
 | `denpa` | denpa(webhook はルームの state) | denpa の DB(`webhooks` テーブル。画面の設定) |
 | `forgejo` | Forgejo | Forgejo の組織 `doa` の webhook(種類は Slack。DB の `webhook` id 2) |
 | `contact` | doany.io のお問い合わせフォーム(danything/corp。webhook はルームの state) | corp のリポジトリの `deploy/secrets.sops.yaml`(`corp-secrets` の `contact-webhook-url`) |
+| `twenty` | Twenty(t.doany.io)のレコードの作成・更新・削除(webhook はルームの state。変換は state の `transformationFunction`) | Twenty の設定の「API と Webhooks」 |
 
 足すとき:ルームを暗号化なしで作り、hookshot を招待して権限を上げる → 下の「webhook」で作る。
 静的な接続にするときだけ、secrets.sops.yaml に `hook-<部屋>` を足し(`sops edit`)、`connections` と render の env に足す。
