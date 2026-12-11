@@ -25,8 +25,8 @@ data:
     const TITLE = "脆弱性と設定ミス (Trivy)";
     const MARK = "<!-- trivy-dashboard -->";
     const SEV = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
-    // issue の本文は 65536 字まで。表は 1 行 150〜250 字で 150 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
-    const MAX_ROWS = 150, MAX_KEYS = 3000;
+    // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
+    const MAX_ROWS = 100, MAX_KEYS = 3000;
     const FJ = "https://fj.doany.io";
     const { APP_PRIVATE_KEY, FORGEJO_TOKEN, MATRIX_WEBHOOK } = process.env;
     const news = [];
