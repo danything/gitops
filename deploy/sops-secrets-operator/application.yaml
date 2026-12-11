@@ -19,7 +19,7 @@ spec:
   source:
     repoURL: https://isindir.github.io/sops-secrets-operator/
     chart: sops-secrets-operator
-    targetRevision: 0.28.1
+    targetRevision: 0.30.2
     helm:
       valuesObject:
         # 今ある Secret(移したときは Infisical の operator が作ったもの)も引き取る。復元したあとに持ち主の印が古いまま残ったものも
