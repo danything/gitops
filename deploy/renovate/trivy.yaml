@@ -18,10 +18,54 @@ metadata:
   name: trivy-scripts
   namespace: renovate
 data:
+  # 動いているイメージの issue から外すもの: どれも最新の版で上流の修正待ち(Renovate が版を上げる)。期限は付けない。
+  # image はタグ抜き(issue の表のイメージ名)。tags は確かめた版で、それ以外の版になると外さない(上げても直らなかったものがまた出る)
+  image-ignore.mjs: |
+    const TAR = ["CVE-2026-140118", "CVE-2026-140119", "CVE-2026-140229", "CVE-2026-140230", "CVE-2026-140231",
+      "CVE-2026-140234", "CVE-2026-140235", "CVE-2026-140236", "CVE-2026-140238", "CVE-2026-140239", "CVE-2026-140240",
+      "CVE-2026-140241", "CVE-2026-140242", "CVE-2026-140244", "CVE-2026-140245", "CVE-2026-140246", "CVE-2026-140247",
+      "CVE-2026-140248", "CVE-2026-140249", "CVE-2026-140250", "CVE-2026-140251", "CVE-2026-140252"];
+    const GLIBC = "CVE-2026-136270";
+    export default [
+      {
+        image: "ghcr.io/renovatebot/renovate",
+        // 45.28.5 は前の版のレポート(作り直されるまで残る)
+        tags: ["45.28.5", "45.29.1"],
+        ids: TAR,
+        why: "tar 7.5.24(node-gyp 13.1.0 経由)。node-gyp 13.2.0 で直る https://github.com/nodejs/node-gyp/pull/3395",
+      },
+      {
+        image: "index.docker.io/lukevella/rallly",
+        tags: ["4.17.3"],
+        ids: [...TAR, "CVE-2026-102276", "CVE-2026-102278", "CVE-2026-109383", "CVE-2026-109869", "CVE-2026-121707",
+          "CVE-2026-19534", "CVE-2026-87018"],
+        why: "npm の tar・undici・effect・brace-expansion。上流の main の lock もまだ直っていない",
+      },
+      {
+        image: "index.docker.io/netbirdio/netbird-server",
+        tags: ["0.85.0"],
+        ids: ["CVE-2026-116587", "CVE-2026-116591", "CVE-2026-135388", "CVE-2026-135389", "CVE-2026-135390",
+          "CVE-2026-135392", GLIBC],
+        why: "go-jose・klauspost/compress・pion/dtls・glibc https://github.com/netbirdio/netbird/issues/5999 https://github.com/netbirdio/netbird/issues/8794",
+      },
+      {
+        image: "quay.io/cilium/cilium",
+        tags: ["v1.20.5"],
+        ids: [GLIBC],
+        why: "glibc(Ubuntu 26.04)。次のパッチ版の作り直し待ち",
+      },
+      {
+        image: "quay.io/argoproj/argocd",
+        tags: ["v3.6.4"],
+        ids: ["CVE-2026-116591", GLIBC],
+        why: "klauspost/compress・glibc。v3.6.6 で直る。bootstrap/ なので talosctl で当てるまで残る(bootstrap/talos.md)",
+      },
+    ];
   scan.mjs: |
     import { execFileSync } from "node:child_process";
     import { readFileSync, rmSync, writeFileSync } from "node:fs";
     import { createHash } from "node:crypto";
+    import IMAGE_IGNORE from "./image-ignore.mjs";
 
     const TITLE = "脆弱性と設定ミス (Trivy)";
     const MARK = "<!-- trivy-dashboard -->";
@@ -209,10 +253,19 @@ data:
         images.set(id, img);
       }
       const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
+      // 上流待ちで外すもの(image-ignore.mjs)。確かめたタグのときだけ外す(版が上がっても直らなければまた出る)
+      const ignored = (img, id) =>
+        IMAGE_IGNORE.some((e) => e.image === img.repo && e.tags.includes(img.rep.artifact.tag) && e.ids.includes(id));
+      const hidden = new Set();
       const vulns = all.flatMap((img) =>
         img.rep.vulnerabilities
           // 直った版が無いものは除く。Operator も ignoreUnfixed で載せないが、それより前のレポートは作り直されるまで残る
           .filter((v) => ["CRITICAL", "HIGH"].includes(v.severity) && v.fixedVersion)
+          .filter((v) => {
+            if (!ignored(img, v.vulnerabilityID)) return true;
+            hidden.add(`${img.repo}:${v.vulnerabilityID}`);
+            return false;
+          })
           .map((v) => ({ Severity: v.severity, VulnerabilityID: v.vulnerabilityID, PrimaryURL: v.primaryLink, PkgName: v.resource,
             InstalledVersion: v.installedVersion, FixedVersion: v.fixedVersion, Target: img.name,
             // イメージの版が上がっても残っているものは新しく数えない(鍵にタグを入れない)
@@ -228,6 +281,7 @@ data:
         table("| イメージ | 使っているところ | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- |", all, (img) =>
           `| ${cell(img.name)} | ${cell([...img.users].join(", "))} | ${s(img).criticalCount} | ${s(img).highCount} | ${s(img).mediumCount} | ${s(img).lowCount} |`),
         `\n## HIGH 以上の脆弱性(${list.length})\n`,
+        ...(hidden.size ? [`上流待ちで外したもの ${hidden.size} 件(deploy/renovate/trivy.yaml の image-ignore.mjs)\n`] : []),
         table(VULN_HEAD("イメージ"), list, vulnRow),
         footer(list),
       ].join("\n");
