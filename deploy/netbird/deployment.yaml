@@ -211,20 +211,9 @@ spec:
           ports:
             - name: http
               containerPort: 80
-          # nginx と supervisord が root で動き、起動のときに下の場所に書く
+          # 起動のときに環境変数を nginx の設定と JS に書き込むので、ルートは読み取り専用にしない (.trivyignore.yaml)
           securityContext:
             allowPrivilegeEscalation: false
-            readOnlyRootFilesystem: true
-          volumeMounts:
-            - {name: run, mountPath: /run}
-            - {name: tmp, mountPath: /tmp}
-            - {name: nginx-tmp, mountPath: /var/lib/nginx/tmp}
-            - {name: nginx-log, mountPath: /var/log/nginx}
-      volumes:
-        - {name: run, emptyDir: {}}
-        - {name: tmp, emptyDir: {}}
-        - {name: nginx-tmp, emptyDir: {}}
-        - {name: nginx-log, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
