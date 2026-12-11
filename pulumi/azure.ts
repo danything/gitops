@@ -224,13 +224,16 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
       vmName: "relay",
       hardwareProfile: { vmSize: VM_SIZE },
       storageProfile: {
-        // Debian 13 の Arm 版(Bpsv2 は Gen2 だけ。https://wiki.debian.org/Cloud/MicrosoftAzure)
-        imageReference: { publisher: "Debian", offer: "debian-13", sku: "13-arm64", version: "latest" },
-        // Standard SSD。Debian の Azure のイメージは 30 GB なので E4(32 GiB、≒ ¥382/月)より小さくできない。P6(≒ ¥1,868/月)にはしない。
+        // Azure Linux 4 の Arm 版(Gen2 だけ。Marketplace の plan・同意は要らない。比べた結果は ../docs/relay-os.md)
+        // https://learn.microsoft.com/en-us/azure/azure-linux/azure-linux-vm-vmss-overview
+        imageReference: { publisher: "microsoftazurelinux", offer: "azurelinux-4", sku: "4-arm64", version: "latest" },
+        // Standard SSD。イメージは 5 GB なので E1(4 GiB)には入らず、E2(8 GiB、≒ ¥95/月)。課金は E2 なので 8 GiB まで広げる
+        // (最初の起動で cloud-init の growpart がルートを広げる)。P6 にはしない。
         // Standard HDD は OS ディスクとしては 2028-09 に廃止、Ephemeral は B2pts v2 にローカルディスクが無く使えない
         osDisk: {
           name: "relay-os",
           createOption: "FromImage",
+          diskSizeGB: 8,
           managedDisk: { storageAccountType: "StandardSSD_LRS" },
           deleteOption: "Delete",
         },
@@ -242,6 +245,17 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
         linuxConfiguration: {
           disablePasswordAuthentication: true,
           ssh: { publicKeys: [{ path: "/home/doany/.ssh/authorized_keys", keyData: sshPublicKey }] },
+          // Run Command・VMAccess(serial console のパスワード)・自動パッチは waagent が要る
+          provisionVMAgent: true,
+          // Azure の自動パッチ(azurelinux-4 の 4-arm64 は対象)。入るのは Critical と Security だけで、月 1 回の配布を
+          // VM の off-peak の時間に入れる。ほかの更新は VM の中の dnf5-automatic が毎日入れる(renderCloudInit)。
+          // 評価も Azure に任せる(数日おき。結果はポータルと Resource Graph で見える)
+          // https://learn.microsoft.com/en-us/azure/virtual-machines/automatic-vm-guest-patching
+          patchSettings: {
+            patchMode: "AutomaticByPlatform",
+            assessmentMode: "AutomaticByPlatform",
+            automaticByPlatformSettings: { rebootSetting: "IfRequired" },
+          },
         },
       },
       networkProfile: { networkInterfaces: [{ id: nic.id, primary: true }] },
@@ -276,8 +290,8 @@ AllowedIPs = ${WG.home4}/32, ${WG.home6}/128
 
   const tcp = TCP_PORTS.join(", ");
   const udp = UDP_PORTS.join(", ");
-  const nft = `#!/usr/sbin/nft -f
-flush ruleset
+  // /etc/nftables/relay.nft に置き、nftables.service に drop-in で読ませる(下の nftUnit)
+  const nft = `flush ruleset
 
 table inet relay {
 	# 外(eth0)から来た 443・853・8443 などを家の wg のアドレスへ。ポートはそのまま
@@ -320,41 +334,74 @@ table inet relay {
 }
 `;
 
-  // all.forwarding=1 にすると eth0 が RA を無視して v6 の既定経路が消えるので accept_ra=2
-  const sysctl = `net.ipv4.ip_forward = 1
-net.ipv6.conf.all.forwarding = 1
-net.ipv6.conf.eth0.accept_ra = 2
+  // nftables-services の nftables.service は /etc/sysconfig/nftables.conf(パッケージのもの)を読む。それは書き換えず、
+  // 読むファイルだけ差し替える。ruleset が flush ruleset から始まるので reload も同じファイルでよい
+  const nftUnit = `[Service]
+ExecStart=
+ExecStart=/sbin/nft -f /etc/nftables/relay.nft
+ExecReload=
+ExecReload=/sbin/nft -f /etc/nftables/relay.nft
 `;
 
-  // 再起動は 04:00 JST(VM は UTC)
-  const apt = `Unattended-Upgrade::Automatic-Reboot "true";
-Unattended-Upgrade::Automatic-Reboot-Time "19:00";
+  // Azure Linux は /usr/lib/sysctl.d/70-azurelinux-hardening.conf で forwarding を 0 にしている。90 で上書きする
+  // (ip_forward=1 は all と default と今ある口の forwarding をまとめて 1 にする。あとで作る wg0 は default を引き継ぐ)
+  const sysctl = `net.ipv4.ip_forward = 1
+net.ipv4.conf.default.forwarding = 1
+net.ipv6.conf.all.forwarding = 1
 `;
-  const auto = `APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
+
+  // eth0 は systemd-networkd(cloud-init が 10-cloud-init-eth0.network を書く)。networkd は forwarding が 1 の口では
+  // RA を受けなくなり、v6 の既定経路が消える。受けると明示する(networkd は RA を自分で受けるので、カーネルの accept_ra は効かない)
+  const networkd = `[Network]
+IPv6AcceptRA=yes
+`;
+
+  // 全部のパッケージの更新を毎日入れる(Azure の自動パッチは Critical と Security を月 1 回だけ)。
+  // 要るときだけ再起動する(shutdown -r +5)
+  const automatic = `[commands]
+apply_updates = yes
+upgrade_type = default
+reboot = when-needed
+`;
+  // 04:00 JST ごろ(VM は UTC)。既定は 06:00 UTC + 最大 1 時間
+  const automaticTimer = `[Timer]
+OnCalendar=
+OnCalendar=*-*-* 19:00:00 UTC
+RandomizedDelaySec=30m
 `;
 
   const file = (path: string, content: string, permissions = "0644") =>
     `  - path: ${path}\n    permissions: "${permissions}"\n    content: |\n${content.replace(/^/gm, "      ").replace(/ +$/gm, "")}`;
 
+  // Azure Linux 4: dnf5。nftables はイメージに入っているが、nftables.service は nftables-services にある。
+  // dnf5-automatic は dnf5-plugin-automatic。最後に 1 回再起動する(最初の更新で入ったカーネルに替え、起動で全部上がるのを確かめる)
   return `#cloud-config
 package_update: true
 package_upgrade: true
 packages:
   - wireguard-tools
   - nftables
-  - unattended-upgrades
+  - nftables-services
+  - dnf5-plugin-automatic
 write_files:
 ${file("/etc/wireguard/wg0.conf", wg0, "0600")}
-${file("/etc/nftables.conf", nft, "0755")}
+${file("/etc/nftables/relay.nft", nft)}
+${file("/etc/systemd/system/nftables.service.d/relay.conf", nftUnit)}
 ${file("/etc/sysctl.d/90-relay.conf", sysctl)}
-${file("/etc/apt/apt.conf.d/52relay-reboot", apt)}
-${file("/etc/apt/apt.conf.d/20auto-upgrades", auto)}
+${file("/etc/systemd/network/10-cloud-init-eth0.network.d/relay.conf", networkd)}
+${file("/etc/dnf/automatic.conf", automatic)}
+${file("/etc/systemd/system/dnf5-automatic.timer.d/relay.conf", automaticTimer)}
 runcmd:
   - sh -c 'umask 077; [ -s /etc/wireguard/private.key ] || wg genkey > /etc/wireguard/private.key'
   - sysctl --system
+  - networkctl reload
+  - systemctl daemon-reload
   - systemctl enable --now nftables
   - systemctl enable --now wg-quick@wg0
-  - systemctl enable --now unattended-upgrades
+  - systemctl enable --now dnf5-automatic.timer
+power_state:
+  mode: reboot
+  message: relay first boot done, rebooting
+  condition: true
 `;
 }

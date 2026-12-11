@@ -16,7 +16,7 @@ Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel は
 | `home.doany.io` の A / AAAA | [pulumi/dns.ts](../pulumi/dns.ts)(`doany-cloudflare:home`。既定は cloudflare-ddns のまま) |
 | 家の側の WireGuard | [bootstrap/talos.sops.yaml](../bootstrap/talos.sops.yaml) の `WireguardConfig` |
 | LiveKit の候補の IP | [deploy/matrix/livekit.yaml](../deploy/matrix/livekit.yaml) の `node_ip` |
-| OS(Debian 13 にした理由) | [relay-os.md](relay-os.md) |
+| OS(Azure Linux 4 にした理由・自動更新) | [relay-os.md](relay-os.md) |
 
 - **NetBird はこのトンネルに使わない。** NetBird がこの入口に頼るので、互いに頼り合う形になる
 - 外に出すのは TCP 443(Gateway)・853(DoT)・8443(LiveKit)と UDP 443・853・8443-8446(LiveKit)。**3129(3proxy)と 6443(`ks`)は出さない**
@@ -63,24 +63,25 @@ Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調�
 | | 月 | |
 | --- | --- | --- |
 | VM `Standard_B2pts_v2`(Arm・2 vCPU・1 GiB) | $7.88 ≒ ¥1,254 | 1 年の予約なら $4.67(下の「予約」) |
-| OS ディスク Standard SSD E4(32 GiB) | $2.40 ≒ ¥382(+ I/O 1 万回 $0.002) | Debian の Azure のイメージが 30 GB なので E4 より小さくできない |
+| OS ディスク Standard SSD E2(8 GiB) | $0.60 ≒ ¥95(+ I/O 1 万回 $0.002) | Azure Linux 4 のイメージが 5 GB なので E1(4 GiB)には入らない([relay-os.md](relay-os.md)) |
 | 公開 IPv4(Standard・静的) | $3.65 ≒ ¥581 | |
 | 公開 IPv6 | ¥0 | [IPv6 の概要](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/ipv6-overview) |
 | 送信 | 毎月 100 GB まで無料、超えた分 $0.12/GB | [帯域幅](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
 
-**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。1 年の予約を買えば ≒ $10.7 ≒ ¥1,705/月(買わない。下の「予約」)。
+**≒ $12.1 ≒ ¥1,929/月**(送信が 100 GB に収まれば)。1 年の予約を買えば ≒ $8.9 ≒ ¥1,418/月(買わない。下の「予約」)。
+OS(Azure Linux 4)にライセンス料は無い。Debian 13(30 GB のイメージで E4)のときより月 $1.80 安い。
 
 ### もっと安くできるか(調べた結果)
 
 | 案 | 月 | 採らない理由 |
 | --- | --- | --- |
-| 今の構成 | $13.93 | |
-| + 1 年の予約(月払い) | $10.72 | 採らない(すぐやめる見込み。下の「予約」) |
-| + 3 年の予約 | $9.05 | 解約の手数料が始まると損が大きい(下) |
-| + Savings Plan 1 年 / 3 年 | $11.81 / $10.07 | 解約も交換もできない([Savings Plan の解約](https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/cancel-savings-plan)) |
-| ディスクを Standard HDD S4 に | −$0.86 | HDD の OS ディスクは 2028-09-08 に廃止で、新しく作らないよう案内されている([HDD の OS ディスクの廃止](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-hdd-os-retirement)) |
-| ディスクを E1(4 GiB)に | −$2.10 | 小さい VHD を自分で作ってアップロードし、イメージとして持つ手間が要る。Marketplace の Debian は 30 GB([image.yaml](https://salsa.debian.org/cloud-team/debian-cloud-images/-/blob/master/src/debian_cloud_images/resources/image.yaml) の `azure` の `size: 30`) |
-| Ephemeral OS disk(無料) | −$2.40 | B2pts v2 はローカルディスクが無く使えない([Bpsv2](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)) |
+| 今の構成 | $12.13 | |
+| + 1 年の予約(月払い) | $8.92 | 採らない(すぐやめる見込み。下の「予約」) |
+| + 3 年の予約 | $7.25 | 解約の手数料が始まると損が大きい(下) |
+| + Savings Plan 1 年 / 3 年 | $10.01 / $8.27 | 解約も交換もできない([Savings Plan の解約](https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/cancel-savings-plan)) |
+| ディスクを Standard HDD S4 に | +$0.94 | 一番小さい S4(32 GiB、$1.54)でも E2 より高い。HDD の OS ディスクは 2028-09-08 に廃止で、新しく作らないよう案内されている([HDD の OS ディスクの廃止](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-hdd-os-retirement)) |
+| ディスクを E1(4 GiB)に | −$0.30 | Azure Linux 4 のイメージが 5 GB で入らない。小さい VHD を自分で作ってアップロードし、イメージとして持つ手間が要る |
+| Ephemeral OS disk(無料) | −$0.60 | B2pts v2 はローカルディスクが無く使えない([Bpsv2](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)) |
 | B1ls(x64・1 vCPU・0.5 GiB) | −$2.92 | B シリーズ v1 は**新しいサブスクリプションでは作れない**([廃止と容量の制限](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions))。B1s も同じ |
 | B2ats v2(x64) | +$1.10 | 高い |
 | Japan West | − | B2pts v2 が無い。B2ats v2 は同じ値段、B1ls は高い |
@@ -137,14 +138,41 @@ Japan East で `Standard_B2pts_v2` が作れるか(容量の制限)を、ポー�
 `Pulumi.prod.yaml` の `doany-cloudflare:relay` を `"true"` にした PR を出す(`home` は `ddns` のまま)。preview で
 リソースグループ・VNet・NSG・公開 IP 2 つ・NIC・VM だけが増えるのを見てマージ。`pulumi stack output relayIPv4` / `relayIPv6` で公開 IP を見る。
 
-VM の中を確かめる(SSH は開けていないので Run Command):
+**作る前に持ち主が決める:** OS は Azure Linux 4(2026-12-11 に決めた。[relay-os.md](relay-os.md))。期限が未公表なこと、
+Run Command の表に 4 が無いこと、自動パッチの表の publisher の書き方がずれていることを承知のうえで作るか。
+
+#### VM を作ったら確かめること
+
+cloud-init は最後に 1 回再起動する。**作ってから 10 分ほど待ってから**見る(SSH は開けていないので Run Command)。
 
 ```shell
-az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript \
-  --scripts "wg show wg0 | grep -v 'private key'; nft list ruleset | head -40; ip -6 addr show eth0; ip -6 route"
+az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript --scripts "
+  cat /etc/os-release | head -3; uname -r; cloud-init status --long; systemctl is-system-running
+  getenforce; free -m; df -h /
+  systemctl is-enabled nftables wg-quick@wg0 dnf5-automatic.timer; systemctl is-active nftables wg-quick@wg0
+  wg show wg0 | grep -v 'private key'; nft list ruleset | head -40
+  sysctl net.ipv4.ip_forward net.ipv4.conf.wg0.forwarding net.ipv6.conf.all.forwarding
+  ip -6 addr show eth0; ip -6 route; networkctl status eth0 | head -20
+  systemctl list-timers dnf5-automatic.timer; cat /etc/dnf/automatic.conf"
 ```
 
-- **要検証:** Debian 13 の Azure のイメージで eth0 に v6 の住所(DHCPv6)と既定経路(RA)が付くか。付かなければ cloud-init で networkd の設定を足す
+- [ ] **Run Command が返ってくる**(action。表に Azure Linux 4 が無い)。managed も 1 回試す: `az vm run-command create -g doany-relay --vm-name relay --name check --script "id"` →
+  `az vm run-command show … --name check --expand instanceView` → `az vm run-command delete …`。駄目なら serial console(下)で入って `/var/log/azure/run-command/handler.log` と `/var/log/waagent.log` を見る
+- [ ] **serial console に入れる。** ポータルの「パスワードのリセット」(VMAccess。Azure Linux 4 は対象)で `doany` にパスワードを付け、ポータルの serial console で入る。
+  入れたら同じ画面で `disablePasswordAuthentication` に戻すか、パスワードを消す(`passwd -d doany`)
+- [ ] `cloud-init status --long` が `done` で errors が無い。`systemctl is-system-running` が `running`
+- [ ] **wg と nft:** `nftables`・`wg-quick@wg0`・`dnf5-automatic.timer` が `enabled`、上の 2 つが `active`。`nft list ruleset` に `table inet relay` がある。
+  家の Talos を当てた後(手順 4)は `wg show` に `latest handshake` が出る
+- [ ] forwarding が全部 1(Azure Linux の `70-azurelinux-hardening.conf` は 0 にする。`90-relay.conf` が勝っているか)
+- [ ] **eth0 の v6:** `ip -6 addr` に VNet の v6(`fd88:88:88::…`)、`ip -6 route` に `default via fe80::…`。無ければ `networkctl status eth0` で `.network` の名前を見て、
+  `renderCloudInit` の drop-in(`10-cloud-init-eth0.network.d`)の名前を合わせる
+- [ ] **自動パッチが有効:** `az vm get-instance-view -g doany-relay -n relay --query "{patch: instanceView.patchStatus, ext: instanceView.extensions[].name}"`。
+  有効になるまで 3 時間以上かかる(off-peak の時間に済ませる)。`Microsoft.CPlat.Core.LinuxPatchExtension` が入り、`patchStatus.availablePatchSummary` に評価が出る。
+  ポータルの Azure Update Manager でも見える。**作るときに `AutomaticByPlatform` が断られたら**、azure.ts の `patchSettings` を外して作り直す(dnf5-automatic だけになる)
+- [ ] **dnf5-automatic:** `list-timers` の次の時刻が 19:00 UTC 台。翌日 `journalctl -u dnf5-automatic` に流れた跡がある
+- [ ] `getenforce`(`Enforcing` の見込み)で wg と nft が動いていること。`ausearch -m avc -ts boot`(audit が無ければ `journalctl -k | grep avc`)に拒否が無い
+- [ ] **`free -m`:** 1 GiB で `available` が 300 MB 以上残るか(アイドルで 150〜250 MB 使う見込み)。足りなければ relay-os.md に書いて相談
+- [ ] `df -h /` が 8 GiB 近くに広がっている(growpart)
 
 ### 4. Talos に当てる
 
@@ -225,7 +253,7 @@ PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)をマー�
 
 ## 要検証(まだ誰も試していない)
 
-- Debian 13 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか。eth0 の名前と v6 の住所(DHCPv6)。Debian の azure のイメージには FAI の `IPV6_DHCP` クラスが入っている(image.yaml)ので付く見込み
+- Azure Linux 4 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか、Run Command が効くか、eth0 の v6(DHCPv6 と RA)。手順 3 の「VM を作ったら確かめること」
 - Cilium が wg0 を device として拾うか、Host Firewall が wg0 で通信を落とさないか(上の 4)
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
 - 楽天モバイルの経路の MTU(wg の MTU を 1380 にし、VM で TCP の MSS を絞っている)
