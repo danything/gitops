@@ -34,6 +34,9 @@ spec:
       labels:
         app: netbird-server
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       initContainers:
         # config.yaml は環境変数を展開しない(combined/cmd/config.go は yaml.Unmarshal するだけ)。
         # ConfigMap のテンプレートに Secret の値を差し込んで emptyDir に書く。
@@ -41,6 +44,11 @@ spec:
         # --- sed の区切りを `|` にしてあれば安全(`&` も `\` も出てこない)。
         - name: render-config
           image: busybox:1.38.0
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           command:
             - sh
             - -ec
@@ -75,6 +83,9 @@ spec:
         - name: netbird-server
           image: netbirdio/netbird-server:0.85.0
           args: ["--config", "/etc/netbird/config.yaml"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
           ports:
             - name: http
               containerPort: 80
@@ -97,12 +108,21 @@ spec:
               mountPath: /etc/netbird
       volumes:
         - name: data
+            # 起動のときに一時ファイルを作って消す
+            - name: tmp
+              mountPath: /tmp
+            - name: var-tmp
+              mountPath: /var/tmp
           persistentVolumeClaim:
             claimName: netbird-data
         - name: tpl
           configMap:
             name: netbird-server-config
         - name: config
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
+        - name: var-tmp
           emptyDir: {}
 ---
 apiVersion: v1
@@ -153,6 +173,9 @@ spec:
       labels:
         app: netbird-dashboard
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: dashboard
           image: netbirdio/dashboard:v2.101.0
@@ -188,6 +211,20 @@ spec:
           ports:
             - name: http
               containerPort: 80
+          # nginx と supervisord が root で動き、起動のときに下の場所に書く
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+          volumeMounts:
+            - {name: run, mountPath: /run}
+            - {name: tmp, mountPath: /tmp}
+            - {name: nginx-tmp, mountPath: /var/lib/nginx/tmp}
+            - {name: nginx-log, mountPath: /var/log/nginx}
+      volumes:
+        - {name: run, emptyDir: {}}
+        - {name: tmp, emptyDir: {}}
+        - {name: nginx-tmp, emptyDir: {}}
+        - {name: nginx-log, emptyDir: {}}
 ---
 apiVersion: v1
 kind: Service
