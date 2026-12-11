@@ -1,0 +1,194 @@
+# Pulumi の stack prod のパスフレーズを替える(手で流すだけ)。手順は pulumi/README.md「パスフレーズを替える」。
+# 古いものは PULUMI_CONFIG_PASSPHRASE、新しいものは持ち主が先に入れる NEW_PULUMI_CONFIG_PASSPHRASE。
+# state を替えたあと、Pulumi.prod.yaml の encryptionsalt の変化をブランチに push して PR にする。
+# 退避した state は runner の中で比べるだけで、artifact には上げない(公開リポジトリ)。
+name: pulumi rotate passphrase
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  PULUMI_BACKEND_URL: ${{ secrets.PULUMI_BACKEND_URL }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+  CLOUDFLARE_NOTIFY_WEBHOOK_URL: ${{ secrets.CLOUDFLARE_NOTIFY_WEBHOOK_URL }}
+  DO_NOT_TRACK: "1"
+  PULUMI_SKIP_UPDATE_CHECK: "true"
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+
+jobs:
+  rotate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pulumi-apply
+    # pulumi.yml の up と同じ列(state を同時に書かない。途中で切らない)
+    concurrency:
+      group: pulumi-up
+      cancel-in-progress: false
+    permissions:
+      # 新しい encryptionsalt のブランチを push して PR を作る
+      contents: write
+      pull-requests: write
+      id-token: write
+    env:
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      NB_PAT: ${{ secrets.NB_PAT }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+    defaults:
+      run:
+        working-directory: pulumi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/pulumi-setup
+
+      # 新しいパスフレーズは標準入力の 1 行目を前後の空白を落として読まれる(pulumi の passphrase/manager.go)。
+      # 改行や前後の空白があると、入れた値と state を守る値がずれる
+      - name: パスフレーズを確かめる
+        env:
+          OLD: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          NEW: ${{ secrets.NEW_PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          [ -n "$OLD" ] || { echo "::error::PULUMI_CONFIG_PASSPHRASE が無い"; exit 1; }
+          [ -n "$NEW" ] || { echo "::error::NEW_PULUMI_CONFIG_PASSPHRASE が無い(Environment pulumi-apply か Actions secrets に入れる)"; exit 1; }
+          [ "$OLD" != "$NEW" ] || { echo "::error::NEW_PULUMI_CONFIG_PASSPHRASE が今のものと同じ"; exit 1; }
+          case $NEW in *$'\n'* | *$'\r'*) echo "::error::NEW_PULUMI_CONFIG_PASSPHRASE に改行がある"; exit 1 ;; esac
+          if [[ $NEW =~ ^[[:space:]] || $NEW =~ [[:space:]]$ ]]; then
+            echo "::error::NEW_PULUMI_CONFIG_PASSPHRASE の前後に空白がある"; exit 1
+          fi
+          [ "${#NEW}" -ge 20 ] || { echo "::error::NEW_PULUMI_CONFIG_PASSPHRASE が短い(20 文字以上)"; exit 1; }
+
+      # 替える前に、古いパスフレーズで差分が無いことを見る(あとの preview で落ちたとき、替えたせいだと分かるように)
+      - name: 今の state を退避して、差分が無いことを見る
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          # 退避先は runner の中だけ
+          BACKUP=$RUNNER_TEMP/pulumi-rotate
+          echo "BACKUP=$BACKUP" >> "$GITHUB_ENV"
+          umask 077
+          mkdir -p "$BACKUP"
+          cp Pulumi.prod.yaml "$BACKUP/before.yaml"
+          # --show-secrets は付けない(secret は古い鍵で暗号化されたまま)
+          pulumi stack export --stack prod --file "$BACKUP/before.json"
+          old=$(sed -n 's/^encryptionsalt: //p' Pulumi.prod.yaml)
+          [ "$(jq -r '.deployment.secrets_providers.state.salt' "$BACKUP/before.json")" = "$old" ] ||
+            { echo "::error::state の salt が Pulumi.prod.yaml の encryptionsalt と違う"; exit 1; }
+          echo "secret の数: $(jq '[.. | objects | select(has("ciphertext"))] | length' "$BACKUP/before.json")"
+          pulumi preview --stack prod --expect-no-changes
+
+      # 古いものは PULUMI_CONFIG_PASSPHRASE(今の config と state を開く)、新しいものは標準入力
+      # (CI では対話にならないので、1 行だけ読む)。Pulumi.prod.yaml の encryptionsalt と state の secret が新しい鍵になる
+      - name: パスフレーズを替える
+        id: rotate
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+          NEW: ${{ secrets.NEW_PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          unset PULUMI_CONFIG_PASSPHRASE_FILE
+          printf '%s\n' "$NEW" | pulumi stack change-secrets-provider --stack prod passphrase
+
+      - name: 新しいパスフレーズで確かめる
+        id: verify
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.NEW_PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          # 変わるのは Pulumi.prod.yaml の encryptionsalt の 1 行だけ(コメントや config は残る)
+          [ "$(git diff HEAD --numstat)" = "$(printf '1\t1\tpulumi/Pulumi.prod.yaml')" ] ||
+            { git diff HEAD --stat; echo "::error::Pulumi.prod.yaml の 1 行のほかにも変わった"; exit 1; }
+          git diff -U0 | grep -E '^[-+][^-+]' | grep -vqE '^[-+]encryptionsalt: ' &&
+            { echo "::error::encryptionsalt のほかの行が変わった"; exit 1; }
+          old=$(sed -n 's/^encryptionsalt: //p' "$BACKUP/before.yaml")
+          new=$(sed -n 's/^encryptionsalt: //p' Pulumi.prod.yaml)
+          [ -n "$new" ] && [ "$new" != "$old" ] || { echo "::error::encryptionsalt が変わっていない"; exit 1; }
+
+          # state も新しい鍵になった: salt が yaml と同じ・secret の数が同じ・暗号文が全部変わった
+          pulumi stack export --stack prod --file "$BACKUP/after.json"
+          [ "$(jq -r '.deployment.secrets_providers.state.salt' "$BACKUP/after.json")" = "$new" ] ||
+            { echo "::error::state の salt が新しい encryptionsalt と違う"; exit 1; }
+          count() { jq '[.. | objects | select(has("ciphertext"))] | length' "$1"; }
+          [ "$(count "$BACKUP/before.json")" = "$(count "$BACKUP/after.json")" ] ||
+            { echo "::error::secret の数が変わった"; exit 1; }
+          same=$(jq -n --slurpfile a "$BACKUP/before.json" --slurpfile b "$BACKUP/after.json" '
+            ([$a[0] | .. | objects | select(has("ciphertext")) | .ciphertext]) as $old |
+            [$b[0] | .. | objects | select(has("ciphertext")) | .ciphertext | select(IN($old[]))] | length')
+          [ "$same" = 0 ] || { echo "::error::古い鍵のままの secret が $same 個ある"; exit 1; }
+          echo "secret の数: $(count "$BACKUP/after.json")(全部暗号化し直した)"
+
+          # 新しいパスフレーズで開けて、差分が無い
+          pulumi preview --stack prod --expect-no-changes
+
+      # ここまで通れば新しい encryptionsalt は git に残る(ここで落ちたら下で戻す)
+      - name: 新しい encryptionsalt のブランチを push する
+        id: push
+        env:
+          BRANCH: pulumi-rotate-passphrase-${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git switch -c "$BRANCH"
+          git commit -q -m "chore(pulumi): パスフレーズを替えたので encryptionsalt を新しくする" -m "$RUN_URL" -- Pulumi.prod.yaml
+          git push -q origin "$BRANCH"
+
+      # ここからは落ちても戻さない(state と push したブランチが合っている)
+      - name: PR を作る
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: pulumi-rotate-passphrase-${{ github.run_id }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          body=$(cat <<EOF
+          [pulumi rotate passphrase]($RUN_URL) で stack prod のパスフレーズを替えた。state はもう新しい鍵になっている。
+
+          **マージする前に** Actions secrets の \`PULUMI_CONFIG_PASSPHRASE\` を新しい値にする(マージで pulumi.yml の up が走る)。
+          マージしたら \`NEW_PULUMI_CONFIG_PASSPHRASE\` を消す。手順は pulumi/README.md「パスフレーズを替える」。
+          EOF
+          )
+          # GITHUB_TOKEN で PR を作るには Settings → Actions → General の
+          # 「Allow GitHub Actions to create and approve pull requests」が要る。無ければブランチだけ残して手で開く
+          if url=$(gh pr create --base main --head "$BRANCH" --title "chore(pulumi): パスフレーズを替えたので encryptionsalt を新しくする" --body "$body"); then
+            echo "PR: $url" >> "$GITHUB_STEP_SUMMARY"
+          else
+            compare="${{ github.server_url }}/${{ github.repository }}/compare/main...$BRANCH?expand=1"
+            echo "::warning::PR を作れなかった。ブランチ $BRANCH は push した。手で開く: $compare"
+            echo "PR を作れなかった。ブランチ \`$BRANCH\` から手で開く: $compare" >> "$GITHUB_STEP_SUMMARY"
+          fi
+          cat >> "$GITHUB_STEP_SUMMARY" <<'EOF'
+
+          state は新しいパスフレーズになった。**ここから pulumi.yml は落ちる**ので、続けて:
+
+          1. Actions secrets の `PULUMI_CONFIG_PASSPHRASE` を新しい値にする
+          2. PR をマージする(up が走り、差分なしで終わる)
+          3. `NEW_PULUMI_CONFIG_PASSPHRASE` を消す
+          EOF
+
+      # 替えたあとで落ちたら(確かめ・push のどれか)、退避した state と古い encryptionsalt に戻す。
+      # stack import は退避したものの salt(古い鍵)で開いて保存し直すので、古いパスフレーズに戻る
+      - name: 失敗したので古いパスフレーズに戻す
+        if: failure() && (steps.rotate.outcome == 'success' || steps.rotate.outcome == 'failure') && steps.push.outcome != 'success'
+        env:
+          PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+        run: |
+          cp "$BACKUP/before.yaml" Pulumi.prod.yaml
+          old=$(sed -n 's/^encryptionsalt: //p' "$BACKUP/before.yaml")
+          now=$(pulumi stack export --stack prod | jq -r '.deployment.secrets_providers.state.salt' || true)
+          if [ "$now" = "$old" ]; then
+            echo "state は替わっていなかった(戻すものは無い)"
+          else
+            pulumi stack import --stack prod --file "$BACKUP/before.json"
+            [ "$(pulumi stack export --stack prod | jq -r '.deployment.secrets_providers.state.salt')" = "$old" ] ||
+              { echo "::error::戻せなかった。state の salt が古い encryptionsalt と違う。pulumi/README.md「パスフレーズを替える」"; exit 1; }
+          fi
+          pulumi preview --stack prod --expect-no-changes
+          echo "::error::パスフレーズを替えられなかったので、古いパスフレーズに戻した(state も Pulumi.prod.yaml も前のまま)"
+
+      - name: 退避したものを消す
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/pulumi-rotate"

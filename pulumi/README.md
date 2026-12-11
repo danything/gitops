@@ -51,7 +51,49 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 | --- | --- |
 | Actions secrets | `PULUMI_BACKEND_URL` / `PULUMI_CONFIG_PASSPHRASE` / `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_NOTIFY_WEBHOOK_URL`(notifications.ts の送り先)/ `MATRIX_SERVER_WEBHOOK_URL`(pulumi.yml の `expiry` の送り先)/ `CLOUDFLARE_ZONE_ID`(dns.ts)/ `PREVIEW_CLOUDFLARE_API_TOKEN` / `PREVIEW_AWS_ACCESS_KEY_ID` / `PREVIEW_AWS_SECRET_ACCESS_KEY` |
 | Environment `pulumi-apply` | `CLOUDFLARE_API_TOKEN` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` |
-| 手元 | パスフレーズの写し `~/.config/doany/pulumi-passphrase` |
+| 手元 | パスフレーズの写し `~/.config/doany/pulumi-passphrase`(tools のコンテナでは `.home/.config/doany/pulumi-passphrase`) |
+| git | 同じパスフレーズを SOPS で [passphrase.sops.yaml](passphrase.sops.yaml)(キー `passphrase`。管理者の age 鍵だけで開ける) |
+
+### パスフレーズを替える
+
+[../.github/workflows/pulumi-rotate-passphrase.yml](../.github/workflows/pulumi-rotate-passphrase.yml)(手で流すだけ)。
+古いパスフレーズは Actions secrets の `PULUMI_CONFIG_PASSPHRASE` にあればよく、手元に要らない。
+中で打つのは `pulumi stack change-secrets-provider passphrase`。**古いものは環境変数 `PULUMI_CONFIG_PASSPHRASE`、新しいものは標準入力の 1 行**
+(CI では対話にならないので 1 行だけ読み、前後の空白を落とす)。`Pulumi.prod.yaml` の `encryptionsalt` と、state の secret(と secure の config)が新しい鍵になる。
+
+1. 新しいパスフレーズを作って写しに置く(表示しない):
+   ```shell
+   tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; head -c 36 /dev/urandom | base64 | tr -d "\n" > ~/.config/doany/pulumi-passphrase'
+   ```
+2. SOPS にも入れてコミットする(平文は `/dev/shm` に置いて消す):
+   ```shell
+   tools/t sh -c 'printf "passphrase: \"%s\"\n" "$(cat ~/.config/doany/pulumi-passphrase)" > /dev/shm/p.yaml &&
+     sops -e --filename-override pulumi/passphrase.sops.yaml /dev/shm/p.yaml > pulumi/passphrase.sops.yaml; rm -f /dev/shm/p.yaml'
+   ```
+3. 持ち主が新しいものを secret に入れる(リポジトリの根で、Git Bash から):
+   `gh secret set NEW_PULUMI_CONFIG_PASSPHRASE --env pulumi-apply -R danything/gitops < .home/.config/doany/pulumi-passphrase`
+4. workflow を流す: `gh workflow run pulumi-rotate-passphrase.yml -R danything/gitops --ref main`。
+   先に古いもので `preview --expect-no-changes` が通ることを見て、替えたあと新しいもので同じ preview が通ることを見る。
+   通ったら `encryptionsalt` を変えたブランチ `pulumi-rotate-passphrase-<run id>` を push して PR を作る
+   (GITHUB_TOKEN で PR を作れない設定なら、Summary に出るリンクから手で開く)。
+   **ここから 6 までは pulumi.yml が落ちる**(state は新しい鍵、main の `encryptionsalt` と `PULUMI_CONFIG_PASSPHRASE` は古いまま)ので続けてする。月曜 4:00 UTC の定期実行に重ねない
+5. **マージする前に** `PULUMI_CONFIG_PASSPHRASE` を同じ値に替える: `gh secret set PULUMI_CONFIG_PASSPHRASE -R danything/gitops < .home/.config/doany/pulumi-passphrase`。
+   (先にマージすると、そのとき走る up が古いパスフレーズで落ちる。落ちたら替えてから re-run すればよい)
+6. PR をマージする(up が走り、差分なしで終わる)
+7. NEW を消す: `gh secret delete NEW_PULUMI_CONFIG_PASSPHRASE --env pulumi-apply -R danything/gitops`
+
+**落ちたら:** 替えたあと(確かめ・push)で落ちると、workflow は退避した state(`pulumi stack export`。runner の中だけで、artifact には上げない)を
+古いパスフレーズで `pulumi stack import` し直し、古い `Pulumi.prod.yaml` で `preview --expect-no-changes` が通るのを見てから落ちる。
+直して流し直せばよい。それでも戻せなかったら(Summary に「戻せなかった」)、state の `secrets_providers.state.salt` が今の鍵の
+`encryptionsalt` そのものなので、`pulumi stack export` でそれを読み、`Pulumi.prod.yaml` の `encryptionsalt` に書けば、それに合うパスフレーズで開ける。
+
+**写しを失くしたら** SOPS から戻す(管理者の age 鍵が要る。無ければ [../recovery/README.md](../recovery/README.md) の 1 で `sops-age.key.age` から戻す):
+
+```shell
+tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passphrase\"]" pulumi/passphrase.sops.yaml | tr -d "\n" > ~/.config/doany/pulumi-passphrase'
+```
+
+- **R2 の `doany-pulumi` の履歴と退避(`.pulumi/history/`・`.pulumi/backups/`)は古い鍵のまま残る。** 漏れたから替えるときは、そこも古いパスフレーズで開けることを忘れない
 
 `AWS_*` は state の置き場(R2 の S3 API)のため。**値は同じ API トークンから作る**(R2 の仕様で、
 トークンの ID がアクセスキー、値の sha256 がシークレットになる)。
