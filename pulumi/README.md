@@ -97,7 +97,10 @@ tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passph
 
 - **SOPS の写しは 2 でコミットした時点から 6 までは、まだ当たっていない新しいもの。** その間に写しを戻すと、今の鍵(古いもの)とは合わない
 - 4〜6 の間は Renovate などの PR の preview も落ちる。終わってから re-run すればよい
-- **R2 の `doany-pulumi` の履歴と退避(`.pulumi/history/`・`.pulumi/backups/`)は古い鍵のまま残る。** 漏れたから替えるときは、そこも古いパスフレーズで開けることを忘れない
+- **R2 の `doany-pulumi` の履歴と退避(`.pulumi/history/`・`.pulumi/backups/`)は古い鍵のまま残る。** 漏れたから替えるときは、そこも古いパスフレーズで開けることを忘れない。
+  2026-12-11 の入れ替えのあとは、一度きりの workflow(#1165)で古い鍵のもの 435 個を消した。Environment `pulumi-apply` の鍵と aws CLI(`--endpoint-url` に R2)で
+  stack prod の `history/`・`backups/`・`prod.json.bak` を読み、salt が今の `encryptionsalt` と違うものと、入れ替えより前の `*.history.json` を
+  dry_run で一覧を見てから消した(`prod.json` は対象外)。次に替えるときも同じ形で、消したあと新しいパスフレーズで `pulumi preview` が通るのを見る
 
 `AWS_*` は state の置き場(R2 の S3 API)のため。**値は同じ API トークンから作る**(R2 の仕様で、
 トークンの ID がアクセスキー、値の sha256 がシークレットになる)。
