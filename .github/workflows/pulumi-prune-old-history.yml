@@ -143,7 +143,7 @@ jobs:
             echo "| --- | --- | --- | --- |"
             awk -F'\t' '{printf "| `%s` | %s | %s | %s |\n", $1, $2, $3, $4}' "$W/delete.tsv"
             echo
-            echo "### 残すもの: $(wc -l < "$W/keep.tsv") 個 + 今の state \`${live#"$base/"}\`"
+            echo "### 残すもの: $(wc -l < "$W/keep.tsv") 個(今の state \`${live#"$base/"}\` を含む)"
             echo
             echo "| 理由 | 数 |"
             echo "| --- | --- |"
