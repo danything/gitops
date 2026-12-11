@@ -73,6 +73,9 @@ spec:
             # 登録とログインは持ち主だけ。ゲストの投票はこれに関係なくできる
             - name: ALLOWED_EMAILS
               value: info@doany.io
+            # ログインは Microsoft だけ(メールのワンタイムコードを切る)
+            - name: EMAIL_LOGIN_ENABLED
+              value: "false"
             # メールは家のクラスタの中継(deploy/smtp-relay)から info@doany.io として送る。中継は TLS なし
             - name: SMTP_HOST
               value: smtp-relay.smtp-relay.svc
