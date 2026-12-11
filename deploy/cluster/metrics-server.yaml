@@ -24,6 +24,9 @@ spec:
         # 使うので、これが無いと `x509: certificate signed by unknown authority` で何も取れない。
         args:
           - --kubelet-insecure-tls
+        # chart の既定(appVersion)は v0.9.0 で、直った脆弱性が残る。次の chart が出たら消す
+        image:
+          tag: v0.9.1
   syncPolicy:
     automated:
       prune: true
