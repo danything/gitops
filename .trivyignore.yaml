@@ -1,0 +1,41 @@
+# Trivy の検出のうち、わざとそうしているもの(直すと壊れる)。毎日の検査(deploy/renovate/trivy.yaml)が --ignorefile で渡す。
+# k8s のマニフェストは `# trivy:ignore:` のインラインの無視が効かないので、ここに ID とファイルで書く。理由は statement に短く
+misconfigurations:
+  - id: KSV-0046
+    paths: [bootstrap/apiserver-rbac.yaml]
+    statement: readonly-extra は get/list/watch だけ。CRD の群は資源が増えるので * で書く
+  - id: KSV-0005
+    paths: [deploy/netbird/routing-peer.yaml]
+    statement: NetBird の routing peer は WireGuard と eBPF に SYS_ADMIN が要る(上流の案内)
+  - id: KSV-0014
+    paths:
+      - bootstrap/storage.yaml # lvm2 が /etc/lvm と /run/lvm に書く
+      - deploy/forgejo/runner.yaml # dind は /var/run などに書く
+      - deploy/netbird/routing-peer.yaml # 上流の案内どおりの形のまま(経路と DNS を書き換えるクライアント)
+      - deploy/rybbit/clickhouse.yaml # 起動のときに /etc/clickhouse-server/users.d に書く
+      - deploy/twenty/twenty.yaml # entrypoint の yarn が書く
+      - deploy/renovate/renovate.yaml # containerbase が実行時にツールを入れる
+    statement: 実行時にルートの FS に書く
+  - id: KSV-0017
+    paths:
+      - bootstrap/storage.yaml # LVM の thin プールを作る
+      - deploy/forgejo/runner.yaml # Actions のジョブを動かす dind
+    statement: privileged が要る
+  - id: KSV-0024
+    paths:
+      - deploy/adguardhome/deployment.yaml # DNS(53・853)
+      - deploy/3proxy/deployment.yaml # Gateway の 443 と共存できない(docs/decisions.md)
+      - deploy/matrix/livekit.yaml # WebRTC の UDP
+      - deploy/netbird/routing-peer.yaml # WireGuard
+    statement: ノードのポートで直接受ける(LoadBalancer を置かない。docs/decisions.md)
+  - id: KSV-0108
+    paths: [deploy/adguardhome/service-dns.yaml]
+    statement: DNS の 2 つ目のアドレス(10.10.0.4)を externalIPs で受ける
+  - id: KSV-0118
+    paths:
+      - bootstrap/storage.yaml
+      - deploy/netbird/routing-peer.yaml
+    statement: privileged・追加の capability が要るので既定のまま
+  - id: KSV-0121
+    paths: [bootstrap/storage.yaml]
+    statement: LVM の操作にホストの /dev が要る
