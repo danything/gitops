@@ -42,9 +42,11 @@ const UPN_PART = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 if (!Array.isArray(guests)) throw new Error("guests は配列");
 const keys = new Set<string>();
 const upns = new Set<string>();
-for (const guest of guests) {
+for (const [i, guest] of guests.entries()) {
+  if (typeof guest !== "object" || guest === null) throw new Error(`guests[${i}] がオブジェクトでない`);
+  // 形の合わない key は値を出さない(メールアドレスを入れ間違えていることがある)
   if (typeof guest.key !== "string" || !/^[a-z0-9-]+$/.test(guest.key)) {
-    throw new Error(`guests の key は英小文字・数字・- の文字列: ${String(guest.key)}`);
+    throw new Error(`guests[${i}] の key は英小文字・数字・- の文字列`);
   }
   if (keys.has(guest.key)) throw new Error(`guests の key が重なっている: ${guest.key}`);
   keys.add(guest.key);
