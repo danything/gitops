@@ -115,7 +115,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: clickhouse
-          image: clickhouse/clickhouse-server:26.11.16.15
+          image: clickhouse/clickhouse-server:26.11.17.11
           # 起動のときに root で /etc/clickhouse-server に書き、101 に落とす。ルートは読み取り専用にしない (.trivyignore.yaml)
           securityContext:
             allowPrivilegeEscalation: false
