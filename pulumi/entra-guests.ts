@@ -61,9 +61,10 @@ for (const [i, guest] of guests.entries()) {
 
   const email = guest.email.trim();
   const at = email.lastIndexOf("@");
+  if (at <= 0 || at === email.length - 1) throw new Error(`guests の ${guest.key} の email に @ の前か後が無い`);
   const local = email.slice(0, at);
+  if (!UPN_PART.test(local)) throw new Error(`guests の ${guest.key} の email の @ の前が UPN に使えない`);
   const idp = guest.idp ?? email.slice(at + 1).split(".")[0].toLowerCase();
-  if (at <= 0 || !UPN_PART.test(local)) throw new Error(`guests の ${guest.key} の email の @ の前が UPN に使えない`);
   if (!idp || !/^[a-z0-9-]+$/.test(idp)) throw new Error(`guests の ${guest.key} の idp は英小文字・数字・- だけ`);
   const upnPlain = `guest.${idp}.${local}@${DOMAIN}`;
   // UPN は大文字と小文字を区別しない
