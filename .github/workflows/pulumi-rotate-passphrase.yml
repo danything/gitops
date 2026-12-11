@@ -99,11 +99,11 @@ jobs:
         env:
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.NEW_PULUMI_CONFIG_PASSPHRASE }}
         run: |
-          # 変わるのは Pulumi.prod.yaml の encryptionsalt の 1 行だけ(コメントや config は残る)
-          [ "$(git diff HEAD --numstat)" = "$(printf '1\t1\tpulumi/Pulumi.prod.yaml')" ] ||
-            { git diff HEAD --stat; echo "::error::Pulumi.prod.yaml の 1 行のほかにも変わった"; exit 1; }
-          git diff -U0 | grep -E '^[-+][^-+]' | grep -vqE '^[-+]encryptionsalt: ' &&
-            { echo "::error::encryptionsalt のほかの行が変わった"; exit 1; }
+          # 変わるのは Pulumi.prod.yaml の encryptionsalt(と、あれば secure の config の暗号文)だけ。コメントや平文の config は残る
+          [ "$(git diff HEAD --name-only)" = pulumi/Pulumi.prod.yaml ] ||
+            { git diff HEAD --stat; echo "::error::Pulumi.prod.yaml のほかにも変わった"; exit 1; }
+          git diff -U0 HEAD | grep -E '^[-+][^-+]' | grep -vqE '^[-+](encryptionsalt: |[[:space:]].*secure: v1:)' &&
+            { echo "::error::encryptionsalt と secure の値のほかの行が変わった"; exit 1; }
           old=$(sed -n 's/^encryptionsalt: //p' "$BACKUP/before.yaml")
           new=$(sed -n 's/^encryptionsalt: //p' Pulumi.prod.yaml)
           [ -n "$new" ] && [ "$new" != "$old" ] || { echo "::error::encryptionsalt が変わっていない"; exit 1; }
@@ -172,7 +172,8 @@ jobs:
       # 替えたあとで落ちたら(確かめ・push のどれか)、退避した state と古い encryptionsalt に戻す。
       # stack import は退避したものの salt(古い鍵)で開いて保存し直すので、古いパスフレーズに戻る
       - name: 失敗したので古いパスフレーズに戻す
-        if: failure() && (steps.rotate.outcome == 'success' || steps.rotate.outcome == 'failure') && steps.push.outcome != 'success'
+        # 手で止めた(cancelled)ときも戻す
+        if: (failure() || cancelled()) && (steps.rotate.outcome == 'success' || steps.rotate.outcome == 'failure') && steps.push.outcome != 'success'
         env:
           PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
         run: |

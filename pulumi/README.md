@@ -84,6 +84,7 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 
 **落ちたら:** 替えたあと(確かめ・push)で落ちると、workflow は退避した state(`pulumi stack export`。runner の中だけで、artifact には上げない)を
 古いパスフレーズで `pulumi stack import` し直し、古い `Pulumi.prod.yaml` で `preview --expect-no-changes` が通るのを見てから落ちる。
+途中で手で止めた(cancel)ときも同じく戻す(ただし止めたあとの猶予は短いので、替えている間は止めない)。
 直して流し直せばよい。それでも戻せなかったら(Summary に「戻せなかった」)、state の `secrets_providers.state.salt` が今の鍵の
 `encryptionsalt` そのものなので、`pulumi stack export` でそれを読み、`Pulumi.prod.yaml` の `encryptionsalt` に書けば、それに合うパスフレーズで開ける。
 
@@ -93,6 +94,8 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passphrase\"]" pulumi/passphrase.sops.yaml | tr -d "\n" > ~/.config/doany/pulumi-passphrase'
 ```
 
+- **SOPS の写しは 2 でコミットした時点から 6 までは、まだ当たっていない新しいもの。** その間に写しを戻すと、今の鍵(古いもの)とは合わない
+- 4〜6 の間は Renovate などの PR の preview も落ちる。終わってから re-run すればよい
 - **R2 の `doany-pulumi` の履歴と退避(`.pulumi/history/`・`.pulumi/backups/`)は古い鍵のまま残る。** 漏れたから替えるときは、そこも古いパスフレーズで開けることを忘れない
 
 `AWS_*` は state の置き場(R2 の S3 API)のため。**値は同じ API トークンから作る**(R2 の仕様で、
