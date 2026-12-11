@@ -193,7 +193,7 @@ data:
     }
 
     // 動いているイメージ: Trivy Operator の VulnerabilityReport(コンテナごと)を読み、イメージごとにまとめて gitops の issue に書く。
-    // 数が多い(OS のパッケージの MEDIUM 以下が数千件)ので、表と知らせは HIGH 以上だけ。全部の件数はイメージの表に出す
+    // 数が多い(OS のパッケージの MEDIUM 以下が数千件)ので、表と知らせは HIGH 以上で直った版があるものだけ。全部の件数はイメージの表に出す
     const K8S = "/var/run/secrets/kubernetes.io/serviceaccount";
     async function runningImages() {
       const r = await fetch("https://kubernetes.default.svc/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", {
@@ -211,7 +211,8 @@ data:
       const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
       const vulns = all.flatMap((img) =>
         img.rep.vulnerabilities
-          .filter((v) => ["CRITICAL", "HIGH"].includes(v.severity))
+          // 直った版が無いものは除く。Operator も ignoreUnfixed で載せないが、それより前のレポートは作り直されるまで残る
+          .filter((v) => ["CRITICAL", "HIGH"].includes(v.severity) && v.fixedVersion)
           .map((v) => ({ Severity: v.severity, VulnerabilityID: v.vulnerabilityID, PrimaryURL: v.primaryLink, PkgName: v.resource,
             InstalledVersion: v.installedVersion, FixedVersion: v.fixedVersion, Target: img.name,
             // イメージの版が上がっても残っているものは新しく数えない(鍵にタグを入れない)
