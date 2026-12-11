@@ -61,13 +61,24 @@ GitHub の API はインストール(danything・5ym)ごとに 5000/時(REST と
 
 | キー | 中身 | 使う Pod |
 | --- | --- | --- |
-| `github-app-private-key` | GitHub App `doa-renovate` の秘密鍵(PEM をそのまま)。App の設定画面の Private keys で作る | danything・5ym |
-| `forgejo-token` | Forgejo のユーザー `renovate` のトークン(チーム `bots` = 全リポジトリに書き込み) | forgejo |
+| `github-app-private-key` | GitHub App `doa-renovate` の秘密鍵(PEM をそのまま)。App の設定画面の Private keys で作る | danything・5ym・trivy |
+| `forgejo-token` | Forgejo のユーザー `renovate` のトークン(チーム `bots` = 全リポジトリに書き込み) | forgejo・trivy |
 | `github-com-token` | 任意。権限なしの GitHub のトークン。github.com のリリースノートやタグを読むときの回数制限(匿名 60 回/時)よけ | forgejo |
 | `github-webhook-secret` | GitHub App の webhook の secret(`openssl rand -hex 32`) | renovate-hook |
 | `forgejo-webhook-secret` | Forgejo の組織 `doa` の webhook の secret(`openssl rand -hex 32`) | renovate-hook |
+| `trivy-matrix-webhook` | 任意。Trivy の新しい検出を知らせる Matrix の webhook の URL(ルーム `server` で `!hookshot webhook trivy`。[../matrix/README.md](../matrix/README.md)) | trivy |
 
 GitHub のトークンは実行のたびに App の鍵から作る(1 時間で切れる。[renovate.yaml](renovate.yaml) の `github-app-token.mjs`)。
+
+## Trivy
+
+[trivy.yaml](trivy.yaml)。毎日 06:00 JST に全リポジトリを Trivy で調べ、リポジトリごとの issue「脆弱性と設定ミス (Trivy)」に書く
+(秘密とキャッシュを Renovate と分け合うのでこの namespace に置く。中身はファイルの冒頭)。
+
+```shell
+tools/t --admin kubectl -n renovate create job --from=cronjob/trivy trivy-manual
+tools/t kubectl -n renovate logs job/trivy-manual --all-containers
+```
 
 ## クラスタが落ちているとき
 
