@@ -76,6 +76,9 @@ spec:
       labels:
         app: element-web
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       enableServiceLinks: false
       containers:
         - name: element-web
@@ -91,6 +94,9 @@ spec:
             runAsGroup: 101
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           readinessProbe:
             httpGet:
               path: /config.json
@@ -108,7 +114,16 @@ spec:
               mountPath: /app/config.json
               subPath: config.json
               readOnly: true
+            # 起動のときに nginx の設定を描き、config.json を写す
+            - name: conf-d
+              mountPath: /etc/nginx/conf.d
+            - name: tmp
+              mountPath: /tmp
       volumes:
+        - name: conf-d
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
         - name: config
           configMap:
             name: element-web
