@@ -30,6 +30,13 @@ spec:
       labels:
         app: redis
     spec:
+      # イメージの redis (999:1000)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: redis
           image: redis:8.12.2-alpine
@@ -56,6 +63,11 @@ spec:
               memory: 32Mi
             limits:
               memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           volumeMounts:
             - name: data
               mountPath: /data

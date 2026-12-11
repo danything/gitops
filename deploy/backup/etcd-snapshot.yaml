@@ -49,6 +49,7 @@ spec:
               image: ghcr.io/siderolabs/talosctl:v1.15.0-rc.0
               # ノードは 1 台。Pod からノードの 50000 に直接届く(ノードの防火壁はクラスタの中を通す。../cluster/host-firewall.yaml)
               args: [-e, 10.0.0.2, -n, 10.0.0.2, etcd, snapshot, /work/etcd.snapshot]
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               volumeMounts:
                 - {name: work, mountPath: /work}
                 # talosctl はここに置かれた talosconfig を自分で読む
@@ -88,13 +89,18 @@ spec:
                   valueFrom: {secretKeyRef: {name: backup, key: secretAccessKey}}
                 - name: RESTIC_PASSWORD
                   valueFrom: {secretKeyRef: {name: backup, key: repoPassword}}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               volumeMounts:
                 - {name: work, mountPath: /work}
+                # restic の一時ファイル(パックを作る場所)
+                - {name: tmp, mountPath: /tmp}
               resources:
                 requests: {cpu: 50m, memory: 128Mi}
                 limits: {memory: 1Gi}
           volumes:
             - name: work
+              emptyDir: {}
+            - name: tmp
               emptyDir: {}
             - name: talos-secrets
               secret:
