@@ -54,7 +54,7 @@ spec:
             - name: restic
               image: mirror.gcr.io/restic/restic:0.20.0
               command: [cp, /usr/bin/restic, /etc/ssl/certs/ca-certificates.crt, /tools/]
-              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               volumeMounts:
                 - {name: tools, mountPath: /tools}
               resources:
@@ -64,7 +64,7 @@ spec:
             - name: check
               image: oven/bun:1.4.5-slim
               command: [bun, /script/restore-check.js]
-              securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               env:
                 # HOME 任せにしない。root 以外で HOME に書けないと `mkdir .../.cache/restic: permission denied`
                 # (etcd-snapshot.yaml と同じ)。emptyDir なので毎回まっさらから索引を読む
@@ -95,7 +95,11 @@ spec:
                 - {name: script, mountPath: /script}
                 - {name: tools, mountPath: /tools}
                 - {name: work, mountPath: /work}
+                - {name: tmp, mountPath: /tmp}
           volumes:
+            # 読み取り専用のルートの代わりの書き場所(restic と bun の一時ファイル)
+            - name: tmp
+              emptyDir: {sizeLimit: 1Gi}
             - name: script
               configMap:
                 name: restore-check

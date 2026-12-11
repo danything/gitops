@@ -13,6 +13,12 @@ spec:
       labels:
         app: auth
     spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65532
+        runAsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: auth
           image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
@@ -70,3 +76,8 @@ spec:
               value: cookie
             - name: OAUTH2_PROXY_SESSION_COOKIE_MINIMAL
               value: "true"
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
