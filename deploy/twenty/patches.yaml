@@ -1,0 +1,128 @@
+# Twenty のビルド済み JS の差し替え(README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
+#
+# - twenty.yaml の server と worker が、ファイルごとに subPath でイメージの中の同じ場所に重ねる
+# - original.sha256 は差し替える前の元のファイルの sha256。両方の Pod の initContainer check-patches が、イメージの元のファイルと
+#   比べて、違えば起動を止める(版を上げて元が変わったのに、古い版のファイルを重ねてしまうのを防ぐ)
+# - subPath で付けたファイルは ConfigMap を変えても Pod の中は変わらない。Pod は reloader が作り直す(twenty.yaml の annotation)
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: twenty-patches
+  namespace: twenty
+data:
+  original.sha256: |
+    87c26a62bf78bf18ee0819f16e003f449f521062ee4a454d06605e474d946c53  /app/packages/twenty-server/dist/engine/core-modules/auth/utils/is-microsoft-oauth-transient-error.util.js
+    4fd24f6d2da1368c4fb9b27f94e4bbb5911e65bb9c34e05a2043abad9bea46ba  /app/packages/twenty-server/dist/engine/core-modules/auth/strategies/microsoft.auth.strategy.js
+  is-microsoft-oauth-transient-error.util.js: |
+    // gitops の差し替え(deploy/twenty/patches.yaml・README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
+    // 元の sha256: 87c26a62bf78bf18ee0819f16e003f449f521062ee4a454d06605e474d946c53
+    // 変えたところ: message が文字列でない Error(passport-oauth2 は error_description が無いと undefined にする)で落ちないよう false を返す。
+    // 上流: https://github.com/twentyhq/twenty/issues/33067 。上流が直したら外す
+    "use strict";
+    Object.defineProperty(exports, "__esModule", {
+        value: true
+    });
+    Object.defineProperty(exports, "isMicrosoftOAuthTransientError", {
+        enumerable: true,
+        get: function() {
+            return isMicrosoftOAuthTransientError;
+        }
+    });
+    const isMicrosoftOAuthTransientError = (error)=>{
+        if (!(error instanceof Error)) {
+            return false;
+        }
+        if (typeof error.message !== 'string') {
+            return false;
+        }
+        return error.message.includes('AADSTS650051');
+    };
+
+    //# sourceMappingURL=is-microsoft-oauth-transient-error.util.js.map
+  microsoft.auth.strategy.js: |
+    // gitops の差し替え(deploy/twenty/patches.yaml・README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
+    // 元の sha256: 4fd24f6d2da1368c4fb9b27f94e4bbb5911e65bb9c34e05a2043abad9bea46ba
+    // 変えたところ: ログインの認可の入口を common から doany のテナント(22ac977d-b140-4dc8-8150-90d645d3475b)に替える。
+    // メールとカレンダーの同期(microsoft-apis-*.strategy)は common のまま(個人の Microsoft アカウントをつなぐため)
+    "use strict";
+    Object.defineProperty(exports, "__esModule", {
+        value: true
+    });
+    Object.defineProperty(exports, "MicrosoftStrategy", {
+        enumerable: true,
+        get: function() {
+            return MicrosoftStrategy;
+        }
+    });
+    const _common = require("@nestjs/common");
+    const _passport = require("@nestjs/passport");
+    const _passportmicrosoft = require("passport-microsoft");
+    const _utils = require("twenty-shared/utils");
+    const _authexception = require("../auth.exception");
+    function _ts_decorate(decorators, target, key, desc) {
+        var c = arguments.length, r = c < 3 ? target : desc === null ? desc = Object.getOwnPropertyDescriptor(target, key) : desc, d;
+        if (typeof Reflect === "object" && typeof Reflect.decorate === "function") r = Reflect.decorate(decorators, target, key, desc);
+        else for(var i = decorators.length - 1; i >= 0; i--)if (d = decorators[i]) r = (c < 3 ? d(r) : c > 3 ? d(target, key, r) : d(target, key)) || r;
+        return c > 3 && r && Object.defineProperty(target, key, r), r;
+    }
+    function _ts_metadata(k, v) {
+        if (typeof Reflect === "object" && typeof Reflect.metadata === "function") return Reflect.metadata(k, v);
+    }
+    let MicrosoftStrategy = class MicrosoftStrategy extends (0, _passport.PassportStrategy)(_passportmicrosoft.Strategy, 'microsoft') {
+        authenticate(req, options) {
+            options = {
+                ...options,
+                state: JSON.stringify({
+                    workspaceInviteHash: req.query.workspaceInviteHash,
+                    workspaceId: req.params.workspaceId,
+                    locale: req.query.locale,
+                    billingCheckoutSessionState: req.query.billingCheckoutSessionState,
+                    action: req.query.action,
+                    returnToPath: req.query.returnToPath,
+                    oauthRetryCount: req.query.oauthRetryCount ? Number(req.query.oauthRetryCount) : undefined
+                })
+            };
+            return super.authenticate(req, options);
+        }
+        async validate(request, _accessToken, _refreshToken, profile, done) {
+            const { name, userPrincipalName, photos } = profile;
+            const state = (0, _utils.parseJson)(request.query.state);
+            if (!userPrincipalName) {
+                throw new _authexception.AuthException('User principal name not found', _authexception.AuthExceptionCode.INVALID_INPUT);
+            }
+            const user = {
+                email: userPrincipalName,
+                firstName: name?.givenName,
+                lastName: name?.familyName,
+                picture: photos?.[0]?.value ?? null,
+                workspaceInviteHash: state?.workspaceInviteHash,
+                workspaceId: state?.workspaceId,
+                billingCheckoutSessionState: state?.billingCheckoutSessionState,
+                locale: state?.locale,
+                action: state?.action ?? 'list-available-workspaces',
+                returnToPath: state?.returnToPath
+            };
+            done(null, user);
+        }
+        constructor(twentyConfigService){
+            super({
+                clientID: twentyConfigService.get('AUTH_MICROSOFT_CLIENT_ID'),
+                clientSecret: twentyConfigService.get('AUTH_MICROSOFT_CLIENT_SECRET'),
+                callbackURL: twentyConfigService.get('AUTH_MICROSOFT_CALLBACK_URL'),
+                tenant: '22ac977d-b140-4dc8-8150-90d645d3475b',
+                scope: [
+                    'User.Read'
+                ],
+                passReqToCallback: true
+            });
+        }
+    };
+    MicrosoftStrategy = _ts_decorate([
+        (0, _common.Injectable)(),
+        _ts_metadata("design:type", Function),
+        _ts_metadata("design:paramtypes", [
+            typeof TwentyConfigService === "undefined" ? Object : TwentyConfigService
+        ])
+    ], MicrosoftStrategy);
+
+    //# sourceMappingURL=microsoft.auth.strategy.js.map

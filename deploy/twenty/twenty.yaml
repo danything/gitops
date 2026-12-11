@@ -5,6 +5,8 @@
 #   (local-path の ReadWriteOnce でも、同じノードの Pod なら一緒に付けられる。ノードは 1 台)
 # - ログインは Microsoft だけ(専用のアプリ登録 twenty。pulumi/entra-twenty.ts)。パスワードは止める。同じアプリ登録でメールとカレンダーも同期する
 # - ワークスペースは 1 つだけ(IS_MULTIWORKSPACE_ENABLED=false)。作ったあとは、招待か許可したドメインの人しか登録できない
+# - ビルド済みの JS を 2 つ差し替えている(patches.yaml)。ログインの入口を doany のテナントにするのと、上流の不具合の回避。
+#   版を上げるときは README.md「差し替えている JS」
 apiVersion: v1
 kind: Service
 metadata:
@@ -46,6 +48,11 @@ data:
   IS_MULTIWORKSPACE_ENABLED: "false"
   # ワークスペースを作ったあとは、招待か許可したドメイン(doany.io)の人しか登録できない(既定と同じ。明示しておく)
   IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS: "true"
+  # 許可したドメイン(doany.io)が効くのは、これが true のときだけ(上流の isEmailInApprovedAccessDomains。既定は false で、
+  # 招待の無い doany.io の人も「User does not have access to this workspace」で弾かれる)。UPN が @doany.io の人は、Entra の B2B ゲスト
+  # (UPN を guest.<IdP>.<名前>@doany.io にしている)も含めて全員入れる。見られる範囲は Twenty のロール(新しく入る人の既定のロール)で絞る。
+  # Microsoft のログインで作る利用者は確認済みとして作られる(isEmailAlreadyVerified)ので、確認のメールで止まることは無い
+  IS_EMAIL_VERIFICATION_REQUIRED: "true"
   AUTH_PASSWORD_ENABLED: "false"
   AUTH_MICROSOFT_ENABLED: "true"
   # pulumi/entra-twenty.ts のアプリ登録 twenty(pulumi の出力 twentyClientId)
@@ -94,6 +101,20 @@ spec:
         fsGroup: 1000
       # 上流の compose の stop_grace_period と同じ(ジョブを畳む時間)
       terminationGracePeriodSeconds: 120
+      # 差し替える JS(patches.yaml)の元がこの版のものかを確かめる。違えば起動を止める(README.md「差し替えている JS」)
+      initContainers:
+        - name: check-patches
+          image: twentycrm/twenty:v2.71.0
+          command: [sha256sum, -c, /patches/original.sha256]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: patches
+              mountPath: /patches
       containers:
         - name: twenty
           image: twentycrm/twenty:v2.71.0
@@ -135,10 +156,22 @@ spec:
           volumeMounts:
             - name: storage
               mountPath: /app/packages/twenty-server/.local-storage
+            # 差し替える JS(patches.yaml)。subPath なので ConfigMap を変えたら Pod を作り直す(reloader)
+            - name: patches
+              mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/utils/is-microsoft-oauth-transient-error.util.js
+              subPath: is-microsoft-oauth-transient-error.util.js
+              readOnly: true
+            - name: patches
+              mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/strategies/microsoft.auth.strategy.js
+              subPath: microsoft.auth.strategy.js
+              readOnly: true
       volumes:
         - name: storage
           persistentVolumeClaim:
             claimName: storage
+        - name: patches
+          configMap:
+            name: twenty-patches
 ---
 apiVersion: apps/v1
 kind: Deployment
@@ -165,6 +198,20 @@ spec:
         runAsNonRoot: true
         fsGroup: 1000
       terminationGracePeriodSeconds: 120
+      # server と同じ(README.md「差し替えている JS」)
+      initContainers:
+        - name: check-patches
+          image: twentycrm/twenty:v2.71.0
+          command: [sha256sum, -c, /patches/original.sha256]
+          resources:
+            requests:
+              cpu: 10m
+              memory: 16Mi
+            limits:
+              memory: 64Mi
+          volumeMounts:
+            - name: patches
+              mountPath: /patches
       containers:
         - name: worker
           image: twentycrm/twenty:v2.71.0
@@ -201,7 +248,19 @@ spec:
           volumeMounts:
             - name: storage
               mountPath: /app/packages/twenty-server/.local-storage
+            # 差し替える JS(patches.yaml)。subPath なので ConfigMap を変えたら Pod を作り直す(reloader)
+            - name: patches
+              mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/utils/is-microsoft-oauth-transient-error.util.js
+              subPath: is-microsoft-oauth-transient-error.util.js
+              readOnly: true
+            - name: patches
+              mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/strategies/microsoft.auth.strategy.js
+              subPath: microsoft.auth.strategy.js
+              readOnly: true
       volumes:
         - name: storage
           persistentVolumeClaim:
             claimName: storage
+        - name: patches
+          configMap:
+            name: twenty-patches
