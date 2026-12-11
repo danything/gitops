@@ -1,0 +1,187 @@
+# 一度きり: 2026-12-11 にパスフレーズを替えた(pulumi-rotate-passphrase.yml、run 48706634481)ので、
+# R2 の doany-pulumi に残る古い鍵の記録(stack prod の history・backups・state の 1 つ前の写し)を消す。
+# 手で流すだけ。dry_run(既定)では消す一覧を Summary に出すだけ。終わったらこの workflow は消す。
+# 秘密の中身は出さない(落としたファイルは runner の中で salt を読むだけで、artifact には上げない)。
+name: pulumi prune old history
+
+on:
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: 消さずに一覧だけ出す
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  PULUMI_BACKEND_URL: ${{ secrets.PULUMI_BACKEND_URL }}
+  PULUMI_CONFIG_PASSPHRASE: ${{ secrets.PULUMI_CONFIG_PASSPHRASE }}
+  CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+  CLOUDFLARE_ZONE_ID: ${{ secrets.CLOUDFLARE_ZONE_ID }}
+  CLOUDFLARE_NOTIFY_WEBHOOK_URL: ${{ secrets.CLOUDFLARE_NOTIFY_WEBHOOK_URL }}
+  DO_NOT_TRACK: "1"
+  PULUMI_SKIP_UPDATE_CHECK: "true"
+  ARM_USE_OIDC: "true"
+  ARM_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+  ARM_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+  PROJECT: doany-cloudflare
+  STACK: prod
+  # change-secrets-provider の step が走った時刻(run 48706634481)。state を書いたのはこの間だけ
+  ROTATED_FROM: "2026-12-11T03:34:44Z"
+  ROTATED_TO: "2026-12-11T03:34:50Z"
+
+jobs:
+  prune:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    environment: pulumi-apply
+    # pulumi.yml の up と同じ列(state を同時に書かない)
+    concurrency:
+      group: pulumi-up
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      id-token: write
+    env:
+      DRY_RUN: ${{ inputs.dry_run }}
+      ARM_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+      NB_PAT: ${{ secrets.NB_PAT }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      AWS_ACCESS_KEY_ID: ${{ secrets.AWS_ACCESS_KEY_ID }}
+      AWS_SECRET_ACCESS_KEY: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+      # R2 は新しい aws CLI が既定で付けるチェックサムを要らない
+      AWS_REQUEST_CHECKSUM_CALCULATION: when_required
+      AWS_RESPONSE_CHECKSUM_VALIDATION: when_required
+    defaults:
+      run:
+        working-directory: pulumi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/pulumi-setup
+
+      # 消すもの: salt が今の encryptionsalt と違うもの(古い鍵)と、salt の無いもの(history.json)で入れ替えより前のもの。
+      # 今の state(prod.json)・今の salt のもの・入れ替えより後のものは残す
+      - name: 消すものを選ぶ
+        run: |
+          set -euo pipefail
+          umask 077
+          W=$RUNNER_TEMP/prune
+          echo "W=$W" >> "$GITHUB_ENV"
+          mkdir -p "$W/obj"
+
+          rest=${PULUMI_BACKEND_URL#s3://}
+          bucket=${rest%%[/?]*}
+          path=${rest#"$bucket"}; path=${path%%\?*}; path=${path#/}
+          endpoint=$(sed -n 's/.*[?&]endpoint=\([^&]*\).*/\1/p' <<<"$PULUMI_BACKEND_URL")
+          [ -n "$endpoint" ] || endpoint=$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com
+          case $endpoint in https://*) ;; *) endpoint=https://$endpoint ;; esac
+          base=${path:+$path/}.pulumi
+          { echo "BUCKET=$bucket"; echo "ENDPOINT=$endpoint"; echo "BASE=$base"; } >> "$GITHUB_ENV"
+          s3() { aws s3api --endpoint-url "$endpoint" --region auto "$@"; }
+
+          s3 list-objects-v2 --bucket "$bucket" --prefix "$base/" --output json \
+            --query 'Contents[].{key: Key, size: Size, mod: LastModified}' | jq '. // []' > "$W/all.json"
+
+          # 今の鍵: git の Pulumi.prod.yaml と、R2 の今の state の salt が同じであること
+          current=$(sed -n 's/^encryptionsalt: //p' Pulumi.prod.yaml)
+          [ -n "$current" ] || { echo "::error::Pulumi.prod.yaml に encryptionsalt が無い"; exit 1; }
+          salt() { if gzip -t "$1" 2>/dev/null; then gzip -dc "$1"; else cat "$1"; fi |
+            jq -r 'first(.. | objects | select(.type? == "passphrase" and .state.salt? != null) | .state.salt) // ""'; }
+          live=$(jq -r --arg p "$base/stacks/$PROJECT/$STACK.json" '.[] | select(.key == $p or .key == $p + ".gz") | .key' "$W/all.json")
+          [ "$(wc -l <<<"$live")" = 1 ] && [ -n "$live" ] || { echo "::error::今の state が 1 つに決まらない: $live"; exit 1; }
+          s3 get-object --bucket "$bucket" --key "$live" "$W/live" > /dev/null
+          [ "$(salt "$W/live")" = "$current" ] || { echo "::error::今の state の salt が Pulumi.prod.yaml と違う"; exit 1; }
+          rm -f "$W/live"
+
+          from=$(date -d "$ROTATED_FROM" +%s)
+          to=$(date -d "$ROTATED_TO" +%s)
+          : > "$W/delete.tsv"; : > "$W/keep.tsv"
+          i=0
+          while IFS=$'\t' read -r key size mod; do
+            rel=${key#"$base/"}
+            case $rel in
+              history/"$PROJECT"/"$STACK"/* | backups/"$PROJECT"/"$STACK"/* | stacks/"$PROJECT"/"$STACK".json*.bak) ;;
+              *) printf '%s\t%s\t%s\t%s\n' "$rel" "$size" "$mod" "対象外" >> "$W/keep.tsv"; continue ;;
+            esac
+            [ "$key" != "$live" ] || { echo "::error::今の state が対象に入った"; exit 1; }
+            i=$((i + 1))
+            s3 get-object --bucket "$bucket" --key "$key" "$W/obj/$i" < /dev/null > /dev/null
+            s=$(salt "$W/obj/$i") || { echo "::error::$rel を JSON として読めない"; exit 1; }
+            rm -f "$W/obj/$i"
+            t=$(date -d "$mod" +%s)
+            if [ "$s" = "$current" ]; then
+              why=; note="今の鍵"
+            elif [ -n "$s" ]; then
+              # 古い鍵を書いたのは入れ替えまで。後に古い鍵のものがあるのはおかしいので止める
+              [ "$t" -le "$to" ] || { echo "::error::$rel は入れ替えの後なのに古い鍵"; exit 1; }
+              why="古い鍵"
+            elif [ "$t" -lt "$from" ]; then
+              why="入れ替えより前(鍵の記録なし)"
+            else
+              why=; note="入れ替えより後(鍵の記録なし)"
+            fi
+            if [ -n "$why" ]; then
+              printf '%s\t%s\t%s\t%s\n' "$rel" "$size" "$mod" "$why" >> "$W/delete.tsv"
+            else
+              printf '%s\t%s\t%s\t%s\n' "$rel" "$size" "$mod" "$note" >> "$W/keep.tsv"
+            fi
+          done < <(jq -r 'sort_by(.key)[] | [.key, .size, .mod] | @tsv' "$W/all.json")
+          # 一覧が途中で欠けていない(消す + 残す = 全部。今の state は残すの「対象外」に入る)
+          [ $(($(wc -l < "$W/delete.tsv") + $(wc -l < "$W/keep.tsv"))) = "$(jq length "$W/all.json")" ] ||
+            { echo "::error::数が合わない"; exit 1; }
+
+          {
+            echo "## 古い鍵の記録 (stack $STACK)"
+            echo
+            echo "dry_run: \`$DRY_RUN\`。入れ替え: $ROTATED_FROM〜$ROTATED_TO。全部で $(jq length "$W/all.json") 個"
+            echo
+            echo "### 消すもの: $(wc -l < "$W/delete.tsv") 個、$(awk -F'\t' '{s += $2} END {print s + 0}' "$W/delete.tsv") バイト"
+            echo
+            echo "| キー | 大きさ | LastModified | なぜ |"
+            echo "| --- | --- | --- | --- |"
+            awk -F'\t' '{printf "| `%s` | %s | %s | %s |\n", $1, $2, $3, $4}' "$W/delete.tsv"
+            echo
+            echo "### 残すもの: $(wc -l < "$W/keep.tsv") 個(今の state \`${live#"$base/"}\` を含む)"
+            echo
+            echo "| 理由 | 数 |"
+            echo "| --- | --- |"
+            cut -f4 "$W/keep.tsv" | sort | uniq -c | awk '{n = $1; $1 = ""; printf "|%s | %s |\n", $0, n}'
+            echo
+            echo "<details><summary>残すものの一覧</summary>"
+            echo
+            echo "| キー | 大きさ | LastModified | 理由 |"
+            echo "| --- | --- | --- | --- |"
+            awk -F'\t' '{printf "| `%s` | %s | %s | %s |\n", $1, $2, $3, $4}' "$W/keep.tsv"
+            echo
+            echo "</details>"
+          } >> "$GITHUB_STEP_SUMMARY"
+          echo "LIVE=$live" >> "$GITHUB_ENV"
+
+      - name: 消す
+        if: inputs.dry_run == false
+        run: |
+          set -euo pipefail
+          s3() { aws s3api --endpoint-url "$ENDPOINT" --region auto "$@"; }
+          n=0
+          while IFS=$'\t' read -r rel _; do
+            s3 delete-object --bucket "$BUCKET" --key "$BASE/$rel" < /dev/null > /dev/null
+            n=$((n + 1))
+          done < "$W/delete.tsv"
+          # 消えたこと・今の state が残っていることを見る
+          s3 list-objects-v2 --bucket "$BUCKET" --prefix "$BASE/" --output json --query 'Contents[].Key' | jq -r '.[]?' > "$W/after.txt"
+          grep -qxF "$LIVE" "$W/after.txt" || { echo "::error::今の state が無い"; exit 1; }
+          left=$(cut -f1 "$W/delete.tsv" | sed "s|^|$BASE/|" | grep -cxFf - "$W/after.txt" || true)
+          [ "$left" = 0 ] || { echo "::error::消し残りが $left 個"; exit 1; }
+          echo "消した: $n 個。残り: $(wc -l < "$W/after.txt") 個" | tee -a "$GITHUB_STEP_SUMMARY"
+
+      # 新しいパスフレーズ(PULUMI_CONFIG_PASSPHRASE)で開けて、差分が無い。dry_run でも先に見ておく
+      - name: 今の state を新しいパスフレーズで確かめる
+        run: |
+          pulumi stack --stack prod
+          pulumi preview --stack prod --expect-no-changes
+
+      - name: 落としたものを消す
+        if: always()
+        run: rm -rf "$RUNNER_TEMP/prune"
