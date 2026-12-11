@@ -22,6 +22,14 @@
 方針は「**使うものは全部使える、管理は `admin` のロールを持つ人(info@)だけ**」(本人)。
 ゲストを Entra に招くだけで、割り当てなどは要らない。
 
+**ゲストの招待と UPN は Pulumi が持つ**([../pulumi/entra-guests.ts](../pulumi/entra-guests.ts)。足し方は [../pulumi/README.md](../pulumi/README.md)「ゲスト」)。
+
+- 一覧は stack の secret の config `guests`(メールアドレスを公開のリポジトリに書かない)。持ち主が手元で `pulumi config set --secret --path …` で入れる
+- **UPN は `guest.<IdP>.<名前>@doany.io`**(Gmail の `someone@gmail.com` なら `guest.gmail.someone@doany.io`)。Twenty は UPN をメールアドレスとして使い、
+  許可したドメイン `doany.io` の人を入れる([../deploy/twenty/README.md](../deploy/twenty/README.md)「誰が入れるか」)。招いたままの UPN(`…#EXT#@…`)では入れない
+- Graph の権限は Pulumi の外で付けて管理者の同意を済ませてある(preview は `User.Read.All`、apply は `User.Invite.All` と `User.ReadUpdate.All`)。
+  **消す権限は無い。** 一覧から外しても user は消えない。消すときは画面で
+
 | 種類 | ゲスト | 決めているところ |
 | --- | --- | --- |
 | Matrix・Element、Forgejo(チーム members)、denpa・ashi・yosegaki など | 入れる・使える | 割り当て必須が `false`。初回のログインでアカウントが自動で作られる |

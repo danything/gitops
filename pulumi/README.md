@@ -84,8 +84,11 @@ CI 用のアプリ登録を 2 つに分けてある(R2 の preview / apply と�
 
 | アプリ登録 | 権限 | 入れる GitHub の実行 | ID の置き場 |
 | --- | --- | --- | --- |
-| `gitops pulumi preview (Entra read)` | Microsoft Graph の `Application.Read.All`(読むだけ) | PR、main(週次・手動実行) | リポジトリの Variables `PREVIEW_AZURE_CLIENT_ID` |
-| `gitops pulumi apply (Entra write)` | `Application.ReadWrite.OwnedBy` + **共用のアプリ登録の所有者** | Environment `pulumi-apply` だけ | Environment の Variables `AZURE_CLIENT_ID` |
+| `gitops pulumi preview (Entra read)` | Microsoft Graph の `Application.Read.All`・`User.Read.All`(読むだけ) | PR、main(週次・手動実行) | リポジトリの Variables `PREVIEW_AZURE_CLIENT_ID` |
+| `gitops pulumi apply (Entra write)` | `Application.ReadWrite.OwnedBy` + **共用のアプリ登録の所有者**、`User.Invite.All`・`User.ReadUpdate.All`(ゲスト) | Environment `pulumi-apply` だけ | Environment の Variables `AZURE_CLIENT_ID` |
+
+`User.*` の 3 つ(下の「ゲスト」)は **Pulumi の外で付けて、管理者の同意も済ませてある**(entra-ci.ts は信頼の設定しか持たない)。
+user を消す権限(`User.ReadWrite.All` など)は付けていない。
 
 **フェデレーションの subject は番号入りの形**(`repo:danything@143234231/gitops@1311609465:pull_request` など)。
 このリポジトリは「変わらない subject」(`use_immutable_subject`)を使っていて、組織やリポジトリの名前が変わっても
@@ -98,6 +101,32 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 持っているのは**リダイレクト URI の一覧**と**アプリロール Admins の定義**(entra.ts)と、**CI 用のアプリ登録 2 つの信頼の設定**(entra-ci.ts。
 消せないよう protect)。クライアントシークレット・
 ロールの割り当ては Pulumi の外(`docs/entra.md`)。手元で流すときは `az login` のログインがそのまま使われる。
+
+### ゲスト
+
+[entra-guests.ts](entra-guests.ts)。B2B のゲスト(Gmail などの外の人)の **UPN** と、まだ居ない人の**招待**。
+
+- **UPN は `guest.<IdP>.<名前>@doany.io`**(`<名前>` はメールの @ より前、`<IdP>` は省けばメールのドメインの最初の段。gmail.com なら `gmail`)。
+  Twenty は UPN をメールアドレスとして使い、許可したドメイン `doany.io` の人を入れる(../deploy/twenty/README.md「誰が入れるか」)ので、
+  招いたままの `…#EXT#@….onmicrosoft.com` では入れない。azuread には既存の user の UPN を変えるリソースが無いので、
+  Terraform の [microsoft/msgraph](https://github.com/microsoft/terraform-provider-msgraph) の `update_resource` で
+  `PATCH /users/{id}` する(NetBird と同じく `Pulumi.yaml` の `packages` で包む。SDK は `pulumi install` が作る)
+- **`objectId` が無い人だけ招く**(`azuread.Invitation`。招待のメールの戻り先は `https://myapps.microsoft.com`)。画面で招いた人は `objectId` を書く
+- **消さない。** 一覧から外しても user は残る(招待は `retainOnDelete`、`update_resource` は消しても何もしない)。消す権限も無い。消すときは画面で
+
+**一覧は stack の secret の config `guests` に持つ**(メールアドレスを公開のリポジトリに書かない)。未設定なら空で、何も作らない。
+1 人は `key`(リソースの名前。`g1` など。変えると作り直しになる)・`email`・`objectId`(もう居る人だけ)・`idp`(省ける)。
+入れるのは持ち主が手元で(パスフレーズが要る)。
+
+```shell
+pulumi config set --secret --path 'guests[0].key' g1
+pulumi config set --secret --path 'guests[0].email' someone@gmail.com
+pulumi config set --secret --path 'guests[0].objectId' 00000000-0000-0000-0000-000000000000  # もう居る人だけ
+pulumi preview   # 居る人は UPN の update_resource だけ、新しい人は Invitation も増える
+```
+
+**どの値にも `--secret` を付ける。** `--path` では値ごとに暗号化されるので、付け忘れた値は Pulumi.prod.yaml に平文で残り、公開される。
+Pulumi.prod.yaml の差分をコミットして PR を出すと、preview が PR に出て、マージで up される。
 
 ## NetBird
 
