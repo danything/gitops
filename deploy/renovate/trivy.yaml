@@ -20,7 +20,7 @@ metadata:
 data:
   scan.mjs: |
     import { execFileSync } from "node:child_process";
-    import { readFileSync, rmSync } from "node:fs";
+    import { readFileSync, rmSync, writeFileSync } from "node:fs";
     import { createHash } from "node:crypto";
 
     const TITLE = "脆弱性と設定ミス (Trivy)";
@@ -74,7 +74,22 @@ data:
       }
     }
 
-    function scan(owner, repo) {
+    // リポジトリの .trivyignore.yaml。Trivy は clone した先のものを読まず、k8s のマニフェストはインラインの無視も効かないので、
+    // ここで取って --ignorefile で渡す(書き方は gitops の .trivyignore.yaml)
+    async function ignoreFile(owner, repo) {
+      const p = platform(owner);
+      const f = "/tmp/trivyignore.yaml";
+      rmSync(f, { force: true });
+      const r = await fetch(`${p.base}/repos/${repo}/contents/.trivyignore.yaml`, {
+        headers: { Authorization: p.auth(), Accept: "application/json" },
+      });
+      if (r.status === 404) return null;
+      if (!r.ok) throw new Error(`.trivyignore.yaml: ${r.status}`);
+      writeFileSync(f, Buffer.from((await r.json()).content, "base64"));
+      return f;
+    }
+
+    function scan(owner, repo, ignore) {
       const out = "/tmp/result.json";
       rmSync(out, { force: true });
       // 認証は URL に入れる(clone の go-git が Basic 認証に使う。Trivy は ArtifactName から消す)
@@ -84,7 +99,7 @@ data:
         : `https://x-access-token:${token}@github.com/${repo}.git`;
       try {
         execFileSync("/tools/trivy", ["repo", "--scanners", "vuln,misconfig", "--include-dev-deps",
-          "--format", "json", "--output", out, "--quiet", "--timeout", "15m", url], {
+          "--format", "json", "--output", out, "--quiet", "--timeout", "15m", ...(ignore ? ["--ignorefile", ignore] : []), url], {
           env: { HOME: "/tmp", TMPDIR: "/tmp", TRIVY_CACHE_DIR: "/cache/trivy" },
           stdio: ["ignore", "ignore", "pipe"],
         });
@@ -170,7 +185,7 @@ data:
 
     async function one(owner, r) {
       const repo = r.full_name;
-      const report = scan(owner, repo);
+      const report = scan(owner, repo, await ignoreFile(owner, repo));
       const f = findings(report);
       const list = [...f.vulns, ...f.misconf];
       if (!r.has_issues) return console.log(`${repo}: ${list.length} 件(issue が無効なので書かない)`);
@@ -292,6 +307,7 @@ spec:
               command: [cp, /usr/local/bin/trivy, /tools/trivy]
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
               volumeMounts:
@@ -322,6 +338,7 @@ spec:
                   memory: 4Gi
               securityContext:
                 allowPrivilegeEscalation: false
+                readOnlyRootFilesystem: true
                 capabilities:
                   drop: [ALL]
               volumeMounts:
