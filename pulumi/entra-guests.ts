@@ -49,7 +49,7 @@ for (const guest of guests) {
   const email = guest.email.trim();
   const at = email.lastIndexOf("@");
   const local = email.slice(0, at);
-  const idp = guest.idp ?? email.slice(at + 1).split(".")[0];
+  const idp = guest.idp ?? email.slice(at + 1).split(".")[0].toLowerCase();
   if (at <= 0 || !UPN_PART.test(local)) throw new Error(`guests の ${guest.key} の email の @ の前が UPN に使えない`);
   if (!idp || !/^[a-z0-9-]+$/.test(idp)) throw new Error(`guests の ${guest.key} の idp は英小文字・数字・- だけ`);
   const upnPlain = `guest.${idp}.${local}@${DOMAIN}`;
