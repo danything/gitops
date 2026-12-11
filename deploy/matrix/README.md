@@ -43,7 +43,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
 ## 通知のルーム
 
 **スペース「通知」**にまとめてある。部屋の名前は接頭辞を付けず短く(`server`・`argocd`・`ashi`・
-`todoroku`・`worklog`・`denpa`・`forgejo`・`contact`・`feed`)。名前は表示用で、hookshot も webhook も部屋の ID で動くので、変えても影響しない。
+`todoroku`・`worklog`・`denpa`・`forgejo`・`contact`・`twenty`・`feed`)。名前は表示用で、hookshot も webhook も部屋の ID で動くので、変えても影響しない。
 
 - 作ったのは hookshot(`@hookshot:doany.io`)。`@info:doany.io` も作成者(room version 12 の `additional_creators`)
   なので、権限は最上位で外されない
@@ -53,7 +53,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
   - **静的な接続**: [hookshot.yaml](hookshot.yaml) の `connections`。ID は [secrets.sops.yaml](secrets.sops.yaml) の `matrix` の
     `hook-<部屋>`(公開のリポジトリなので平文では置かない)。変換のスクリプト(Slack の attachments など)が要るものと、gitops の中のもの
   - **ルームの state**: 部屋で `!hookshot webhook <名前>` を打って作る(下の「webhook」)。gitops には何も書かないので、
-    gitops の外のアプリはこちらにする(アプリを消しても gitops を直さなくてよい)。今は `denpa`・`ashi`・`todoroku`・`worklog`・`contact`。
+    gitops の外のアプリはこちらにする(アプリを消しても gitops を直さなくてよい)。今は `denpa`・`ashi`・`todoroku`・`worklog`・`contact`・`twenty` と、`server` の `trivy`。
     Slack 形式を Markdown に直す変換が要るものは、state の `transformationFunction` に hookshot.yaml の `&slack` と同じ中身を入れてある
     (Element の `/devtools` →「ルームの状態を調査」→ `uk.half-shot.matrix-hookshot.generic.hook` → 名前 → 編集)
 - **投稿は全部 m.notice(bot の発言)**。通知と音は Element の設定で決める:
@@ -63,6 +63,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
 | --- | --- | --- |
 | `server` | バックアップの通知([../backup/notify.yaml](../backup/notify.yaml)) | [../backup/secrets.sops.yaml](../backup/secrets.sops.yaml) の `mattermostWebhook`(名前は据え置き) |
 | 〃 | Cloudflare(証明書・DDoS・オリジン不達など) | Cloudflare の通知の webhook の送り先([../../pulumi/notifications.ts](../../pulumi/notifications.ts)) |
+| 〃 | Trivy の新しい検出(../renovate/trivy.yaml。webhook はルームの state の `trivy`) | `renovate-secrets` の `trivy-matrix-webhook`(../renovate/README.md) |
 | `argocd` | Argo CD | `bootstrap/argocd-values.sops.yaml`(SOPS)の `service.webhook.mattermost` |
 | `ashi` | ashi(webhook はルームの state) | ashi のリポジトリの `deploy/secrets.sops.yaml`(`ashi-secrets` の `notify-webhook-url`) |
 | `todoroku` | todoroku(webhook はルームの state) | todoroku のリポジトリの `deploy/secrets.sops.yaml`(`todoroku-secrets` の `mattermost-webhook-url`) |
@@ -70,6 +71,7 @@ Entra だけ(Tuwunel の `[[global.identity_provider]]`)。パスワードのロ
 | `denpa` | denpa(webhook はルームの state) | denpa の DB(`webhooks` テーブル。画面の設定) |
 | `forgejo` | Forgejo | Forgejo の組織 `doa` の webhook(種類は Slack。DB の `webhook` id 2) |
 | `contact` | doany.io のお問い合わせフォーム(danything/corp。webhook はルームの state) | corp のリポジトリの `deploy/secrets.sops.yaml`(`corp-secrets` の `contact-webhook-url`) |
+| `twenty` | Twenty(t.doany.io)のレコードの作成・更新・削除(webhook はルームの state。変換は state の `transformationFunction`) | Twenty の設定の「API と Webhooks」 |
 
 足すとき:ルームを暗号化なしで作り、hookshot を招待して権限を上げる → 下の「webhook」で作る。
 静的な接続にするときだけ、secrets.sops.yaml に `hook-<部屋>` を足し(`sops edit`)、`connections` と render の env に足す。
@@ -127,7 +129,7 @@ LiveKit が Matrix の通話(Element Call)の音声と映像を中継する。Li
    (`m.livekit` と `livekit` の 2 つ)
 2. Element が Tuwunel(`m.doany.io`)にトークンを頼む。Tuwunel は LiveKit の API(`https://lk.doany.io`)で部屋を作ってから返す
 3. もらったトークンで `wss://lk.doany.io`(LiveKit の合図)につなぐ
-4. 音声と映像は **ノードの 8443(UDP。だめなら TCP)** に直接流れる
+4. 音声と映像は **ノードの UDP 8443-8446(だめなら TCP 8443)** に直接流れる(CGNAT の間は Azure の中継 VM 経由。docs/relay.md)
 5. LiveKit は入った人・抜けた人を webhook で Tuwunel に知らせる(`http://tuwunel.matrix.svc:8008/_tuwunel/livekit/webhook`)。
    Tuwunel はルームを抜けた人や BAN された人を通話から外す
 
@@ -144,10 +146,10 @@ Element X は前の答えを最大 1 日覚えている。つながらないと�
 
 ### ルーターの転送
 
-**8443 の UDP と TCP がノード(10.0.0.2)に届くこと。** ルーターは DMZ で全部をノードに向けているので、
+**UDP 8443-8446 と TCP 8443 がノードに届くこと。** CGNAT の間は中継 VM が同じ番号で渡す(docs/relay.md)。ルーターは DMZ で全部をノードに向けているので、
 転送の設定は要らない(docs/router.md)。Gateway と Cloudflare は通らない。
 
-外から見える IP は LiveKit が STUN で調べる。家の中の端末も外の IP に向けて送るので、ルーターの
+外から見える IP は LiveKit が STUN で調べる(**CGNAT の間は STUN を使わず、node_ip に書いた中継 VM の IP を教える**。livekit.yaml)。家の中の端末も外の IP に向けて送るので、ルーターの
 NAT ループバック(ヘアピン)が要る。家の中だけつながらないときはこれを疑う(Tuwunel の docs の Troubleshooting)。
 
 ### 秘密
@@ -157,8 +159,8 @@ NAT ループバック(ヘアピン)が要る。家の中だけつながらな�
 ### やっていないこと
 
 - TURN(LiveKit 内蔵のもの)。UDP がだめなときの TCP 8443 で足りる見込み。会社のネットワークなど
-  8443 も塞がれた所からつなぐなら、TURN の TLS(443)が要る。**入れるのは固定回線が来て `ingress: direct` に戻してから**
-  (楽天モバイルの間は外から何も届かず、Cloudflare Tunnel は UDP も生の TLS も通さない。docs/router.md)。
+  8443 も塞がれた所からつなぐなら、TURN の TLS(443)が要る。**入れるのは固定回線が来てから**
+  (楽天モバイルの間は中継 VM が 443 を Gateway に渡しているので、TURN の TLS を足すなら VM の DNAT も分ける。docs/relay.md)。
   443 は Gateway の hostPort なので、LiveKit が直接は持てない。入れるときの手順:
   1. 名前 `turn.doany.io`(直接つなぐ名前。Cloudflare を通さない)と、その証明書(`letsencrypt` の ClusterIssuer の
      Certificate を matrix に。DNS-01)。Gateway の TLS 終端はしない

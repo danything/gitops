@@ -22,7 +22,7 @@ ARG RESTIC_VERSION=v0.20.0
 # renovate: datasource=github-releases depName=pulumi/pulumi
 ARG PULUMI_VERSION=v3.280.0
 # renovate: datasource=npm depName=cf
-ARG CF_VERSION=1.0.0
+ARG CF_VERSION=1.1.0
 # Azure CLI(中継 VM のサブスクリプションを作る最初の 1 回。pulumi/bootstrap-azure.sh)。Microsoft の apt は trixie 向けが無いので PyPI から
 # renovate: datasource=pypi depName=azure-cli
 ARG AZURE_CLI_VERSION=2.94.1
@@ -79,3 +79,6 @@ COPY --chmod=755 creds.sh /usr/local/bin/creds.sh
 RUN for t in kubectl talosctl helm; do ln -s creds.sh "/usr/local/bin/$t"; done
 
 WORKDIR /repo
+# root で動かさない。/repo は Windows のファイルで持ち主が root に見えるので、git の持ち主の確認を外す
+RUN git config --system safe.directory /repo
+USER node

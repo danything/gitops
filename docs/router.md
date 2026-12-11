@@ -37,7 +37,7 @@ DMZ の向け先を変えると、下の全部と AdGuard の split-horizon が�
 | 80 / 443 TCP | Gateway(全部の Web) | 要る |
 | 53 UDP・TCP | AdGuard Home(平文の DNS) | 要らない。Pod の手前で止めている(下の「53 番は外に出さない」) |
 | 853 TCP | AdGuard Home(DoT) | 要る |
-| 8443 UDP・TCP | LiveKit(Matrix の通話。deploy/matrix/README.md) | 要る |
+| 8443 TCP・8443-8446 UDP | LiveKit(Matrix の通話。deploy/matrix/README.md) | 要る |
 | 51820 UDP | NetBird の routing peer(WireGuard) | 要る |
 | 3129 TCP | 3proxy の TLS 口(deploy/3proxy/) | 外から使うなら要る |
 | 6443 TCP | Kubernetes の API(`ks.doany.io:6443`。recovery/README.md) | 要る(認証つき) |
@@ -45,8 +45,8 @@ DMZ の向け先を変えると、下の全部と AdGuard の split-horizon が�
 **ノード自身が受けるもの(Talos の API 50000・trustd 50001・etcd・kubelet 10250・Cilium の 4240 / 4244 / 9963 / 9964 など)は、
 ノードの受信の防火壁で外から止めている**(Cilium の Host Firewall。規則は `deploy/cluster/host-firewall.yaml`。
 2026-10-31 に足すまでは DMZ と IPv6 ホスト公開で外から全部届いていた)。既定は捨て、外から通すのは上の表のポートだけ
-(TCP 80・443・853・3129・6443・8443、UDP 8443・51820)、内側のアドレス(LAN と Pod・Service の 10/8・NetBird の 100.64/10・
-fc00::/7・fe80::/10)からは全部。効くのはノード宛てだけで、hostPort(53・853・8443・3129・51820)は Cilium が Pod へ転送するので
+(TCP 80・443・853・3129・6443・8443、UDP 8443-8446・51820)、内側のアドレス(LAN と Pod・Service の 10/8・NetBird の 100.64/10・
+fc00::/7・fe80::/10)からは全部。効くのはノード宛てだけで、hostPort(53・853・8443-8446・3129・51820)は Cilium が Pod へ転送するので
 通らない(なので 53 番は下の Cilium のポリシーで止めている)。表にポートを足すときは `deploy/cluster/host-firewall.yaml` にも足す。
 Talos の防火壁(`NetworkDefaultActionConfig`)は使わない(Pod からノードの IP の Gateway を捨てる。`bootstrap/talos.md`)。
 家の LAN の IPv6 の GUA はプライベートに入れていないので、LAN からノードの管理の口へは IPv4 で繋ぐ。
@@ -55,7 +55,7 @@ Talos の防火壁(`NetworkDefaultActionConfig`)は使わない(Pod からノー
 
 **家の IP を持つのは `home.doany.io`(proxied ではない。cloudflare-ddns が書く)。** 直接つなぐ名前(ExternalDNS の CNAME・`ks`・`px`・`*.s`)は
 ここへ CNAME で向ける。apex と `*.doany.io` は Cloudflare を通す CNAME(pulumi/dns.ts)。apex から分けたのは、apex を
-Cloudflare Tunnel に向け替えても直接つなぐ名前が家の IP を引けるようにするため。`h` は headlamp が使っているので `home`。
+別の入口に向け替えても直接つなぐ名前が家の IP を引けるようにするため(2026-12 に Cloudflare Tunnel を一時使った)。`h` は headlamp が使っているので `home`。
 
 apex の A / AAAA(cloudflare-ddns)から移す順番(2026-12)。cloudflare-ddns は外した名前のレコードを消さず、
 Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中で 1 回だけ手で消す。
@@ -66,24 +66,15 @@ Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中�
 3. **手で** Cloudflare の DNS の画面で apex(`doany.io`)の A / AAAA を消す。ここから 4 の `pulumi up` が終わるまで apex(コーポレートサイト・Matrix の `.well-known`)が引けない
 4. すぐに apex の CNAME(dns.ts)の PR をマージする
 
-## 入口を切り替える(Cloudflare Tunnel)
+## 受けの口が無い回線のとき(中継 VM)
 
-受けの口が無い回線(楽天モバイルの CGNAT など)では、apex と `*.doany.io` を Cloudflare Tunnel で受ける。
-トンネルは pulumi/tunnel.ts、コネクタは deploy/cloudflared/(Gateway の Service へ SNI を Host に合わせて渡す)。
+受けの口が無い回線(2026-12-17 からの楽天モバイルの CGNAT など)では、`home.doany.io` を Azure の中継 VM の公開 IP に向け、
+VM から WireGuard で家へ渡す([relay.md](relay.md))。apex と `*.doany.io` は Cloudflare を通したまま `home.doany.io` を指すので、
+Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が来たら `home.doany.io` を家の IP(cloudflare-ddns)に戻すだけ。
 
-使い始め(1 回だけ):
-
-1. Pulumi の API トークンに Cloudflare Tunnel の権限を足す(pulumi/README.md「鍵と state」)。tunnel.ts をマージするとトンネルができる
-2. Cloudflare の画面(Networking → Tunnels → `doany`)でトークンを見て、`tools/t.ps1 sops edit deploy/cloudflared/secrets.sops.yaml` で入れる。
-   画面でコネクタが 2 つ Healthy になるのを確かめる(2026-12-09 に済み)
-
-**切り替えは [pulumi/Pulumi.prod.yaml](../pulumi/Pulumi.prod.yaml) の `doany-cloudflare:ingress` の 1 行**(`tunnel` / `direct`、無ければ `direct`)。
-PR の preview で apex と `*.doany.io` の CNAME の行き先だけが変わるのを見て、マージする。戻すとき(固定の回線が来たら)は `direct` にする。
-cloudflared は `direct` の間も動かしておいてよい(DNS が向いていなければ何も来ない)。
-
-- **トンネルを通るのは apex と 1 段の `*.doany.io` のうち Cloudflare を通すものだけ。** 直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`ks`・`px`・`*.s`)は
-  `tunnel` でも `home.doany.io` に直接来るので、**回線が IPv6 で受けられる間しか使えない**。受けの口が無い間は Azure の中継 VM で受ける([relay.md](relay.md))
-- 無料プランの上限はトンネルでも同じ(本文 100MB・応答 100 秒)
+- 2026-12 には一時 Cloudflare Tunnel(cloudflared)で Web だけを受けていたが、直接つなぐ名前が受けられず、中継 VM に寄せてやめた
+  (relay.md「Web も VM で受ける」)
+- 無料プランの上限は Cloudflare を通す名前に効く(本文 100MB・応答 100 秒)
 - CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
 
 ## 53 番は外に出さない

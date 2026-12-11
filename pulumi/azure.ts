@@ -1,6 +1,6 @@
 // 家の入口の中継 VM(Azure)。家の回線が受けの口の無い CGNAT(楽天モバイル)の間、直接つなぐ名前
 // (nb・ah・fj・lk・dp・*.s など、`home.doany.io` への CNAME)を、固定の公開 IP を持つ VM で受けて家へ渡す。
-// Web の apex と 1 段の proxied な名前は、今は Cloudflare Tunnel(tunnel.ts)。同じ口へ寄せる順番は ../docs/relay.md「Web も VM で受ける」。
+// Web の apex と 1 段の proxied な名前も Cloudflare を通して同じ口で受ける(dns.ts)。手順は ../docs/relay.md。
 //
 //   客 ─ VM の公開 IP(v4 / v6)─ nftables で DNAT + SNAT ─ WireGuard(家から張る)─ ノード main
 //
@@ -10,8 +10,9 @@
 // - 22 は開けない。VM の管理は Azure の Run Command と serial console(SSH は wg の中からだけ受ける)
 //
 // 2 段に分けて作る。どちらも既定は作らない(preview は Azure を呼ばない)。
-//   relaySubscription: サブスクリプション(Doa の MCA の請求アカウントの下の Alias)と、CI のアプリ登録への RBAC。
-//     **最初の 1 回は手元で持ち主(請求アカウントの所有者)の az CLI のログインで流す**(bootstrap-azure.sh)。CI には作る権限が無い
+//   relaySubscription: CI のアプリ登録への RBAC(サブスクリプションの中のロールと割り当て)。
+//     サブスクリプション doa(Doa の MCA。中継以外にも使う汎用のもの。Alias の名前は doa-relay のまま)と RBAC は、持ち主が bootstrap-azure.sh(az)で作った。ここは import して持つだけ。
+//     CI には作る権限も直す権限も無い(apply のロールは Microsoft.Authorization を読むだけ)
 //   relay: その中の VM 一式。CI(OIDC)が当てる
 
 import * as authorization from "@pulumi/azure-native/authorization";
@@ -19,7 +20,6 @@ import * as compute from "@pulumi/azure-native/compute";
 import * as network from "@pulumi/azure-native/network";
 import { Provider } from "@pulumi/azure-native/provider";
 import * as resources from "@pulumi/azure-native/resources";
-import * as subscription from "@pulumi/azure-native/subscription";
 import * as pulumi from "@pulumi/pulumi";
 
 const config = new pulumi.Config();
@@ -53,43 +53,22 @@ const LOCATION = "japaneast";
 // 新しいサブスクリプションでは作れず、B シリーズは Spot にもできない。Japan West には無い。比べた表は ../docs/relay.md「費用」
 const VM_SIZE = "Standard_B2pts_v2";
 
-// Doa の MCA の請求アカウント。billing profile と invoice section(どちらも表示名「Doa」)の ID は Pulumi.prod.yaml。
-// 取り方は README.md「中継 VM」
-const BILLING_ACCOUNT = "17a9c70f-396d-5e6c-623a-bab6e90a47cf:ceb4ed9b-8ed3-4169-803a-75df8c52fcee_2019-05-31";
-
 // 組み込みのロール(Reader)と、CI の apply に付ける VM まわりだけのロール・割り当ての名前(GUID。決めておくと import できる)
 const READER = "acdd72a7-3385-48ef-bd42-f606fba81ae7";
 const RELAY_ROLE = "fc9904f6-4950-48fc-813f-c23cafb3454c";
 const APPLY_ASSIGNMENT = "534cdcf1-6fdd-4cac-b19d-a1421d51221e";
 const PREVIEW_ASSIGNMENT = "e5998c2f-a0d5-4426-a581-fa511907ac55";
 
-let relaySubscriptionId: pulumi.Output<string> | undefined;
+let azureSubscriptionId: pulumi.Output<string> | undefined;
 let relayIPv4: pulumi.Output<string> | undefined;
 let relayIPv6: pulumi.Output<string> | undefined;
 
 if (subscriptionEnabled) {
-  const billingProfile = config.require("relayBillingProfile");
-  const invoiceSection = config.require("relayInvoiceSection");
-  for (const [k, v] of [["relayBillingProfile", billingProfile], ["relayInvoiceSection", invoiceSection]]) {
-    if (v.startsWith("<")) throw new Error(`${k} がプレースホルダーのまま: ${v}(README.md「中継 VM」)`);
-  }
-
-  // **サブスクリプションそのもの。** Alias を消してもサブスクリプションは消えない(解約はポータルから)。
-  // 作り直すと別のサブスクリプションになるので protect。作った人(最初は持ち主)がそのサブスクリプションの Owner になる
-  const alias = new subscription.Alias(
-    "relay",
-    {
-      aliasName: "doa-relay",
-      properties: {
-        displayName: "doa-relay",
-        workload: "Production",
-        billingScope: `/providers/Microsoft.Billing/billingAccounts/${BILLING_ACCOUNT}/billingProfiles/${billingProfile}/invoiceSections/${invoiceSection}`,
-      },
-    },
-    { protect: true },
-  );
-  const subscriptionId = alias.properties.apply((p) => p.subscriptionId);
-  const scope = pulumi.interpolate`/subscriptions/${subscriptionId}`;
+  // サブスクリプション doa(Alias doa-relay)は Pulumi の外(bootstrap-azure.sh)。Alias を CI が読めるかが分からず、
+  // 作り直すと別のサブスクリプションになるので、ID だけ受け取る。解約はポータルから
+  const subscriptionId = config.require("azureSubscriptionId");
+  const scope = `/subscriptions/${subscriptionId}`;
+  const imp = (kind: string, name: string) => ({ import: `${scope}/providers/Microsoft.Authorization/${kind}/${name}` });
 
   // 以下は全部このサブスクリプションの中に作る(既定の provider はサブスクリプションを持たない)
   const provider = new Provider("relay", { subscriptionId });
@@ -123,15 +102,19 @@ if (subscriptionEnabled) {
             "Microsoft.Compute/disks/*",
           ],
           notActions: [],
+          // Azure が返す形に揃える(無いと import のあとに差分が出る)
+          dataActions: [],
+          notDataActions: [],
         },
       ],
     },
-    opts,
+    // 中身は bootstrap-azure.sh が持つ(CI は書き換えられない)。import のあとに permissions の差分が出て up が落ちるので見ない
+    { ...opts, ...imp("roleDefinitions", RELAY_ROLE), ignoreChanges: ["permissions"] },
   );
   new authorization.RoleAssignment(
     "relay-apply",
     { roleAssignmentName: APPLY_ASSIGNMENT, scope, roleDefinitionId: role.id, principalId: applyPrincipal, principalType: "ServicePrincipal" },
-    opts,
+    { ...opts, ...imp("roleAssignments", APPLY_ASSIGNMENT) },
   );
   // preview: 読むだけ
   new authorization.RoleAssignment(
@@ -139,20 +122,20 @@ if (subscriptionEnabled) {
     {
       roleAssignmentName: PREVIEW_ASSIGNMENT,
       scope,
-      roleDefinitionId: pulumi.interpolate`${scope}/providers/Microsoft.Authorization/roleDefinitions/${READER}`,
+      roleDefinitionId: `${scope}/providers/Microsoft.Authorization/roleDefinitions/${READER}`,
       principalId: previewPrincipal,
       principalType: "ServicePrincipal",
     },
-    opts,
+    { ...opts, ...imp("roleAssignments", PREVIEW_ASSIGNMENT) },
   );
 
-  relaySubscriptionId = subscriptionId;
+  azureSubscriptionId = pulumi.output(subscriptionId);
   if (relayEnabled) [relayIPv4, relayIPv6] = createRelay(opts);
 }
 
 function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>, pulumi.Output<string>] {
-  // VM の WireGuard の秘密鍵(state には暗号化されて入る)と、家の側の公開鍵。作り方は README.md「中継 VM」
-  const wgPrivateKey = config.requireSecret("relayWireguardPrivateKey");
+  // 家の側の WireGuard の公開鍵。VM の秘密鍵は VM が最初の起動で作る(Pulumi・customData には入れない)。
+  // VM の公開鍵は Run Command で読む(README.md「中継 VM」)。**VM を作り直すと鍵が変わる**ので、家の peer も直す
   const homePublicKey = config.require("relayHomePublicKey");
   // Azure の Linux VM は鍵かパスワードのどちらかが要る。22 は外に開けないので、実際に使うのは wg の中からだけ
   const sshPublicKey = config.require("relaySshPublicKey");
@@ -231,10 +214,10 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
     opts,
   );
 
-  // 秘密鍵が customData に入るので、VM の中からは IMDS と /var/lib/cloud/instance/user-data.txt で読める(22 は開けていない)
-  const cloudInit = wgPrivateKey.apply((privateKey) => renderCloudInit({ privateKey, homePublicKey }));
+  const cloudInit = renderCloudInit({ homePublicKey });
 
-  // customData を変えると VM は作り直しになる(IP・NIC は残る)
+  // customData を変えると VM は作り直しになる(IP・NIC は残る)。名前(relay・relay-os)を決めているので、
+  // 先に消してから作る(既定の「作ってから消す」だと同じ名前の VM が既にあると断られる。2026-12-11 の up で落ちた)
   new compute.VirtualMachine(
     "relay",
     {
@@ -242,13 +225,16 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
       vmName: "relay",
       hardwareProfile: { vmSize: VM_SIZE },
       storageProfile: {
-        // Debian 13 の Arm 版(Bpsv2 は Gen2 だけ。https://wiki.debian.org/Cloud/MicrosoftAzure)
-        imageReference: { publisher: "Debian", offer: "debian-13", sku: "13-arm64", version: "latest" },
-        // Standard SSD。Debian の Azure のイメージは 30 GB なので E4(32 GiB、≒ ¥382/月)より小さくできない。P6(≒ ¥1,868/月)にはしない。
+        // Azure Linux 4 の Arm 版(Gen2 だけ。Marketplace の plan・同意は要らない。比べた結果は ../docs/relay-os.md)
+        // https://learn.microsoft.com/en-us/azure/azure-linux/azure-linux-vm-vmss-overview
+        imageReference: { publisher: "microsoftazurelinux", offer: "azurelinux-4", sku: "4-arm64", version: "latest" },
+        // Standard SSD。イメージは 5 GB なので E1(4 GiB)には入らず、E2(8 GiB、≒ ¥95/月)。課金は E2 なので 8 GiB まで広げる
+        // (最初の起動で cloud-init の growpart がルートを広げる)。P6 にはしない。
         // Standard HDD は OS ディスクとしては 2028-09 に廃止、Ephemeral は B2pts v2 にローカルディスクが無く使えない
         osDisk: {
           name: "relay-os",
           createOption: "FromImage",
+          diskSizeGB: 8,
           managedDisk: { storageAccountType: "StandardSSD_LRS" },
           deleteOption: "Delete",
         },
@@ -256,35 +242,41 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
       osProfile: {
         computerName: "relay",
         adminUsername: "doany",
-        customData: pulumi.secret(cloudInit.apply((s) => Buffer.from(s).toString("base64"))),
+        customData: Buffer.from(cloudInit).toString("base64"),
         linuxConfiguration: {
           disablePasswordAuthentication: true,
           ssh: { publicKeys: [{ path: "/home/doany/.ssh/authorized_keys", keyData: sshPublicKey }] },
+          // Run Command・VMAccess(serial console のパスワード)は waagent が要る
+          provisionVMAgent: true,
+          // Azure の自動パッチ(patchMode / assessmentMode: AutomaticByPlatform)は使わない。文書の対象の表には
+          // azurelinux-4 の 4-arm64 があるが、2026-12-11 の作成で「The selected VM image is not supported for VM Guest
+          // patch operations」と断られた(表の publisher は Microsoft、Marketplace は microsoftazurelinux)。
+          // 更新は VM の中の dnf5-automatic が全部のパッケージを毎日入れる(renderCloudInit)
         },
       },
       networkProfile: { networkInterfaces: [{ id: nic.id, primary: true }] },
       // serial console に要る(保存先は Azure 持ち)
       diagnosticsProfile: { bootDiagnostics: { enabled: true } },
     },
-    { ...opts, replaceOnChanges: ["osProfile.customData"] },
+    { ...opts, replaceOnChanges: ["osProfile.customData"], deleteBeforeReplace: true },
   );
 
   return [ip4.ipAddress.apply((a) => a ?? ""), ip6.ipAddress.apply((a) => a ?? "")];
 }
 
-// bootstrap-azure.sh が `az provider register` に使う
-export { relaySubscriptionId };
+export { azureSubscriptionId };
 
 
 // dns.ts が `home.doany.io` に書く。LiveKit の node_ip(../deploy/matrix/livekit.yaml)にも手で写す
 export { relayIPv4, relayIPv6 };
 
-export function renderCloudInit({ privateKey, homePublicKey }: { privateKey: string; homePublicKey: string }): string {
+export function renderCloudInit({ homePublicKey }: { homePublicKey: string }): string {
   const wg0 = `[Interface]
 Address = ${WG.vm4}/${WG.prefix4}, ${WG.vm6}/${WG.prefix6}
 ListenPort = ${WG.port}
 MTU = ${WG.mtu}
-PrivateKey = ${privateKey}
+# 秘密鍵は最初の起動で VM が作る(下の runcmd)
+PostUp = wg set %i private-key /etc/wireguard/private.key
 
 # 家(ノード main)。家が張りに来るので Endpoint は書かない(楽天モバイルの CGNAT で、家の住所は変わる)
 [Peer]
@@ -294,8 +286,8 @@ AllowedIPs = ${WG.home4}/32, ${WG.home6}/128
 
   const tcp = TCP_PORTS.join(", ");
   const udp = UDP_PORTS.join(", ");
-  const nft = `#!/usr/sbin/nft -f
-flush ruleset
+  // /etc/nftables/relay.nft に置き、nftables.service に drop-in で読ませる(下の nftUnit)
+  const nft = `flush ruleset
 
 table inet relay {
 	# 外(eth0)から来た 443・853・8443 などを家の wg のアドレスへ。ポートはそのまま
@@ -338,40 +330,74 @@ table inet relay {
 }
 `;
 
-  // all.forwarding=1 にすると eth0 が RA を無視して v6 の既定経路が消えるので accept_ra=2
-  const sysctl = `net.ipv4.ip_forward = 1
-net.ipv6.conf.all.forwarding = 1
-net.ipv6.conf.eth0.accept_ra = 2
+  // nftables-services の nftables.service は /etc/sysconfig/nftables.conf(パッケージのもの)を読む。それは書き換えず、
+  // 読むファイルだけ差し替える。ruleset が flush ruleset から始まるので reload も同じファイルでよい
+  const nftUnit = `[Service]
+ExecStart=
+ExecStart=/sbin/nft -f /etc/nftables/relay.nft
+ExecReload=
+ExecReload=/sbin/nft -f /etc/nftables/relay.nft
 `;
 
-  // 再起動は 04:00 JST(VM は UTC)
-  const apt = `Unattended-Upgrade::Automatic-Reboot "true";
-Unattended-Upgrade::Automatic-Reboot-Time "19:00";
+  // Azure Linux は /usr/lib/sysctl.d/70-azurelinux-hardening.conf で forwarding を 0 にしている。90 で上書きする
+  // (ip_forward=1 は all と default と今ある口の forwarding をまとめて 1 にする。あとで作る wg0 は default を引き継ぐ)
+  const sysctl = `net.ipv4.ip_forward = 1
+net.ipv4.conf.default.forwarding = 1
+net.ipv6.conf.all.forwarding = 1
 `;
-  const auto = `APT::Periodic::Update-Package-Lists "1";
-APT::Periodic::Unattended-Upgrade "1";
+
+  // eth0 は systemd-networkd(cloud-init が 10-cloud-init-eth0.network を書く)。networkd は forwarding が 1 の口では
+  // RA を受けなくなり、v6 の既定経路が消える。受けると明示する(networkd は RA を自分で受けるので、カーネルの accept_ra は効かない)
+  const networkd = `[Network]
+IPv6AcceptRA=yes
+`;
+
+  // 全部のパッケージの更新を毎日入れる(Azure の自動パッチはこのイメージで断られたので、これだけが頼り)。
+  // 要るときだけ再起動する(shutdown -r +5)
+  const automatic = `[commands]
+apply_updates = yes
+upgrade_type = default
+reboot = when-needed
+`;
+  // 04:00 JST ごろ(VM は UTC)。既定は 06:00 UTC + 最大 1 時間
+  const automaticTimer = `[Timer]
+OnCalendar=
+OnCalendar=*-*-* 19:00:00 UTC
+RandomizedDelaySec=30m
 `;
 
   const file = (path: string, content: string, permissions = "0644") =>
     `  - path: ${path}\n    permissions: "${permissions}"\n    content: |\n${content.replace(/^/gm, "      ").replace(/ +$/gm, "")}`;
 
+  // Azure Linux 4: dnf5。nftables はイメージに入っているが、nftables.service は nftables-services にある。
+  // dnf5-automatic は dnf5-plugin-automatic。最後に 1 回再起動する(最初の更新で入ったカーネルに替え、起動で全部上がるのを確かめる)
   return `#cloud-config
 package_update: true
 package_upgrade: true
 packages:
   - wireguard-tools
   - nftables
-  - unattended-upgrades
+  - nftables-services
+  - dnf5-plugin-automatic
 write_files:
 ${file("/etc/wireguard/wg0.conf", wg0, "0600")}
-${file("/etc/nftables.conf", nft, "0755")}
+${file("/etc/nftables/relay.nft", nft)}
+${file("/etc/systemd/system/nftables.service.d/relay.conf", nftUnit)}
 ${file("/etc/sysctl.d/90-relay.conf", sysctl)}
-${file("/etc/apt/apt.conf.d/52relay-reboot", apt)}
-${file("/etc/apt/apt.conf.d/20auto-upgrades", auto)}
+${file("/etc/systemd/network/10-cloud-init-eth0.network.d/relay.conf", networkd)}
+${file("/etc/dnf/automatic.conf", automatic)}
+${file("/etc/systemd/system/dnf5-automatic.timer.d/relay.conf", automaticTimer)}
 runcmd:
+  - sh -c 'umask 077; [ -s /etc/wireguard/private.key ] || wg genkey > /etc/wireguard/private.key'
   - sysctl --system
+  - networkctl reload
+  - systemctl daemon-reload
   - systemctl enable --now nftables
   - systemctl enable --now wg-quick@wg0
-  - systemctl enable --now unattended-upgrades
+  - systemctl enable --now dnf5-automatic.timer
+power_state:
+  mode: reboot
+  message: relay first boot done, rebooting
+  condition: true
 `;
 }

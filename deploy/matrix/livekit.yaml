@@ -3,11 +3,11 @@
 #
 # 通り道は 2 つ:
 #   - 合図(WebSocket)と API(Tuwunel が部屋を作る)は lk.doany.io の Gateway 経由(httproute.yaml)。トークンは Tuwunel が出す
-#   - 音声と映像は **hostPort 8443(UDP、つながらないとき TCP)** でノードに直接。Gateway も Cloudflare も通らない。
-#     ルーターは DMZ で全部をノードに向けているので、転送の設定は要らない(docs/router.md)
+#   - 音声と映像は **hostPort の UDP 8443-8446(つながらないとき TCP 8443)** でノードに直接。Gateway も Cloudflare も通らない。
+#     家の回線が CGNAT の間は、Azure の中継 VM の公開 IP で受け、VM が同じポートのまま WireGuard で家へ渡す(docs/relay.md)
 #
-# 外から見える IP は STUN で調べて客に教える(use_external_ip)。家の中の端末も外の IP に向けて送るので、
-# ルーターの「NAT ループバック(ヘアピン)」が要る。
+# 客に教える IP は中継 VM の公開 IP(node_ip)。STUN で調べると家の CGNAT の外向きが返り、外から届かない(use_external_ip: false)。
+# 家の中の端末も VM の IP に向けて送る(VM 経由で戻ってくる)。
 ---
 apiVersion: v1
 kind: ConfigMap
@@ -20,11 +20,14 @@ data:
     bind_addresses: [""]
     rtc:
       tcp_port: 8443
-      # 1 つの UDP ポートに全部の通話をまとめる(ルーターの転送が 1 つで済む)
-      udp_port: 8443
-      use_external_ip: true
-      # Pod の IP(外から届かない)は候補に出さない
-      external_ip_only: true
+      # 通話を少数の UDP ポートにまとめる(ポートごとに受け口を分けて CPU に散らす。使うのは CPU の数と範囲の小さいほう)。
+      # 中継 VM の NSG・nftables(pulumi/azure.ts)・下の hostPort・host-firewall と同じ範囲にする。VM の外と家の中で同じ番号
+      udp_port: 8443-8446
+      # 候補の IP は中継 VM の公開 IP(`<v4>,<v6>`。`pulumi stack output relayIPv4` / `relayIPv6`)。
+      # VM を作り直しても公開 IP は残る(protect)
+      # 書いた IP で Pod の IP の候補を置き換えるので、Pod の IP(外から届かない)は候補に出ない
+      node_ip: 20.89.145.198,2603:1040:401:15::2f
+      use_external_ip: false
       enable_loopback_candidate: false
     room:
       # 部屋は Tuwunel がトークンを出す前に API で作る(通話のルームに入っている人だけ)。LiveKit 自身は勝手に作らない
@@ -71,6 +74,9 @@ spec:
       labels:
         app: livekit
     spec:
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       enableServiceLinks: false
       containers:
         - name: livekit
@@ -85,9 +91,22 @@ spec:
           ports:
             - name: http
               containerPort: 7880
+            # UDP は udp_port の範囲(8443-8446)を 1 つずつ。hostPort に範囲は書けない
             - name: rtc-udp
               containerPort: 8443
               hostPort: 8443
+              protocol: UDP
+            - name: rtc-udp-8444
+              containerPort: 8444
+              hostPort: 8444
+              protocol: UDP
+            - name: rtc-udp-8445
+              containerPort: 8445
+              hostPort: 8445
+              protocol: UDP
+            - name: rtc-udp-8446
+              containerPort: 8446
+              hostPort: 8446
               protocol: UDP
             - name: rtc-tcp
               containerPort: 8443
@@ -98,6 +117,9 @@ spec:
             runAsGroup: 65532
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           readinessProbe:
             httpGet:
               path: /

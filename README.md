@@ -76,8 +76,6 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`cert-manager/`](deploy/cert-manager/) | `ClusterIssuer`(Let's Encrypt、DNS-01)。cert-manager 本体と Cloudflare のトークンは `bootstrap/` |
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |
-| [`cloudflare-ddns/`](deploy/cloudflare-ddns/) | DDNS(家の IP を `home.doany.io` に。docs/router.md「家の IP の名前」) |
-| [`cloudflared/`](deploy/cloudflared/) | Cloudflare Tunnel のコネクタ(受けの口が無い回線のときの入口。docs/router.md「入口を切り替える」) |
 | [`external-dns/`](deploy/external-dns/) | ExternalDNS。**Cloudflare を通すアプリの DNS を、アプリの HTTPRoute の注釈から作る**(gitops には書かない)。直接つなぐアプリはワイルドカードで引ける |
 | [`mta-sts/`](deploy/mta-sts/) | MTA-STS の方針ファイル(`mta-sts.doany.io`)。DANE・TLS-RPT と合わせて、doany.io 宛てのメールのサーバー間の TLS を守る |
 | [`matrix/`](deploy/matrix/) | Matrix のサーバー一式(`m.doany.io`。Web 版の Element は `e.doany.io`、スマホと PC は公式のアプリ)。Tuwunel + hookshot(通知の受け口)+ LiveKit(通話。`lk.doany.io`、hostPort 8443 をルーターで転送)。**使い始めは [deploy/matrix/README.md](deploy/matrix/README.md)** |
@@ -87,12 +85,14 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`3proxy/`](deploy/3proxy/) | 3proxy (国内IP経由の HTTPS フォワードプロキシ) |
 | [`volsync/`](deploy/volsync/)・[`backup/`](deploy/backup/) | バックアップ(VolSync で PVC のスナップショットを restic → Cloudflare R2)と、その見張り・etcd のスナップショット |
 | [`sops-secrets-operator/`](deploy/sops-secrets-operator/)・[`reloader/`](deploy/reloader/) | 秘密の配布(git の `SopsSecret` を復号して Secret に)と、Secret が変わったときの Pod の入れ替え |
+| [`trivy-operator/`](deploy/trivy-operator/) | Trivy Operator(動いているイメージの脆弱性と workload の設定ミスを VulnerabilityReport・ConfigAuditReport に書く) |
 | [`cluster/`](deploy/cluster/) | metrics-server(Talos に無い。`kubectl top` と各 UI の使用量表示) |
 | [`smtp-relay/`](deploy/smtp-relay/) | メールの中継。アプリの SMTP を受けて Microsoft 365 へ Graph で送る(Exchange Online の SMTP AUTH の Basic 認証の廃止に備えて)。**送る側の設定は [deploy/smtp-relay/README.md](deploy/smtp-relay/README.md)** |
-| [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |
+| [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。同じ namespace で Trivy が毎日全リポジトリの脆弱性と設定ミスを調べ、リポジトリごとの issue に書く。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |
 | [`headlamp/`](deploy/headlamp/) | Kubernetes の Web UI(`h.doany.io`)。認証は Entra、権限は `bootstrap/apiserver-rbac.yaml` |
 | [`rybbit/`](deploy/rybbit/) | Rybbit(`rt.doany.io`、アクセス解析。クッキー無し)+ ClickHouse + PostgreSQL + Redis。トドロクの離脱をファネル・ジャーニー・セッションリプレイで見る。**使い始めは [deploy/rybbit/README.md](deploy/rybbit/README.md)** |
 | [`twenty/`](deploy/twenty/) | Twenty(`t.doany.io`、CRM・メモ・タスク・独自の表)。PostgreSQL と Redis。ログインは Microsoft(専用のアプリ登録 twenty)、AI からは MCP で読み書きする。**誰が入れるかと最初のワークスペースは [deploy/twenty/README.md](deploy/twenty/README.md)** |
+| [`rallly/`](deploy/rallly/) | Rallly(`ry.doany.io`、日程調整。候補日に相手がアカウント無しで ○△× を付ける)と PostgreSQL。入れるのは持ち主だけ(ライセンスキー無しは 1 人まで)。**ログインと Microsoft の設定は [deploy/rallly/README.md](deploy/rallly/README.md)** |
 
 **動かしていないもの**は `deploy/_<name>/` に置く。`_` で始まるディレクトリは Argo CD が同期しない
 ([bootstrap/argocd-repos.yaml](bootstrap/argocd-repos.yaml) の `directory.exclude`。全リポジトリ共通の決まり)。

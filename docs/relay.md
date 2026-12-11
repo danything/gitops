@@ -1,7 +1,7 @@
 # 家の入口の中継 VM(Azure)
 
 2026-12-17 から家の回線が楽天モバイル(CGNAT)になり、外から家へは IPv4 も IPv6 も届かなくなる。
-Web(apex と 1 段の proxied な名前)は今は Cloudflare Tunnel で受けているが(docs/router.md「入口を切り替える」)、
+Web(apex と 1 段の proxied な名前)は一時 Cloudflare Tunnel で受けたが、
 **直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`*.s` など、`home.doany.io` への CNAME)は届かない。**
 NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる。これを Azure の小さな VM で受けて家へ渡す。
 Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel はやめる(下の「Web も VM で受ける」)。
@@ -16,6 +16,7 @@ Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel は
 | `home.doany.io` の A / AAAA | [pulumi/dns.ts](../pulumi/dns.ts)(`doany-cloudflare:home`。既定は cloudflare-ddns のまま) |
 | 家の側の WireGuard | [bootstrap/talos.sops.yaml](../bootstrap/talos.sops.yaml) の `WireguardConfig` |
 | LiveKit の候補の IP | [deploy/matrix/livekit.yaml](../deploy/matrix/livekit.yaml) の `node_ip` |
+| OS(Azure Linux 4 にした理由・自動更新) | [relay-os.md](relay-os.md) |
 
 - **NetBird はこのトンネルに使わない。** NetBird がこの入口に頼るので、互いに頼り合う形になる
 - 外に出すのは TCP 443(Gateway)・853(DoT)・8443(LiveKit)と UDP 443・853・8443-8446(LiveKit)。**3129(3proxy)と 6443(`ks`)は出さない**
@@ -62,24 +63,25 @@ Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調�
 | | 月 | |
 | --- | --- | --- |
 | VM `Standard_B2pts_v2`(Arm・2 vCPU・1 GiB) | $7.88 ≒ ¥1,254 | 1 年の予約なら $4.67(下の「予約」) |
-| OS ディスク Standard SSD E4(32 GiB) | $2.40 ≒ ¥382(+ I/O 1 万回 $0.002) | Debian の Azure のイメージが 30 GB なので E4 より小さくできない |
+| OS ディスク Standard SSD E2(8 GiB) | $0.60 ≒ ¥95(+ I/O 1 万回 $0.002) | Azure Linux 4 のイメージが 5 GB なので E1(4 GiB)には入らない([relay-os.md](relay-os.md)) |
 | 公開 IPv4(Standard・静的) | $3.65 ≒ ¥581 | |
 | 公開 IPv6 | ¥0 | [IPv6 の概要](https://learn.microsoft.com/en-us/azure/virtual-network/ip-services/ipv6-overview) |
 | 送信 | 毎月 100 GB まで無料、超えた分 $0.12/GB | [帯域幅](https://azure.microsoft.com/en-us/pricing/details/bandwidth/) |
 
-**≒ $13.9 ≒ ¥2,220/月**(送信が 100 GB に収まれば)。**1 年の予約を買えば ≒ $10.7 ≒ ¥1,705/月。**
+**≒ $12.1 ≒ ¥1,929/月**(送信が 100 GB に収まれば)。1 年の予約を買えば ≒ $8.9 ≒ ¥1,418/月(買わない。下の「予約」)。
+OS(Azure Linux 4)にライセンス料は無い。Debian 13(30 GB のイメージで E4)のときより月 $1.80 安い。
 
 ### もっと安くできるか(調べた結果)
 
 | 案 | 月 | 採らない理由 |
 | --- | --- | --- |
-| 今の構成 | $13.93 | |
-| **+ 1 年の予約(月払い)** | **$10.72** | **採る(持ち主が買う)** |
-| + 3 年の予約 | $9.05 | 解約の手数料が始まると損が大きい(下) |
-| + Savings Plan 1 年 / 3 年 | $11.81 / $10.07 | 解約も交換もできない([Savings Plan の解約](https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/cancel-savings-plan)) |
-| ディスクを Standard HDD S4 に | −$0.86 | HDD の OS ディスクは 2028-09-08 に廃止で、新しく作らないよう案内されている([HDD の OS ディスクの廃止](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-hdd-os-retirement)) |
-| ディスクを E1(4 GiB)に | −$2.10 | 小さい VHD を自分で作ってアップロードし、イメージとして持つ手間が要る。Marketplace の Debian は 30 GB([image.yaml](https://salsa.debian.org/cloud-team/debian-cloud-images/-/blob/master/src/debian_cloud_images/resources/image.yaml) の `azure` の `size: 30`) |
-| Ephemeral OS disk(無料) | −$2.40 | B2pts v2 はローカルディスクが無く使えない([Bpsv2](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)) |
+| 今の構成 | $12.13 | |
+| + 1 年の予約(月払い) | $8.92 | 採らない(すぐやめる見込み。下の「予約」) |
+| + 3 年の予約 | $7.25 | 解約の手数料が始まると損が大きい(下) |
+| + Savings Plan 1 年 / 3 年 | $10.01 / $8.27 | 解約も交換もできない([Savings Plan の解約](https://learn.microsoft.com/en-us/azure/cost-management-billing/savings-plan/cancel-savings-plan)) |
+| ディスクを Standard HDD S4 に | +$0.94 | 一番小さい S4(32 GiB、$1.54)でも E2 より高い。HDD の OS ディスクは 2028-09-08 に廃止で、新しく作らないよう案内されている([HDD の OS ディスクの廃止](https://learn.microsoft.com/en-us/azure/virtual-machines/disks-hdd-os-retirement)) |
+| ディスクを E1(4 GiB)に | −$0.30 | Azure Linux 4 のイメージが 5 GB で入らない。小さい VHD を自分で作ってアップロードし、イメージとして持つ手間が要る |
+| Ephemeral OS disk(無料) | −$0.60 | B2pts v2 はローカルディスクが無く使えない([Bpsv2](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/general-purpose/bpsv2-series)) |
 | B1ls(x64・1 vCPU・0.5 GiB) | −$2.92 | B シリーズ v1 は**新しいサブスクリプションでは作れない**([廃止と容量の制限](https://learn.microsoft.com/en-us/azure/virtual-machines/sizes/lifecycle/retirements-and-capacity-restrictions))。B1s も同じ |
 | B2ats v2(x64) | +$1.10 | 高い |
 | Japan West | − | B2pts v2 が無い。B2ats v2 は同じ値段、B1ls は高い |
@@ -93,7 +95,8 @@ Doa の MCA の請求アカウントの下の**従量課金**(2026-12-10 に調�
 
 ### 予約
 
-**VM ができて落ち着いたら、持ち主がポータルで `Standard_B2pts_v2`・Japan East・1 年・月払いの予約を 1 つ買う**(VM の分だけ。ディスクと IP は対象外)。
+**買わない(2026-12-10、持ち主)。** en ひかりが開通したら VM をやめる(下の「9」)ので、従量課金のままにする。
+長く使うことになったら、ポータルで `Standard_B2pts_v2`・Japan East・1 年・月払いの予約を 1 つ買う(VM の分だけ。ディスクと IP は対象外)。
 Pulumi(azure-native)には予約や Savings Plan を買うリソースが無いので、ここには入れない。
 
 - 1 年 $56(月 $4.67)・3 年 $108(月 $3.00)。従量課金 $7.88 と比べ、1 年は 7.1 か月で元が取れる
@@ -119,30 +122,57 @@ VM は客と家の間を中継するので、**家から客への分も、客か
 
 ### 1. サブスクリプションを作る
 
-Pulumi の Alias(`doa-relay`、Doa の billing profile と invoice section の下、Production)で作る。**最初の 1 回は持ち主が手元で
-[pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流す**(info@doany.io の `az login --use-device-code`。Alias・CI への RBAC・
-invoice section の Azure subscription creator・リソースプロバイダーの登録まで。[pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。
-変わった `Pulumi.prod.yaml` を PR にしてマージする。**作ったら予算のアラートを付ける**(月 ¥3,000 など)。
+**済み(2026-12-10)。** 持ち主の az のログインで [pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流して、サブスクリプション doa(Alias `doa-relay`)
+(Doa の billing profile と invoice section の下、Production)・CI への RBAC・リソースプロバイダーの登録まで作った
+([pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。Pulumi は RBAC を import して持つ。
+**作ったら予算のアラートを付ける**(月 ¥3,000 など)。
 Japan East で `Standard_B2pts_v2` が作れるか(容量の制限)を、ポータルの VM の作成画面で確かめておく。
 
 ### 2. 鍵を作る
 
-[pulumi/README.md](../pulumi/README.md)「鍵と config を入れる」。VM の秘密鍵は Pulumi の secret の config、家の秘密鍵は
-`tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に。VM の公開鍵は同じ文書の `peers[].publicKey` に。
+**済み(2026-12-10)。** [pulumi/README.md](../pulumi/README.md)「鍵」。VM の秘密鍵は VM が自分で作る。家の秘密鍵は
+`tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に。VM の公開鍵(Run Command で読む)は同じ文書の `peers[].publicKey` に。
 
 ### 3. Pulumi で VM を作る
 
 `Pulumi.prod.yaml` の `doany-cloudflare:relay` を `"true"` にした PR を出す(`home` は `ddns` のまま)。preview で
 リソースグループ・VNet・NSG・公開 IP 2 つ・NIC・VM だけが増えるのを見てマージ。`pulumi stack output relayIPv4` / `relayIPv6` で公開 IP を見る。
 
-VM の中を確かめる(SSH は開けていないので Run Command):
+**2026-12-11 に Azure Linux 4 で作り直した**(持ち主の判断。[relay-os.md](relay-os.md))。入口が止まったのは 04:16〜04:25 UTC(約 9 分)。
+VM の名前を決めているので作り直しは「先に消してから作る」(`deleteBeforeReplace`)。**作り直すと wg の鍵が変わる**ので、
+新しい公開鍵(`az vm run-command invoke … --scripts "wg pubkey < /etc/wireguard/private.key"`)を
+`bootstrap/talos.sops.yaml` の `peers[].publicKey` に入れて手順 4 で当て直す(`publicKey` は暗号化していないので、ファイルを直に書き換えてよい)。
+
+#### VM を作ったら確かめること
+
+2026-12-11 の結果を `[x]` で付けた。作り直したらまた全部見る。
+
+cloud-init は最後に 1 回再起動する。**作ってから 10 分ほど待ってから**見る(SSH は開けていないので Run Command)。
 
 ```shell
-az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript \
-  --scripts "wg show wg0 | grep -v 'private key'; nft list ruleset | head -40; ip -6 addr show eth0; ip -6 route"
+az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript --scripts "
+  cat /etc/os-release | head -3; uname -r; cloud-init status --long; systemctl is-system-running
+  getenforce; free -m; df -h /
+  systemctl is-enabled nftables wg-quick@wg0 dnf5-automatic.timer; systemctl is-active nftables wg-quick@wg0
+  wg show wg0 | grep -v 'private key'; nft list ruleset | head -40
+  sysctl net.ipv4.ip_forward net.ipv4.conf.wg0.forwarding net.ipv6.conf.all.forwarding
+  ip -6 addr show eth0; ip -6 route; networkctl status eth0 | head -20
+  systemctl list-timers dnf5-automatic.timer; cat /etc/dnf/automatic.conf"
 ```
 
-- **要検証:** Debian 13 の Azure のイメージで eth0 に v6 の住所(DHCPv6)と既定経路(RA)が付くか。付かなければ cloud-init で networkd の設定を足す
+- [x] **Run Command が返ってくる。** action も managed(`az vm run-command create … --script "id"` → `show … --expand instanceView` → `delete`)も動いた(表に 4 は無いが効く)
+- [ ] **serial console に入れる。** ポータルの「パスワードのリセット」(VMAccess。Azure Linux 4 は対象)で `doany` にパスワードを付け、ポータルの serial console で入る。
+  入れたら同じ画面で `disablePasswordAuthentication` に戻すか、パスワードを消す(`passwd -d doany`)。**未確認**(VM の設定を変える操作なので、要るときに)
+- [x] `cloud-init status --long` が `done`。`systemctl is-system-running` が `running`(Azure Linux 4.0 Cloud Variant、カーネル 6.18.66)
+- [x] **wg と nft:** `nftables`・`wg-quick@wg0`・`dnf5-automatic.timer` が `enabled`、上の 2 つが `active`。`table inet relay` がある。
+  Talos を当てたあと handshake が出て、VM から `198.18.0.2`・`2001:2::2` に ping が通る
+- [x] forwarding が全部 1(`ip_forward`・`wg0`・v6 の `all`)
+- [x] **eth0 の v6:** `fd88:88:88::4/128`、`default via fe80::… proto ra`。cloud-init は `10-cloud-init-eth0.network` を書き、drop-in が効いている
+- [x] ~~自動パッチ~~ **使えない。** `AutomaticByPlatform` は作成で `The selected VM image is not supported for VM Guest patch operations` と断られたので外した(#1168)
+- [x] **dnf5-automatic:** 次の時刻が 19:26 UTC(19:00 + 乱数)。[ ] 翌日 `journalctl -u dnf5-automatic` に流れた跡があるか(未確認)
+- [x] `getenforce` が `Enforcing` で wg と nft が動き、起動からの `avc: denied` は 0
+- [x] **`free -m`:** total 949・used 297・available 652 MB(swap なし)
+- [x] `df -h /` が 7.6G(growpart で広がった。使用 1.9G)
 
 ### 4. Talos に当てる
 
@@ -204,6 +234,7 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 4. Cloudflare の画面のトンネル `doany` の流量が 0 に落ちるのを見る。数日このまま置き、何も無ければ PR 3(cloudflared を外す)をマージする
 
 戻す(PR 3 の前): `ingress: tunnel` に戻す PR。cloudflared はまだ動いているのですぐ戻る。
+PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)をマージしたあとは、apex と `*.doany.io` は常に `home.doany.io` を指し、この戻し方は無くなる。
 
 ### 8. 戻す
 
@@ -216,19 +247,18 @@ LiveKit は 6 の後に Element の通話で確かめる(`node_ip` が VM なの
 
 1. 8 の順で DNS・LiveKit・Talos を戻し(PR 3 の後は apex と `*.doany.io` が常に `home.doany.io` を指すので、そこが家の IP に戻れば Web も家へ行く)、docs/router.md の手順で家の受けの口を作る
 2. `Pulumi.prod.yaml` を `relay: "false"` にする。**公開 IP は `protect` 付き**なので、先に azure.ts の `protect: true` を外す PR を当ててから
-3. Pulumi の config から `relayWireguardPrivateKey` などを消す(`pulumi config rm`)
-4. サブスクリプション: `relaySubscription: "false"` にする前に Alias の `protect` を外す。**Alias を消してもサブスクリプションは残る**ので、
-   ポータルでサブスクリプションを取り消す。invoice section の Azure subscription creator(apply 用のアプリ)も外す
+3. `Pulumi.prod.yaml` から `relayHomePublicKey` などを消す
+4. サブスクリプション: `relaySubscription: "false"` にして RBAC を state から外し(`pulumi state delete` か、消えてもよいなら当てる)、
+   中継のほかに使っていなければポータルで doa を取り消す(Alias は Pulumi の外。Alias を消してもサブスクリプションは残る)
 
 ## 要検証(まだ誰も試していない)
 
-- Debian 13 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか。eth0 の名前と v6 の住所(DHCPv6)。Debian の azure のイメージには FAI の `IPV6_DHCP` クラスが入っている(image.yaml)ので付く見込み
+- Azure Linux 4 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか、Run Command が効くか、eth0 の v6(DHCPv6 と RA)。手順 3 の「VM を作ったら確かめること」
 - Cilium が wg0 を device として拾うか、Host Firewall が wg0 で通信を落とさないか(上の 4)
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
 - 楽天モバイルの経路の MTU(wg の MTU を 1380 にし、VM で TCP の MSS を絞っている)
 - 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか
-- bootstrap-azure.sh: サブスクリプションの無い az のログインで Alias を作れるか、作った人が Owner になるか、`--target` でも Cloudflare などの provider が鍵を読むか
-- CI の preview(サブスクリプションの Reader)が週次の refresh で Alias を読めるか
+- CI の preview(サブスクリプションの Reader)と apply(`Microsoft.Authorization/*/read`)で、ロールと割り当ての import が通るか(中身が bootstrap-azure.sh と同じか)
 - Cloudflare から VM へ v4 と v6 のどちらで来ても通るか(手順 7。`ssl: strict` で `doany-wildcard` の証明書を確かめる)
 - PR 3 で tunnel.ts を消したとき、cloudflared のつなぎがまだ残っているとトンネルを消せないか(Argo CD が cloudflared を消す前に pulumi up が走る。失敗したら workflow を流し直す)
 - VM の秘密鍵は customData に入るので、VM の中からは IMDS と `/var/lib/cloud/instance/user-data.txt` で読める(22 は開けていないので許容)

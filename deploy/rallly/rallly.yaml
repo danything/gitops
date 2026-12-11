@@ -1,0 +1,106 @@
+# Rallly(ry.doany.io、日程調整)。候補日を出し、相手はアカウント無しで ○△× を付ける。決まった日は参加者にカレンダーの招待で送る。
+# ライセンスキー無し(登録したユーザー 1 人まで。ゲストは数えない。README「ライセンス」)なので、入れるのは ALLOWED_EMAILS の 1 人だけ。
+# 画像のアップロード(S3)は使わない(無くても動く。プロフィールの画像が置けないだけ)。DB の移行は起動のたびに docker-start.sh が流す。
+apiVersion: v1
+kind: Service
+metadata:
+  name: rallly
+  namespace: rallly
+spec:
+  selector:
+    app: rallly
+  ports:
+    - name: http
+      port: 3000
+      targetPort: 3000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: rallly
+  namespace: rallly
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  # DB の移行を 2 つの Pod が同時に流さない
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: rallly
+  template:
+    metadata:
+      labels:
+        app: rallly
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsUser: 100
+        runAsGroup: 101
+        runAsNonRoot: true
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: rallly
+          image: lukevella/rallly:4.17.3
+          ports:
+            - containerPort: 3000
+          env:
+            - name: NEXT_PUBLIC_BASE_URL
+              value: https://ry.doany.io
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: rallly, key: postgres-password}
+            - name: DATABASE_URL
+              value: postgres://rallly:$(POSTGRES_PASSWORD)@postgres:5432/rallly
+            - name: SECRET_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: rallly, key: secret-password}
+            - name: SUPPORT_EMAIL
+              value: info@doany.io
+            - name: INITIAL_ADMIN_EMAIL
+              value: info@doany.io
+            # Microsoft でサインイン。共用のアプリ登録(pulumi/entra.ts)。シークレットは deploy/auth と同じ値
+            - name: MICROSOFT_TENANT_ID
+              value: 22ac977d-b140-4dc8-8150-90d645d3475b
+            - name: MICROSOFT_CLIENT_ID
+              value: b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e
+            - name: MICROSOFT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: rallly, key: microsoft-client-secret}
+            # 登録とログインは持ち主だけ。ゲストの投票はこれに関係なくできる
+            - name: ALLOWED_EMAILS
+              value: info@doany.io
+            # ログインは Microsoft だけ(メールのワンタイムコードを切る)
+            - name: EMAIL_LOGIN_ENABLED
+              value: "false"
+            # メールは家のクラスタの中継(deploy/smtp-relay)から info@doany.io として送る。中継は TLS なし
+            - name: SMTP_HOST
+              value: smtp-relay.smtp-relay.svc
+            - name: SMTP_PORT
+              value: "587"
+            - name: SMTP_SECURE
+              value: "false"
+            - name: SMTP_USER
+              value: 22ac977d-b140-4dc8-8150-90d645d3475b@fd45a316-97cc-4480-8da8-487109403520
+            - name: SMTP_PWD
+              valueFrom:
+                secretKeyRef: {name: rallly, key: smtp-password}
+          readinessProbe:
+            httpGet:
+              path: /api/status
+              port: 3000
+            initialDelaySeconds: 15
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 20m
+              memory: 256Mi
+            limits:
+              memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]

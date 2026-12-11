@@ -13,8 +13,6 @@
 | cert-manager | ユーザー(アカウントの一覧に無い) | 画面で確かめる(DNS Write が要る) | SOPS の `bootstrap/cert-manager-values.sops.yaml`(2 つめのドキュメント) | cert-manager(DNS-01) |
 | `todoroku-pulumi (state)` | アカウント | R2 バケット `todoroku-pulumi` だけの Object Read & Write | Forgejo `doa/todoroku` の secrets `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`(ID と値の SHA-256) | todoroku の `infra/`(Pulumi の state) |
 | `gitops pulumi apply` / `preview` | アカウント | pulumi/README.md「鍵と state」 | GitHub の secrets | gitops の Pulumi |
-| トンネル `doany` のトークン(API トークンではない) | トンネル | そのトンネルにつなぐだけ | `deploy/cloudflared/secrets.sops.yaml` の `TUNNEL_TOKEN` | deploy/cloudflared(トンネルは pulumi/tunnel.ts。値は画面の Zero Trust → Networks → Tunnels で見る) |
-| トンネル `doany` のトークン(API トークンではない) | トンネル | そのトンネルにつなぐだけ | `deploy/cloudflared/secrets.sops.yaml` の `TUNNEL_TOKEN` | deploy/cloudflared(トンネルは pulumi/tunnel.ts。トークンは画面の Zero Trust → Networks → Tunnels で見る) |
 
 アカウントのトークンは `tools/t.ps1 cf accounts tokens list`、ユーザーのトークンは画面の **My Profile → API Tokens** で見る。
 **どれも期限を付けていない。** 期限の監視(`.github/workflows/pulumi.yml` の `expiry`、`pulumi/expiry.sh`)が見るのは Pulumi 用だけ。

@@ -143,6 +143,8 @@ spec:
       terminationGracePeriodSeconds: 300
       securityContext:
         fsGroup: 65532
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: tuwunel
           image: ghcr.io/matrix-construct/tuwunel:v2.1.0
@@ -171,6 +173,9 @@ spec:
             runAsGroup: 65532
             runAsNonRoot: true
             allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           startupProbe:
             exec: {command: [tuwunel, --health-check]}
             periodSeconds: 10

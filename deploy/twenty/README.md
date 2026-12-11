@@ -18,16 +18,50 @@
 
 - **ログインは Microsoft だけ。** パスワードは止めてある(`AUTH_PASSWORD_ENABLED=false`)
 - **アプリ登録は Twenty 専用の `twenty`**([pulumi/entra-twenty.ts](../../pulumi/entra-twenty.ts))。
-  Twenty は認可の入口を `common` に決め打ちしていて、自分のテナント専用の共用のアプリ登録 Main では弾かれる(AADSTS50194)。
-  そのためこのアプリだけ外に開いてある(`AzureADandPersonalMicrosoftAccount`)。**ほかのテナントの人も、個人の Microsoft アカウント
-  (outlook.com など)の人も、サインインの画面までは来られる**。個人のアカウントを入れたのは、持ち主の普段の予定(y16m@outlook.com)を
-  同期につなぐため(下の「メールとカレンダーの同期」)
-- **入れる人は Twenty の側で絞る。** ワークスペースは 1 つだけで、作ったあとは招待か「許可したドメイン」の人しか登録できない
+  このアプリだけ外に開いてある(`AzureADandPersonalMicrosoftAccount`)。Twenty はメールとカレンダーの同期の認可の入口を `common` に
+  決め打ちしていて(microsoft-apis-*.strategy)、自分のテナント専用の共用のアプリ登録 Main では弾かれる(AADSTS50194)ため。
+  個人の Microsoft アカウントを入れたのは、持ち主の普段の予定(outlook.com)を同期につなぐため(下の「メールとカレンダーの同期」)
+- **ログインの入口は doany のテナント**(`22ac977d-b140-4dc8-8150-90d645d3475b`)。上流はログインも `common` に決め打ちなので、
+  JS を差し替えている(下の「差し替えている JS」)。「Microsoft でログイン」はすぐ doany のテナントのサインインの画面になり、
+  ゲスト(Gmail などを招待した人)も「組織にサインイン」を選ばずに入れる。**doany のテナントにいない人(ほかのテナントの人、
+  個人の Microsoft アカウント)はサインインの画面で弾かれる**
+- **入れる人は Twenty の側でも絞る。** ワークスペースは 1 つだけで、作ったあとは招待か「許可したドメイン」の人しか登録できない
   (`IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS`)。許可したドメインは `doany.io` だけ(設定 › セキュリティ。DB に持つ)
-- **個人のアカウントで入られる心配は無い。** 個人のアカウントの名前(UPN)はそのメールアドレスで、作るときにそのアドレスでメールを
+- **UPN が `@doany.io` の人は全員入れる。** Entra の B2B ゲストも含む(ゲストの UPN は `guest.<IdP>.<名前>@doany.io` にしている)。
+  許可したドメインは `IS_EMAIL_VERIFICATION_REQUIRED=true` のときだけ効く(上流の `isEmailInApprovedAccessDomains`。false だと
+  招待の無い doany.io の人も「User does not have access to this workspace」で弾かれる)。Microsoft のログインで作る利用者は
+  確認済みとして作られるので、確認のメールで止まることは無い
+- **見られる範囲は Twenty のロールで絞る**(設定 › Roles。新しく入る人の既定のロール)。既定のロールは **Guest**
+  (設定 › General › Security › Default Role。2026-12-11 に設定)。新しく入る人は全部の記録を読めるが、書き換え・削除・設定はできない。
+  添付・メッセージ・カレンダーなどの 8 つは Member と同じく見えない。**設定は DB にあり、gitops では管理していない**
+- **(入口を `common` に戻したときも)個人のアカウントで入られる心配は無い。** 個人のアカウントの名前(UPN)はそのメールアドレスで、作るときにそのアドレスでメールを
   受けて確かめる。`@doany.io` のメールを受けられるのは自分のテナントだけなので、他人が `@doany.io` の個人のアカウントを作って
   許可したドメインを通ることはできない。それ以外のアドレス(`@outlook.com` など)は招待が無ければ登録で弾かれる
 - 識別に使うのは Microsoft のアカウントの UPN(`info@doany.io` など)
+
+## 差し替えている JS
+
+イメージの中のビルド済みの JS を 2 つ、[patches.yaml](patches.yaml) の ConfigMap `twenty-patches` で差し替えている。server と worker の
+両方で、ファイルごとに subPath で同じ場所に重ねる([twenty.yaml](twenty.yaml))。
+
+| ファイル(`dist/engine/core-modules/auth/` の下) | 変えたところ | 外すとき |
+| --- | --- | --- |
+| `utils/is-microsoft-oauth-transient-error.util.js` | `error.message` が文字列でなければ `false`。Microsoft が `error_description` 無しで返すと、ログインが TypeError で落ちる | 上流が直したら([twentyhq/twenty#33067](https://github.com/twentyhq/twenty/issues/33067)) |
+| `strategies/microsoft.auth.strategy.js` | ログインの `tenant: 'common'` を doany のテナントの ID に。同期(microsoft-apis-*.strategy)は `common` のまま | 上流がログインのテナントを設定で選べるようにしたら |
+
+- **作り方。** イメージから元を取り出し(`wslc run --rm --entrypoint cat twentycrm/twenty:vX.Y.Z /app/packages/twenty-server/dist/…`)、
+  最小の変更を足す。頭のコメントに版と元の sha256 を書く。`node --check` で確かめる(イメージの中の node で)
+- **元が変わったら起動を止める。** 両方の Pod の initContainer `check-patches` が、イメージの元のファイルを `original.sha256`
+  (patches.yaml)と比べる。違えば Pod は `Init:Error` で止まり、古い版から作ったファイルを新しい版に重ねたまま動くことはない
+- subPath で付けたファイルは ConfigMap を変えても Pod の中は変わらない。Pod は reloader が作り直す(Deployment の annotation)
+
+**版を上げるとき**(Renovate の `twentycrm/twenty` の PR。差し替えがあるあいだは自動マージしない。[renovate.json](../../renovate.json))
+
+1. 新しい版の元のファイルの sha256 を見る(Git Bash なら `MSYS_NO_PATHCONV=1` を付ける):
+   `wslc run --rm --entrypoint sha256sum twentycrm/twenty:vX.Y.Z <上の 2 つのファイルの絶対パス>`
+2. `original.sha256` と同じなら、そのまま上げてよい。PR の中で patches.yaml と JS の頭のコメントの版を直す
+3. 違えば、新しい版の元から作り直す(上の「作り方」)。上流が直していたら、そのファイルの差し替えを外す
+4. 全部外したら、patches.yaml・twenty.yaml の initContainer とマウント・renovate.json の twenty の規則・この節を消す
 
 ## 最初のワークスペース
 
@@ -69,6 +103,7 @@
 ## 気にしておくこと
 
 - **版。** `twentycrm/twenty:vX.Y.Z`。server が起きるたびに DB の移行(`upgrade`)が走る。版を飛ばすと移行が長くなる。
-  上流の Helm chart は古いので使わず、上流の compose(`packages/twenty-docker/docker-compose.yml`)に合わせて書いている
+  上流の Helm chart は古いので使わず、上流の compose(`packages/twenty-docker/docker-compose.yml`)に合わせて書いている。
+  差し替えている JS があるあいだは、上の「差し替えている JS」の手順で上げる
 - **メールは家の中継から送る**(../smtp-relay/。差出人は info@doany.io)。招待のメールや、許可するドメインの確認のメールが届く。
   中継のパスワードは yosegaki と同じ値(`smtp-password`。中継の README「送る側の設定」)

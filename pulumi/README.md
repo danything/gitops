@@ -43,23 +43,72 @@ PR を出せる人は、ワークフローを書き換えて state をいじれ�
 読めるだけで変えられない。書けるのは本人だけ、という前提で受け入れている。
 
 state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレーズで暗号化している。
-**state に入れている秘密は中継 VM の WireGuard の秘密鍵だけ**(secret の config。パスフレーズで暗号化される。下の「中継 VM」)。
-アカウント ID は環境変数で渡す。パスフレーズを失くしても `pulumi stack init` からやり直せる(中継 VM の鍵は作り直して家の側にも入れ直す)。`doany-restic` は `import` で取り込み直される。
+**state に入れている秘密**は、通知の webhook の URL(notifications.ts)と、ゲストのメールアドレス・UPN(entra-guests.ts。config に入れたら)。どれもパスフレーズで暗号化される。
+中継 VM の WireGuard の秘密鍵は VM が最初の起動で作るので、state には無い(下の「鍵」)。
+アカウント ID は環境変数で渡す。パスフレーズの写しは SOPS の `pulumi/passphrase.sops.yaml` にもある(下の「パスフレーズを替える」)。それも失くしたら `pulumi stack init` からやり直す(webhook の URL とゲストの config を入れ直す)。`doany-restic` は `import` で取り込み直される。
 `doany-pulumi` 自体は Pulumi で持っていない(state の置き場を state で持つと鶏卵になる)。
 
 | どこ | 何 |
 | --- | --- |
 | Actions secrets | `PULUMI_BACKEND_URL` / `PULUMI_CONFIG_PASSPHRASE` / `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_NOTIFY_WEBHOOK_URL`(notifications.ts の送り先)/ `MATRIX_SERVER_WEBHOOK_URL`(pulumi.yml の `expiry` の送り先)/ `CLOUDFLARE_ZONE_ID`(dns.ts)/ `PREVIEW_CLOUDFLARE_API_TOKEN` / `PREVIEW_AWS_ACCESS_KEY_ID` / `PREVIEW_AWS_SECRET_ACCESS_KEY` |
 | Environment `pulumi-apply` | `CLOUDFLARE_API_TOKEN` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` |
-| 手元 | パスフレーズの写し `~/.config/doany/pulumi-passphrase` |
+| 手元 | パスフレーズの写し `~/.config/doany/pulumi-passphrase`(tools のコンテナでは `.home/.config/doany/pulumi-passphrase`) |
+| git | 同じパスフレーズを SOPS で [passphrase.sops.yaml](passphrase.sops.yaml)(キー `passphrase`。管理者の age 鍵だけで開ける) |
+
+### パスフレーズを替える
+
+[../.github/workflows/pulumi-rotate-passphrase.yml](../.github/workflows/pulumi-rotate-passphrase.yml)(手で流すだけ)。
+古いパスフレーズは Actions secrets の `PULUMI_CONFIG_PASSPHRASE` にあればよく、手元に要らない。
+中で打つのは `pulumi stack change-secrets-provider passphrase`。**古いものは環境変数 `PULUMI_CONFIG_PASSPHRASE`、新しいものは標準入力の 1 行**
+(CI では対話にならないので 1 行だけ読み、前後の空白を落とす)。`Pulumi.prod.yaml` の `encryptionsalt` と、state の secret(と secure の config)が新しい鍵になる。
+
+1. 新しいパスフレーズを作って写しに置く(表示しない):
+   ```shell
+   tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; head -c 36 /dev/urandom | base64 | tr -d "\n" > ~/.config/doany/pulumi-passphrase'
+   ```
+2. SOPS にも入れてコミットする(平文は `/dev/shm` に置いて消す):
+   ```shell
+   tools/t sh -c 'printf "passphrase: \"%s\"\n" "$(cat ~/.config/doany/pulumi-passphrase)" > /dev/shm/p.yaml &&
+     sops -e --filename-override pulumi/passphrase.sops.yaml /dev/shm/p.yaml > pulumi/passphrase.sops.yaml; rm -f /dev/shm/p.yaml'
+   ```
+3. 持ち主が新しいものを secret に入れる(リポジトリの根で、Git Bash から):
+   `gh secret set NEW_PULUMI_CONFIG_PASSPHRASE --env pulumi-apply -R danything/gitops < .home/.config/doany/pulumi-passphrase`
+4. workflow を流す: `gh workflow run pulumi-rotate-passphrase.yml -R danything/gitops --ref main`。
+   先に古いもので `preview --expect-no-changes` が通ることを見て、替えたあと新しいもので同じ preview が通ることを見る。
+   通ったら `encryptionsalt` を変えたブランチ `pulumi-rotate-passphrase-<run id>` を push して PR を作る
+   (GITHUB_TOKEN で PR を作れない設定なら、Summary に出るリンクから手で開く)。
+   **ここから 6 までは pulumi.yml が落ちる**(state は新しい鍵、main の `encryptionsalt` と `PULUMI_CONFIG_PASSPHRASE` は古いまま)ので続けてする。月曜 4:00 UTC の定期実行に重ねない
+5. **マージする前に** `PULUMI_CONFIG_PASSPHRASE` を同じ値に替える: `gh secret set PULUMI_CONFIG_PASSPHRASE -R danything/gitops < .home/.config/doany/pulumi-passphrase`。
+   (先にマージすると、そのとき走る up が古いパスフレーズで落ちる。落ちたら替えてから re-run すればよい)
+6. PR をマージする(up が走り、差分なしで終わる)
+7. NEW を消す: `gh secret delete NEW_PULUMI_CONFIG_PASSPHRASE --env pulumi-apply -R danything/gitops`
+
+**落ちたら:** 替えたあと(確かめ・push)で落ちると、workflow は退避した state(`pulumi stack export`。runner の中だけで、artifact には上げない)を
+古いパスフレーズで `pulumi stack import` し直し、古い `Pulumi.prod.yaml` で `preview --expect-no-changes` が通るのを見てから落ちる。
+途中で手で止めた(cancel)ときも同じく戻す(ただし止めたあとの猶予は短いので、替えている間は止めない)。
+直して流し直せばよい。それでも戻せなかったら(Summary に「戻せなかった」)、state の `secrets_providers.state.salt` が今の鍵の
+`encryptionsalt` そのものなので、`pulumi stack export` でそれを読み、`Pulumi.prod.yaml` の `encryptionsalt` に書けば、それに合うパスフレーズで開ける。
+
+**写しを失くしたら** SOPS から戻す(管理者の age 鍵が要る。無ければ [../recovery/README.md](../recovery/README.md) の 1 で `sops-age.key.age` から戻す):
+
+```shell
+tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passphrase\"]" pulumi/passphrase.sops.yaml | tr -d "\n" > ~/.config/doany/pulumi-passphrase'
+```
+
+- **SOPS の写しは 2 でコミットした時点から 6 までは、まだ当たっていない新しいもの。** その間に写しを戻すと、今の鍵(古いもの)とは合わない
+- 4〜6 の間は Renovate などの PR の preview も落ちる。終わってから re-run すればよい
+- **R2 の `doany-pulumi` の履歴と退避(`.pulumi/history/`・`.pulumi/backups/`)は古い鍵のまま残る。** 漏れたから替えるときは、そこも古いパスフレーズで開けることを忘れない。
+  2026-12-11 の入れ替えのあとは、一度きりの workflow(#1165)で古い鍵のもの 435 個を消した。Environment `pulumi-apply` の鍵と aws CLI(`--endpoint-url` に R2)で
+  stack prod の `history/`・`backups/`・`prod.json.bak` を読み、salt が今の `encryptionsalt` と違うものと、入れ替えより前の `*.history.json` を
+  dry_run で一覧を見てから消した(`prod.json` は対象外)。次に替えるときも同じ形で、消したあと新しいパスフレーズで `pulumi preview` が通るのを見る
 
 `AWS_*` は state の置き場(R2 の S3 API)のため。**値は同じ API トークンから作る**(R2 の仕様で、
 トークンの ID がアクセスキー、値の sha256 がシークレットになる)。
 
 | トークン(Cloudflare での名前) | 権限 |
 | --- | --- |
-| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + **Cloudflare Tunnel Read**(アカウント。[tunnel.ts](tunnel.ts)。2026-12 に足す)+ doany.io の Zone / DNS / Zone Settings の Read |
-| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + **Cloudflare Tunnel Edit**(アカウント。tunnel.ts。2026-12 に足す)+ doany.io の Zone Read / DNS Write / Zone Settings Write |
+| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + **Cloudflare Tunnel Read**(アカウント。**トンネル `doany` を消したら外す**)+ doany.io の Zone / DNS / Zone Settings の Read |
+| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + **Cloudflare Tunnel Edit**(アカウント。**トンネル `doany` を消してから外す**)+ doany.io の Zone Read / DNS Write / Zone Settings Write |
 
 ## DNS とゾーンの設定
 
@@ -68,7 +117,7 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
   **どちらもここには書かない**(二重に持つと取り合いになる)
-- Cloudflare Tunnel(apex と `*.doany.io` を受ける別の入口)は [tunnel.ts](tunnel.ts)。トンネルの秘密もトークンも state に入れない(Cloudflare に作らせ、読まない)
+- Cloudflare Tunnel(2026-12 に一時使った入口)はやめた。受けの口が無い間は中継 VM(下の「中継 VM」・../docs/relay.md)
 - **ワイルドカードは `_` で始まる名前も拾う。** DKIM(`selector1._domainkey`)などを足すときは、明示のレコードで上書きする
 
 ## Cloudflare の通知
@@ -84,8 +133,11 @@ CI 用のアプリ登録を 2 つに分けてある(R2 の preview / apply と�
 
 | アプリ登録 | 権限 | 入れる GitHub の実行 | ID の置き場 |
 | --- | --- | --- | --- |
-| `gitops pulumi preview (Entra read)` | Microsoft Graph の `Application.Read.All`(読むだけ) | PR、main(週次・手動実行) | リポジトリの Variables `PREVIEW_AZURE_CLIENT_ID` |
-| `gitops pulumi apply (Entra write)` | `Application.ReadWrite.OwnedBy` + **共用のアプリ登録の所有者** | Environment `pulumi-apply` だけ | Environment の Variables `AZURE_CLIENT_ID` |
+| `gitops pulumi preview (Entra read)` | Microsoft Graph の `Application.Read.All`・`User.Read.All`(読むだけ) | PR、main(週次・手動実行) | リポジトリの Variables `PREVIEW_AZURE_CLIENT_ID` |
+| `gitops pulumi apply (Entra write)` | `Application.ReadWrite.OwnedBy` + **共用のアプリ登録の所有者**、`User.Invite.All`・`User.ReadUpdate.All`(ゲスト) | Environment `pulumi-apply` だけ | Environment の Variables `AZURE_CLIENT_ID` |
+
+`User.*` の 3 つ(下の「ゲスト」)は **Pulumi の外で付けて、管理者の同意も済ませてある**(entra-ci.ts は信頼の設定しか持たない)。
+user を消す権限(`User.ReadWrite.All` など)は付けていない。
 
 **フェデレーションの subject は番号入りの形**(`repo:danything@143234231/gitops@1311609465:pull_request` など)。
 このリポジトリは「変わらない subject」(`use_immutable_subject`)を使っていて、組織やリポジトリの名前が変わっても
@@ -98,6 +150,33 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 持っているのは**リダイレクト URI の一覧**と**アプリロール Admins の定義**(entra.ts)と、**CI 用のアプリ登録 2 つの信頼の設定**(entra-ci.ts。
 消せないよう protect)。クライアントシークレット・
 ロールの割り当ては Pulumi の外(`docs/entra.md`)。手元で流すときは `az login` のログインがそのまま使われる。
+
+### ゲスト
+
+[entra-guests.ts](entra-guests.ts)。B2B のゲスト(Gmail などの外の人)の **UPN** と、まだ居ない人の**招待**。
+
+- **UPN は `guest.<IdP>.<名前>@doany.io`**(`<名前>` はメールの @ より前、`<IdP>` は省けばメールのドメインの最初の段。gmail.com なら `gmail`)。
+  Twenty は UPN をメールアドレスとして使い、許可したドメイン `doany.io` の人を入れる(../deploy/twenty/README.md「誰が入れるか」)ので、
+  招いたままの `…#EXT#@….onmicrosoft.com` では入れない。azuread には既存の user の UPN を変えるリソースが無いので、
+  Terraform の [microsoft/msgraph](https://github.com/microsoft/terraform-provider-msgraph) の `update_resource` で
+  `PATCH /users/{id}` する(NetBird と同じく `Pulumi.yaml` の `packages` で包む。SDK は `pulumi install` が作る)
+- **`objectId` が無い人だけ招く**(`azuread.Invitation`。招待のメールの戻り先は `https://myapps.microsoft.com`)。画面で招いた人は `objectId` を書く
+- **消さない。** 一覧から外しても user は残る(招待は `retainOnDelete`、`update_resource` は消しても何もしない)。消す権限も無い。消すときは画面で
+- **UPN の正は config。** 画面で UPN を変えたら config も直す(そのままだと次の up で config の形に戻る)
+
+**一覧は stack の secret の config `guests` に持つ**(メールアドレスを公開のリポジトリに書かない)。未設定なら空で、何も作らない。
+1 人は `key`(リソースの名前。`g1` など。変えると作り直しになる)・`email`・`objectId`(もう居る人だけ)・`idp`(省ける)。
+入れるのは持ち主が手元で(パスフレーズが要る)。
+
+```shell
+pulumi config set --secret --path 'guests[0].key' g1
+pulumi config set --secret --path 'guests[0].email' someone@gmail.com
+pulumi config set --secret --path 'guests[0].objectId' 00000000-0000-0000-0000-000000000000  # もう居る人だけ
+pulumi preview   # 居る人は UPN の update_resource だけ、新しい人は Invitation も増える
+```
+
+**どの値にも `--secret` を付ける。** `--path` では値ごとに暗号化されるので、付け忘れた値は Pulumi.prod.yaml に平文で残り、公開される。
+Pulumi.prod.yaml の差分をコミットして PR を出すと、preview が PR に出て、マージで up される。
 
 ## NetBird
 
@@ -131,19 +210,18 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 ## 中継 VM
 
 [azure.ts](azure.ts)。家の回線が CGNAT(楽天モバイル)の間、直接つなぐ名前(`home.doany.io` への CNAME)を受ける Azure の VM
-(Japan East・`Standard_B2pts_v2`・Debian 13 arm64。サブスクリプションも Alias で作る)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
+(Japan East・`Standard_B2pts_v2`・Azure Linux 4 arm64。サブスクリプションは汎用の doa)。公開 IP(Standard・静的の v4 と v6)で受けて、nftables で DNAT と SNAT をし、
 家(ノード main)が張りに来る素の WireGuard で渡す。**NetBird は使わない**(nb がこの入口の向こうにいる)。
 切り替えの手順・確かめ方・戻し方は [../docs/relay.md](../docs/relay.md)。
 
 | config(`doany-cloudflare:`) | 中身 |
 | --- | --- |
-| `relaySubscription` | `true` でサブスクリプション(Alias `doa-relay`)と CI への RBAC を作る。既定 `false`。**最初は bootstrap-azure.sh が手元で当てる**(下の「サブスクリプションと CI の権限」) |
-| `relayBillingProfile` / `relayInvoiceSection` | Doa の MCA の billing profile と invoice section(表示名はどちらも「Doa」)の ID。今はプレースホルダー。bootstrap-azure.sh が引いて入れる |
-| `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID。bootstrap-azure.sh が入れる |
+| `relaySubscription` | `true` で CI への RBAC(ロールと割り当て)を import して持つ(下の「サブスクリプションと CI の権限」) |
+| `azureSubscriptionId` | Azure のサブスクリプション doa の ID(中継以外にも使う)(bootstrap-azure.sh で作った) |
+| `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID |
 | `relay` | `true` で VM 一式を作る(`relaySubscription` も要る)。既定 `false`(azure-native も呼ばない。preview が通る) |
 | `home` | `home.doany.io` の A / AAAA を持つもの。`ddns`(既定。cloudflare-ddns)か `relay`(VM の公開 IP を dns.ts が書く) |
-| `relayWireguardPrivateKey` | **secret。** VM の WireGuard の秘密鍵 |
-| `relayHomePublicKey` | 家の側の WireGuard の公開鍵(秘密鍵は `bootstrap/talos.sops.yaml` の `WireguardConfig`) |
+| `relayHomePublicKey` | 家の側の WireGuard の公開鍵(秘密鍵は下の「鍵」) |
 | `relaySshPublicKey` | VM の `doany` の SSH 公開鍵。22 は NSG でも VM の nftables でも外に開けていない(wg の中からだけ) |
 
 - 受けるのは WireGuard(UDP 51820)と、DNAT する TCP 443・853・8443、UDP 443・853・8443-8446 だけ。3129 と 6443 は出さない
@@ -153,59 +231,35 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 - **cloud-init(`customData`)を変えると VM は作り直し。** 公開 IP は別のリソースで `protect` 付きなので残る
 - 版: `@pulumi/azure-native` は `@pulumi/azure-native/{compute,network,resources,subscription,authorization}` をモジュールごとに読む(ルートから読むと全サービスを読む)
 
-### 鍵と config を入れる(持ち主の作業)
+### 鍵
 
-鍵は手元のコンテナ(`tools/t.ps1 bash`)の `/dev/shm` で作り、**表示もコミットもしない**。WireGuard の鍵は X25519 の生の 32 バイトの base64 なので openssl で作れる:
+- **VM の WireGuard の秘密鍵は VM が最初の起動で作る**(cloud-init の runcmd で `/etc/wireguard/private.key`)。Pulumi にも customData にも入れない。
+  VM を作り直すと鍵が変わるので、家の peer(`bootstrap/talos.sops.yaml` の `WireguardConfig` の `peers[].publicKey`)も直す。公開鍵の読み方:
+  `az vm run-command invoke -g doany-relay -n relay --command-id RunShellScript --scripts "wg show wg0 public-key"`
+- 家の側の鍵は手元のコンテナで作った(2026-12-10)。秘密鍵は `.home/.config/doany/wg-home.key`(git の外。表示しない)。
+  Talos に入れるときに `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に写し、ファイルは消す。公開鍵が `relayHomePublicKey`
+- SSH の鍵は `.home/.ssh/relay_ed25519`(git の外)。公開鍵が `relaySshPublicKey`。22 は wg の中からだけ
 
-```shell
-cd /dev/shm && umask 077
-for n in vm home; do
-  openssl genpkey -algorithm X25519 -outform DER -out $n.der
-  tail -c 32 $n.der | base64 > $n.key                                             # 秘密鍵
-  openssl pkey -inform DER -in $n.der -pubout -outform DER | tail -c 32 | base64 > $n.pub   # 公開鍵
-done
-cd /repo/pulumi   # pulumi login と PULUMI_CONFIG_PASSPHRASE_FILE は上の「手元で流す」
-pulumi config set --stack prod --secret relayWireguardPrivateKey < /dev/shm/vm.key
-pulumi config set --stack prod relayHomePublicKey "$(cat /dev/shm/home.pub)"
-pulumi config set --stack prod relaySshPublicKey "$(cat ~/.ssh/id_ed25519.pub)"   # 無ければ ssh-keygen -t ed25519
-cat /dev/shm/vm.pub    # 公開鍵は見てよい。bootstrap/talos.sops.yaml の WireguardConfig の peers[].publicKey に
-```
+### サブスクリプションと CI の権限(持ち主が az で作った)
 
-家の側の秘密鍵(`/dev/shm/home.key`)は `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に入れる。
-終わったら `rm /dev/shm/vm.* /dev/shm/home.*`(コンテナを抜ければ消える)。
+Azure のサブスクリプション **doa**(汎用。Alias の名前は `doa-relay`)(`da9443de-6e7b-4e18-861c-404f083451f6`)は、Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の
+billing profile と invoice section「Doa」の下に、持ち主(info@doany.io)が Alias で作った(2026-12-10。従量課金)。
+**サブスクリプションと CI の権限は Pulumi の外**([bootstrap-azure.sh](bootstrap-azure.sh)、az だけ)。Pulumi は `azureSubscriptionId` を受け取り、
+ロールと割り当ては `import` して持つ(CI は Microsoft.Authorization を読むだけなので、書き換えられない)。
 
-### サブスクリプションと CI の権限(最初の 1 回は持ち主)
+| 誰に | 何を |
+| --- | --- |
+| 持ち主(info@doany.io) | 請求アカウントの所有者。Alias を作ったのでサブスクリプションの Owner |
+| apply 用のアプリ | サブスクリプションの VM まわりだけのロール `gitops pulumi relay`(リソースグループ・VNet・NSG・公開 IP・NIC・VM・ディスクと、読むだけの `Microsoft.Authorization/*/read`) |
+| preview 用のアプリ | サブスクリプションの Reader |
 
-サブスクリプションは Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の、billing profile と invoice section「Doa」の下に
-**Alias(`azure-native:subscription:Alias`)で作る**(従量課金。12 か月の無料枠は無料アカウントのもので、ここには無い)。
-VM などはその `subscriptionId` を持つ provider で作る。
+CI に請求のロール(Azure subscription creator)は付けない。サブスクリプションを増やせるのは持ち主だけ。
 
-| 誰に | 何を | どこで付けるか |
-| --- | --- | --- |
-| 持ち主(info@doany.io) | 請求アカウントの所有者(今あるもの)。Alias を作った人は新しいサブスクリプションの Owner になる(**要検証**) | — |
-| apply 用のアプリ | invoice section の **Azure subscription creator**(Alias を作り直すときに要る。CI が Doa の請求でサブスクリプションを増やせるようになる) | **Pulumi では付けられない。** MCA の invoice section の請求のロールは `POST …/invoiceSections/{id}/createBillingRoleAssignment` だけで、azure-native の billing の role assignment のリソース(`BillingRoleAssignmentByBillingAccount` など)は EA 用。bootstrap-azure.sh が `az rest` で付ける(ポータルなら「コストの管理と請求」→ invoice section →「アクセス制御 (IAM)」。アプリを選べるかは**要検証**) |
-| apply 用のアプリ | サブスクリプションの VM まわりだけのロール `gitops pulumi relay`(リソースグループ・VNet・NSG・公開 IP・NIC・VM・ディスクと、読むだけの `Microsoft.Authorization/*/read`) | azure.ts(`RoleDefinition` / `RoleAssignment`)。最初は持ち主が Owner として当てる。CI は自分のロールを書き換えられない |
-| preview 用のアプリ | サブスクリプションの Reader | azure.ts |
+作り直す・権限を直すときは、tools/ のコンテナの中で `tools/t sh pulumi/bootstrap-azure.sh <apply のクライアント ID> <preview のクライアント ID>`
+(`az login --use-device-code`。コードは持ち主がブラウザで入れ、確認の画面は「続行」)。名前を決めて PUT するので、もう一度流しても同じものになる。
+ロールの中身を変えるときは azure.ts と bootstrap-azure.sh の両方を変える(違うと import が通らない)。**終わったら `tools/t az logout`。**
 
-**最初の 1 回**は [bootstrap-azure.sh](bootstrap-azure.sh) を tools/ のコンテナの中で流す(az は tools/Dockerfile に入っている。ホストには何も入れない)。
-中身: `az login --use-device-code`(コードは持ち主がブラウザで入れる)→ billing profile と invoice section の ID を表示名「Doa」で引く →
-CI のアプリの service principal のオブジェクト ID を引く → Azure subscription creator を付ける → `pulumi config set` →
-`pulumi up --target`(Alias・provider・ロール・割り当ての 5 つだけ。Cloudflare・Entra・NetBird・R2 は対象にしない)→ `az provider register`(Compute・Network)。
-要るもの(state の backend・パスフレーズ・環境変数)はスクリプトの先頭に書いてある。**終わったら `az logout`。**
-`Pulumi.prod.yaml` の変更は PR にしてマージし、preview で差分が無いのを見る。**2 回目からは CI(OIDC)が当てる。**
-
-billing profile と invoice section の ID を手で見るなら(`az login` のあと):
-
-```shell
-BA=17a9c70f-396d-5e6c-623a-bab6e90a47cf:ceb4ed9b-8ed3-4169-803a-75df8c52fcee_2019-05-31
-az rest --method get --url "https://management.azure.com/providers/Microsoft.Billing/billingAccounts/$BA/billingProfiles?api-version=2024-04-01" \
-  --query "value[].{name:name, displayName:properties.displayName}" -o table
-az rest --method get --url "https://management.azure.com/providers/Microsoft.Billing/billingAccounts/$BA/billingProfiles/<billing profile>/invoiceSections?api-version=2024-04-01" \
-  --query "value[].{name:name, displayName:properties.displayName}" -o table
-```
-
-- **Alias を消してもサブスクリプションは消えない**(解約はポータルから)。作り直すと別のサブスクリプションになるので `protect`
-- 要検証: サブスクリプションの無いログインで azure-native の既定の provider が Alias を作れるか、CI の preview(Reader)が週次の refresh で Alias を読めるか
+- **Alias を消してもサブスクリプションは消えない**(解約はポータルから)
 
 ## 手元で流す
 

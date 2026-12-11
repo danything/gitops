@@ -11,3 +11,10 @@ packages:
     parameters:
       - netbirdio/netbird
       - 0.0.11
+  # Entra の B2B ゲストの UPN を PATCH する(entra-guests.ts。azuread では既存の user の UPN を変えられない)
+  msgraph:
+    source: terraform-provider
+    version: 1.5.1
+    parameters:
+      - microsoft/msgraph
+      - 0.6.0

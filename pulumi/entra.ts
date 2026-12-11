@@ -16,12 +16,11 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["fj.doany.io", "/user/oauth2/entra/callback", "Forgejo"],
   ["h.doany.io", "/oidc-callback", "Headlamp"],
   ["hl.doany.io", "/oauth2/callback", "Hubble の前段(oauth2-proxy)"],
-  // 古い unstable のパス。新しいパス (/_tuwunel/sso/callback/) でログインできたのを確かめてから消す
-  ["m.doany.io", "/_matrix/client/unstable/login/sso/callback/b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e", "Matrix(Tuwunel)"],
   ["m.doany.io", "/_tuwunel/sso/callback/b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e", "Matrix(Tuwunel)"],
   ["md.doany.io", "/callback", "mado(deploy/mado/)"],
   ["nb.doany.io", "/oauth2/callback", "NetBird"],
   ["nb.doany.io", "/oauth2/logout/callback", "NetBird(ログアウト)"],
+  ["ry.doany.io", "/api/auth/callback/microsoft-entra-id", "Rallly(deploy/rallly/)"],
   ["s.doany.io", "/auth/callback", "sonae(地震情報。danything/sonae)"],
   ["yk.doany.io", "/admin/callback", "yosegaki の管理画面"],
 ];

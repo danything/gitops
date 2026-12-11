@@ -1,15 +1,43 @@
-encryptionsalt: v1:wMfIR62sWdM=:v1:7joOT067rDGfKKNA:jjLhAEM8SMyX7+0ckCN9LhtuasYXZw==
+encryptionsalt: v1:IcTUxQDr9tc=:v1:XVJkSxnZyMMU2i7m:8MGA9NLYv7OaQ+5b6VkYPy0GlZig+A==
 config:
-  # 公開の Web(apex と *.doany.io)の入口。direct(家の IP)か tunnel(Cloudflare Tunnel)。docs/router.md「入口を切り替える」
-  doany-cloudflare:ingress: tunnel
   # 家の入口の中継 VM(azure.ts。Azure。../docs/relay.md、README.md「中継 VM」)。
-  # relaySubscription: サブスクリプション(MCA の Alias)と CI への RBAC。最初の 1 回は bootstrap-azure.sh が true にして手元で当てる
-  doany-cloudflare:relaySubscription: "false"
-  # Doa の billing profile と invoice section(表示名はどちらも「Doa」)の ID。取り方は README.md「中継 VM」。今はプレースホルダー
-  doany-cloudflare:relayBillingProfile: "<billing profile の ID>"
-  doany-cloudflare:relayInvoiceSection: "<invoice section の ID>"
-  # relay: VM 一式。true にするときは relayWireguardPrivateKey(secret)・relayHomePublicKey・relaySshPublicKey も要る
-  doany-cloudflare:relay: "false"
+  # relaySubscription: CI への RBAC(ロールと割り当て)を import して持つ。サブスクリプションと RBAC は bootstrap-azure.sh(az)で作った
+  doany-cloudflare:relaySubscription: "true"
+  # Azure のサブスクリプション doa(Doa の MCA。中継以外にも使う。Alias の名前は doa-relay のまま。Doa の billing profile と invoice section の下、Production)
+  doany-cloudflare:azureSubscriptionId: da9443de-6e7b-4e18-861c-404f083451f6
+  # CI のアプリ登録(entra-ci.ts)の service principal のオブジェクト ID。apply 用と preview 用
+  doany-cloudflare:relayApplyPrincipalId: 7d33dc7d-8a60-4f90-86d8-b22405da8972
+  doany-cloudflare:relayPreviewPrincipalId: 287c5bd9-d713-4221-b359-0f9e5d5d4202
+  # relay: VM 一式(VM の wg の秘密鍵は VM が作る。README.md「鍵」)
+  doany-cloudflare:relay: "true"
+  # 家の側の WireGuard の公開鍵と、VM の doany の SSH 公開鍵(どちらも秘密鍵は .home の中)
+  doany-cloudflare:relayHomePublicKey: q75aY5GYDslqg4Jmci5xKeip2WgdYA/KnJAtKA/NyGc=
+  doany-cloudflare:relaySshPublicKey: ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICe+8NnJJmCHA/aTMyBUbcfbBjsbkcJNW9OW9U+9MNFK doany-relay
   # home.doany.io の A / AAAA を誰が持つか。ddns(cloudflare-ddns)か relay(中継 VM の公開 IP。dns.ts)。
   # relay にする PR で deploy/cloudflare-ddns も外す(../docs/relay.md「DNS を切り替える」)
-  doany-cloudflare:home: ddns
+  doany-cloudflare:home: relay
+  doany-cloudflare:guests:
+    - key:
+        secure: v1:nDKmKzo4aC/V0l6D:oHvdl3Fj+P5meTdoEUWkLyeq
+      email:
+        secure: v1:XkphJfVqFW06f1H4:CtWWCwP4BdZ/mpXbGXIna2yHOMcEEQVLSPX40lzt7pI=
+      objectId:
+        secure: v1:LjxIjGR2hiHFsSuO:Nr3IQS/Q09+p71uV2wnY9alYaEEvIC8xf32lzniVXV8VmOSfQWm6bO2DXEGTg6UkqB1A3g==
+    - key:
+        secure: v1:BS6R+PFA2g5tei3l:8UCcT4FYRlKvjUQH9Myj501n
+      email:
+        secure: v1:9oN2IsmJRxNri+1f:HcGhlC5uWovDIs/xQzoKwOm6K9mg5jSsC2PH5UfXG/W+tZ9rgQg=
+      objectId:
+        secure: v1:PzHLRtEY5qYYuMqE:MwgWO81NmY2tQtdTbzrGtIROM5/ghtH9qxXiiyt/OYw6je5A1G8yuvZzaz9neyr5Y10LwQ==
+    - key:
+        secure: v1:yydnu3Ofzoh4RPh1:KqOkxFVuXrSK2d/c+EA9xmxR
+      email:
+        secure: v1:cJ6gP5hD+sc/9ib2:qtdBkCOuTnKiHk2DfAbZS22xiqbr9N88TqSmp3Rk06JMW/CNTndJpEtI
+      objectId:
+        secure: v1:UCAZoeCJxTM1GIuQ:svctM0DyfL1c0gaF0hK8QlD0jul1eN8+pI222D9tp78+gCZ4pJltFoclCxkreNNkbIv4RA==
+    - key:
+        secure: v1:Ua80FWgwNNyhmHKo:LTt01bwHVIK/BVIq1x9gb/Tj
+      email:
+        secure: v1:lhYlUjT1nNm3lLC0:1ZW+p+rj4wpVG8wI8Tod5LuqvYKB8BTvzlPtY/qIirtQ
+      objectId:
+        secure: v1:od2BVjRsmwoUynfR:Z1woE34eePfc3aYIqluZzKom8XGV3yLzsKki4O/1YcwxaxMS2CoyQwHf5SZW5aAeHL65Zg==
