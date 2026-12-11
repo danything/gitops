@@ -106,13 +106,13 @@ spec:
               mountPath: /var/lib/netbird
             - name: config
               mountPath: /etc/netbird
-      volumes:
-        - name: data
             # 起動のときに一時ファイルを作って消す
             - name: tmp
               mountPath: /tmp
             - name: var-tmp
               mountPath: /var/tmp
+      volumes:
+        - name: data
           persistentVolumeClaim:
             claimName: netbird-data
         - name: tpl
