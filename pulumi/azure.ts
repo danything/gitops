@@ -246,17 +246,12 @@ function createRelay(opts: pulumi.CustomResourceOptions): [pulumi.Output<string>
         linuxConfiguration: {
           disablePasswordAuthentication: true,
           ssh: { publicKeys: [{ path: "/home/doany/.ssh/authorized_keys", keyData: sshPublicKey }] },
-          // Run Command・VMAccess(serial console のパスワード)・自動パッチは waagent が要る
+          // Run Command・VMAccess(serial console のパスワード)は waagent が要る
           provisionVMAgent: true,
-          // Azure の自動パッチ(azurelinux-4 の 4-arm64 は対象)。入るのは Critical と Security だけで、月 1 回の配布を
-          // VM の off-peak の時間に入れる。ほかの更新は VM の中の dnf5-automatic が毎日入れる(renderCloudInit)。
-          // 評価も Azure に任せる(数日おき。結果はポータルと Resource Graph で見える)
-          // https://learn.microsoft.com/en-us/azure/virtual-machines/automatic-vm-guest-patching
-          patchSettings: {
-            patchMode: "AutomaticByPlatform",
-            assessmentMode: "AutomaticByPlatform",
-            automaticByPlatformSettings: { rebootSetting: "IfRequired" },
-          },
+          // Azure の自動パッチ(patchMode / assessmentMode: AutomaticByPlatform)は使わない。文書の対象の表には
+          // azurelinux-4 の 4-arm64 があるが、2026-12-11 の作成で「The selected VM image is not supported for VM Guest
+          // patch operations」と断られた(表の publisher は Microsoft、Marketplace は microsoftazurelinux)。
+          // 更新は VM の中の dnf5-automatic が全部のパッケージを毎日入れる(renderCloudInit)
         },
       },
       networkProfile: { networkInterfaces: [{ id: nic.id, primary: true }] },
@@ -357,7 +352,7 @@ net.ipv6.conf.all.forwarding = 1
 IPv6AcceptRA=yes
 `;
 
-  // 全部のパッケージの更新を毎日入れる(Azure の自動パッチは Critical と Security を月 1 回だけ)。
+  // 全部のパッケージの更新を毎日入れる(Azure の自動パッチはこのイメージで断られたので、これだけが頼り)。
   // 要るときだけ再起動する(shutdown -r +5)
   const automatic = `[commands]
 apply_updates = yes
