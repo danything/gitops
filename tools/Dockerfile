@@ -79,6 +79,8 @@ COPY --chmod=755 creds.sh /usr/local/bin/creds.sh
 RUN for t in kubectl talosctl helm; do ln -s creds.sh "/usr/local/bin/$t"; done
 
 WORKDIR /repo
-# root で動かさない。/repo は Windows のファイルで持ち主が root に見えるので、git の持ち主の確認を外す
 RUN git config --system safe.directory /repo
-USER node
+# root で動かす。.home/(helm・kube の設定)はこれまで root で書いたもので、wslc では root の持ち物になり、ほかの uid から書けない
+# (node にしたら helm が repositories.lock を開けず、bootstrap/render.sh が止まった)。手元で使う道具でクラスタには載らない
+# trivy:ignore:DS-0002
+USER root
