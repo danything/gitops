@@ -1,4 +1,4 @@
-# Rallly(ch.doany.io、日程調整)。候補日を出し、相手はアカウント無しで ○△× を付ける。決まった日は参加者にカレンダーの招待で送る。
+# Rallly(ry.doany.io、日程調整)。候補日を出し、相手はアカウント無しで ○△× を付ける。決まった日は参加者にカレンダーの招待で送る。
 # ライセンスキー無し(登録したユーザー 1 人まで。ゲストは数えない。README「ライセンス」)なので、入れるのは ALLOWED_EMAILS の 1 人だけ。
 # 画像のアップロード(S3)は使わない(無くても動く。プロフィールの画像が置けないだけ)。DB の移行は起動のたびに docker-start.sh が流す。
 apiVersion: v1
@@ -49,7 +49,7 @@ spec:
             - containerPort: 3000
           env:
             - name: NEXT_PUBLIC_BASE_URL
-              value: https://ch.doany.io
+              value: https://ry.doany.io
             - name: POSTGRES_PASSWORD
               valueFrom:
                 secretKeyRef: {name: rallly, key: postgres-password}
@@ -62,9 +62,20 @@ spec:
               value: info@doany.io
             - name: INITIAL_ADMIN_EMAIL
               value: info@doany.io
+            # Microsoft でサインイン。共用のアプリ登録(pulumi/entra.ts)。シークレットは deploy/auth と同じ値
+            - name: MICROSOFT_TENANT_ID
+              value: 22ac977d-b140-4dc8-8150-90d645d3475b
+            - name: MICROSOFT_CLIENT_ID
+              value: b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e
+            - name: MICROSOFT_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: rallly, key: microsoft-client-secret}
             # 登録とログインは持ち主だけ。ゲストの投票はこれに関係なくできる
             - name: ALLOWED_EMAILS
               value: info@doany.io
+            # ログインは Microsoft だけ(メールのワンタイムコードを切る)
+            - name: EMAIL_LOGIN_ENABLED
+              value: "false"
             # メールは家のクラスタの中継(deploy/smtp-relay)から info@doany.io として送る。中継は TLS なし
             - name: SMTP_HOST
               value: smtp-relay.smtp-relay.svc
