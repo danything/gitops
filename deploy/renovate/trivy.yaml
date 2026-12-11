@@ -18,55 +18,22 @@ metadata:
   name: trivy-scripts
   namespace: renovate
 data:
-  # 動いているイメージの issue から外すもの: どれも最新の版で上流の修正待ち(Renovate が版を上げる)。期限は付けない。
-  # image はタグ抜き(issue の表のイメージ名)。tags は確かめた版で、それ以外の版になると外さない(上げても直らなかったものがまた出る)
+  # 動いているイメージの issue から外すもの。image はタグ抜き(issue の表のイメージ名)
   image-ignore.mjs: |
-    const TAR = ["CVE-2026-140118", "CVE-2026-140119", "CVE-2026-140229", "CVE-2026-140230", "CVE-2026-140231",
-      "CVE-2026-140234", "CVE-2026-140235", "CVE-2026-140236", "CVE-2026-140238", "CVE-2026-140239", "CVE-2026-140240",
-      "CVE-2026-140241", "CVE-2026-140242", "CVE-2026-140244", "CVE-2026-140245", "CVE-2026-140246", "CVE-2026-140247",
-      "CVE-2026-140248", "CVE-2026-140249", "CVE-2026-140250", "CVE-2026-140251", "CVE-2026-140252"];
+    // 上流待ちで外すもの。第三者のイメージは、一番新しい版かどうかを scan.mjs が見て自動で外すので、ここには
+    // 比べられないもの(自前のイメージと、タグにコミットの入ったもの)だけを書く。tags を書くとそのタグのときだけ外す
     const GLIBC = "CVE-2026-136270";
     export default [
       {
-        image: "ghcr.io/renovatebot/renovate",
-        // 45.28.5 は前の版のレポート(作り直されるまで残る)
-        tags: ["45.28.5", "45.29.1"],
-        ids: TAR,
-        why: "tar 7.5.24(node-gyp 13.1.0 経由)。node-gyp 13.2.0 で直る https://github.com/nodejs/node-gyp/pull/3395",
+        image: "ghcr.io/danything/blog",
+        ids: ["CVE-2026-116591"],
+        why: "中の Caddy v2.11.9 の klauspost/compress 1.20.1。上流の master で直った(caddyserver/caddy#8368)。次のリリースで Renovate が digest を上げる",
       },
       {
-        image: "index.docker.io/lukevella/rallly",
-        tags: ["4.17.3"],
-        ids: [...TAR, "CVE-2026-102276", "CVE-2026-102278", "CVE-2026-109383", "CVE-2026-109869", "CVE-2026-121707",
-          "CVE-2026-19534", "CVE-2026-87018"],
-        why: "npm の tar・undici・effect・brace-expansion。上流の main の lock もまだ直っていない",
-      },
-      {
-        image: "index.docker.io/netbirdio/netbird-server",
-        tags: ["0.85.0"],
-        ids: ["CVE-2026-116587", "CVE-2026-116591", "CVE-2026-135388", "CVE-2026-135389", "CVE-2026-135390",
-          "CVE-2026-135392", GLIBC],
-        why: "go-jose・klauspost/compress・pion/dtls・glibc https://github.com/netbirdio/netbird/issues/5999 https://github.com/netbirdio/netbird/issues/8794",
-      },
-      {
-        image: "quay.io/cilium/cilium",
-        tags: ["v1.20.5"],
+        image: "quay.io/cilium/cilium-envoy",
+        tags: ["v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359"],
         ids: [GLIBC],
-        why: "glibc(Ubuntu 26.04)。次のパッチ版の作り直し待ち",
-      },
-      {
-        image: "quay.io/argoproj/argocd",
-        // v3.6.4 は前の版のレポート(作り直されるまで残る)
-        tags: ["v3.6.4", "v3.6.6"],
-        ids: ["CVE-2026-116591", GLIBC],
-        why: "klauspost/compress 1.19.1 が同梱のバイナリに残る(本体の go.mod は 1.20.2)。glibc は v3.6.6 で直った",
-      },
-      {
-        image: "ghcr.io/rybbit-io/rybbit-client",
-        tags: ["v2.10.0"],
-        ids: [...TAR, "CVE-2026-102276", "CVE-2026-102278", "CVE-2026-109383", "CVE-2026-109869", "CVE-2026-19534",
-          "CVE-2026-87018"],
-        why: "npm の tar・undici・brace-expansion。undici・brace-expansion は上流の master の lock で直っている(次のリリース待ち)",
+        why: "glibc(Ubuntu 24.04)。版は cilium v1.20.5 が決める(cilium は最新)",
       },
     ];
   scan.mjs: |
@@ -247,6 +214,42 @@ data:
     // 動いているイメージ: Trivy Operator の VulnerabilityReport(コンテナごと)を読み、イメージごとにまとめて gitops の issue に書く。
     // 数が多い(OS のパッケージの MEDIUM 以下が数千件)ので、表と知らせは HIGH 以上で直った版があるものだけ。全部の件数はイメージの表に出す
     const K8S = "/var/run/secrets/kubernetes.io/serviceaccount";
+
+    // タグ一覧(OCI の /v2/<repo>/tags/list)。認証は 401 の WWW-Authenticate に書かれた所から匿名のトークンを取る。1 つが詰まっても全体を止めないよう 30 秒で切る
+    const REGISTRY = { "index.docker.io": "registry-1.docker.io", "mirror.gcr.io": "registry-1.docker.io" };
+    async function tagList(server, repo) {
+      const host = REGISTRY[server] ?? server;
+      let url = `https://${host}/v2/${repo}/tags/list?n=1000`, auth;
+      const tags = [];
+      for (let i = 0; url && i < 50; i++) {
+        let r = await fetch(url, { headers: auth ? { Authorization: auth } : {}, signal: AbortSignal.timeout(30e3) });
+        const www = r.status === 401 && r.headers.get("www-authenticate");
+        if (www) {
+          const p = Object.fromEntries([...www.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
+          const q = new URLSearchParams({ service: p.service ?? "", scope: p.scope ?? `repository:${repo}:pull` });
+          const t = await (await fetch(`${p.realm}?${q}`, { signal: AbortSignal.timeout(30e3) })).json();
+          auth = `Bearer ${t.token ?? t.access_token}`;
+          r = await fetch(url, { headers: { Authorization: auth }, signal: AbortSignal.timeout(30e3) });
+        }
+        if (!r.ok) throw new Error(`${host}/${repo} のタグ: ${r.status}`);
+        tags.push(...((await r.json()).tags ?? []));
+        const next = r.headers.get("link")?.match(/<([^>]+)>/)?.[1];
+        url = next && new URL(next, `https://${host}`).href;
+      }
+      return tags;
+    }
+    // 版の形(数字以外の部分。v1.2.3-alpine なら v#.#.#-alpine)が同じで、メジャーが同じタグのうち一番新しいもの。
+    // 数字の無いタグ(自前のイメージのコミット SHA など)と、一覧に今のタグが無いときは比べられないので null
+    const nums = (t) => t.match(/\d+/g)?.map(Number);
+    const shape = (t) => t.replace(/\d+/g, "#");
+    function newerTag(tag, tags) {
+      const a = nums(tag);
+      if (!a || /[0-9a-f]{12}/.test(tag) || !tags.includes(tag)) return null;
+      const cmp = (x, y) => x.map((n, i) => n - y[i]).find((d) => d) ?? 0;
+      return tags.filter((t) => shape(t) === shape(tag) && nums(t)[0] === a[0] && cmp(nums(t), a) > 0)
+        .sort((x, y) => cmp(nums(y), nums(x)))[0] ?? false;
+    }
+
     async function runningImages() {
       const r = await fetch("https://kubernetes.default.svc/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", {
         headers: { Authorization: `Bearer ${readFileSync(`${K8S}/token`, "utf8")}` },
@@ -261,15 +264,32 @@ data:
         images.set(id, img);
       }
       const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
-      // 上流待ちで外すもの(image-ignore.mjs)。確かめたタグのときだけ外す(版が上がっても直らなければまた出る)
+      // 上流の新しい版。同じメジャーにもっと新しいタグがあれば版上げ漏れ(Renovate が追えていない所も含む)、
+      // 一番新しければ上流待ちとして数えない。自前のイメージ(直すのはこちら)と、比べられないもの・取れなかったものは数える
+      for (const img of all) {
+        const tag = img.rep.artifact.tag;
+        img.newer = null;
+        if (tag && !img.repo.startsWith("ghcr.io/danything/")) {
+          try {
+            img.newer = newerTag(tag, await tagList(img.rep.registry.server, img.rep.artifact.repository));
+          } catch (e) {
+            console.error(`${img.name}: ${e.message}`);
+          }
+        }
+      }
+      // 自前のイメージの上流待ち(image-ignore.mjs)。tags を書いたものはそのタグのときだけ外す
       const ignored = (img, id) =>
-        IMAGE_IGNORE.some((e) => e.image === img.repo && e.tags.includes(img.rep.artifact.tag) && e.ids.includes(id));
-      const hidden = new Set();
+        IMAGE_IGNORE.some((e) => e.image === img.repo && (!e.tags || e.tags.includes(img.rep.artifact.tag)) && e.ids.includes(id));
+      const hidden = new Set(), waiting = new Map();
       const vulns = all.flatMap((img) =>
         img.rep.vulnerabilities
           // 直った版が無いものは除く。Operator も ignoreUnfixed で載せないが、それより前のレポートは作り直されるまで残る
           .filter((v) => ["CRITICAL", "HIGH"].includes(v.severity) && v.fixedVersion)
           .filter((v) => {
+            if (img.newer === false) {
+              waiting.set(img.name, (waiting.get(img.name) ?? 0) + 1);
+              return false;
+            }
             if (!ignored(img, v.vulnerabilityID)) return true;
             hidden.add(`${img.repo}:${v.vulnerabilityID}`);
             return false;
@@ -286,10 +306,11 @@ data:
         IMG_MARK,
         `毎日 Trivy が書き換える(deploy/renovate/trivy.yaml)。元は Trivy Operator の VulnerabilityReport(../trivy-operator/)。HIGH 以上が 0 件になると閉じる。`,
         `\n## イメージ(${all.length})\n`,
-        table("| イメージ | 使っているところ | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- |", all, (img) =>
-          `| ${cell(img.name)} | ${cell([...img.users].join(", "))} | ${s(img).criticalCount} | ${s(img).highCount} | ${s(img).mediumCount} | ${s(img).lowCount} |`),
+        table("| イメージ | 使っているところ | 新しい版 | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- | --- |", all, (img) =>
+          `| ${cell(img.name)} | ${cell([...img.users].join(", "))} | ${img.newer === false ? "最新" : img.newer ? `**${cell(img.newer)}**` : "-"} | ${s(img).criticalCount} | ${s(img).highCount} | ${s(img).mediumCount} | ${s(img).lowCount} |`),
         `\n## HIGH 以上の脆弱性(${list.length})\n`,
-        ...(hidden.size ? [`上流待ちで外したもの ${hidden.size} 件(deploy/renovate/trivy.yaml の image-ignore.mjs)\n`] : []),
+        ...(waiting.size ? [`最新の版で上流待ちのもの(数えない): ${[...waiting].map(([n, c]) => `${n} ${c} 件`).join("、")}\n`] : []),
+        ...(hidden.size ? [`自前のイメージで上流待ちとして外したもの ${hidden.size} 件(deploy/renovate/trivy.yaml の image-ignore.mjs)\n`] : []),
         table(VULN_HEAD("イメージ"), list, vulnRow),
         footer(list),
       ].join("\n");
