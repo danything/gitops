@@ -45,6 +45,13 @@ spec:
       labels:
         app: postgres
     spec:
+      # イメージの postgres (999)。データは前から 999 のもの。fsGroup は付けない (PGDATA が 0700/0750 でないと起動しない)
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: postgres
           image: postgres:17.12
@@ -74,10 +81,24 @@ spec:
               memory: 128Mi
             limits:
               memory: 1Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
           volumeMounts:
             - name: postgres-data
               mountPath: /var/lib/postgresql/data
+            # ソケットと一時ファイル
+            - name: run
+              mountPath: /var/run/postgresql
+            - name: tmp
+              mountPath: /tmp
       volumes:
+        - name: run
+          emptyDir: {}
+        - name: tmp
+          emptyDir: {}
         - name: postgres-data
           persistentVolumeClaim:
             claimName: postgres-data

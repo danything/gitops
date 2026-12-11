@@ -116,6 +116,9 @@ spec:
         app: forgejo-runner
     spec:
       automountServiceAccountToken: false
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: runner
           image: code.forgejo.org/forgejo/runner:13.3.0
