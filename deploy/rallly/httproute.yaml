@@ -9,7 +9,7 @@ spec:
     - name: doany
       namespace: kube-system
       sectionName: https
-  hostnames: ["ch.doany.io"]
+  hostnames: ["ry.doany.io"]
   rules:
     - backendRefs:
         - name: rallly
