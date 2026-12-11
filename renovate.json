@@ -209,6 +209,19 @@
             "addLabels": [
                 "needs-review"
             ]
+        },
+        {
+            "description": "Twenty はビルド済みの JS を差し替えている(deploy/twenty/patches.yaml)ので自動マージしない。元のファイルが変わると initContainer が起動を止める。上げ方は deploy/twenty/README.md「差し替えている JS」。差し替えを全部外したらこの規則も消す。",
+            "matchDatasources": [
+                "docker"
+            ],
+            "matchPackageNames": [
+                "twentycrm/twenty"
+            ],
+            "automerge": false,
+            "addLabels": [
+                "needs-review"
+            ]
         }
     ]
 }
