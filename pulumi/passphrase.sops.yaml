@@ -1,0 +1,18 @@
+# Pulumi の stack prod のパスフレーズ (pulumi/README.md)
+passphrase: ENC[AES256_GCM,data:2sAylXRVTuKCDTRgXBjpx1cYowqpb5QtOzo1cDRHpikDpp8Fsh+n55QnNqGUvHbg,iv:kgCZvhxT8w0iKR6KA7WmJNwfaxcY4FnG0KVHYwjxbUM=,tag:kErL9+AzlpZGYsaA+m4vlg==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBkNWVHZTlVb01qZUovVkV5
+            Qm8xUGpUV0xkNFhic1F3VmpMOVpzZlp6MWlZCm5LNk9pTkFoZ0ZpYkhzUTFqQ3pF
+            S0ZkZ0R6RHBTVzI4REFTSzJ1ZTduZUUKLS0tIHp0dm5qL2RsQmFiZ1l6SGNZZnlY
+            WDhzakNlak5kQ0QyUTdvbEE2YkRleDQK1wIWV2wrReq5YcGd04EMFM1gIgPem1VF
+            CKdJcOWcfXGFB/YQ8Q6zv1P+MKCYzAk89s+G/FGAUYihaI6Oq1DKiA==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
+    encrypted_regex: ^passphrase$
+    lastmodified: "2026-12-11T03:25:51Z"
+    mac: ENC[AES256_GCM,data:0VdF63bjNUHAEZ+PT7FTH3rF/t80z/Blke4vRqC+hoqPEkWKeu3vvHRDeqYu0aOPDLckFK2L/6Y3pQ8sa75kJW96X87zCYYM+0i+mkFR3JLYjxyWV4KkN6ENW4sabsq1BPSqlhAgbHIkG40EKuJLb1tpQXFHNjFBecwVDw2oNxc=,iv:eYrnAQ/9wS6Zck8C9py7uBX41VXf7oKm9DfimN41Sds=,tag:UF2oXKhXygAhySK9+Vpxrg==,type:str]
+    mac_only_encrypted: true
+    version: 3.13.3
