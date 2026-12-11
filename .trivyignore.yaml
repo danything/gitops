@@ -16,6 +16,7 @@ misconfigurations:
       - deploy/twenty/twenty.yaml # entrypoint の yarn が書く
       - deploy/renovate/renovate.yaml # containerbase が実行時にツールを入れる
       - deploy/rallly/rallly.yaml # 起動のときに prisma の設定を node_modules/.cache に書く
+      - deploy/netbird/deployment.yaml # dashboard が起動のときに nginx の設定と JS に書き込む
     statement: 実行時にルートの FS に書く
   - id: KSV-0017
     paths:
