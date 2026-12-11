@@ -315,7 +315,7 @@ spec:
                   mountPath: /tools
           containers:
             - name: scan
-              image: ghcr.io/renovatebot/renovate:45.29.0
+              image: ghcr.io/renovatebot/renovate:45.29.1
               args: [node, /trivy/scan.mjs]
               env:
                 - name: APP_PRIVATE_KEY
