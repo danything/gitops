@@ -9,6 +9,12 @@
             "**/*.yaml"
         ]
     },
+    "argocd": {
+        "description": "Argo CD の Application の chart(deploy/ の targetRevision)。argocd の manager も既定のファイルパターンを持たない。",
+        "managerFilePatterns": [
+            "/^deploy/.+\\.yaml$/"
+        ]
+    },
     "helm-values": {
         "description": "bootstrap/ の chart の値は <name>-values.yaml(秘密を含むものは <name>-values.sops.yaml)という名前なので、既定のパターン(values.yaml)に足す。",
         "managerFilePatterns": [
