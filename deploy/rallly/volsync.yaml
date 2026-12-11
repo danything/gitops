@@ -1,0 +1,39 @@
+# DB の PVC を VolSync で R2 に取り(ReplicationSource)、PVC を作るときに埋める(ReplicationDestination postgres-data-dst)。
+# リポジトリは `<bucket>/volsync/rallly/postgres-data`、その Secret(volsync-postgres-data)は secrets.sops.yaml。取り方は ../volsync/application.yaml
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: postgres-data
+  namespace: rallly
+spec:
+  sourcePVC: postgres-data
+  trigger:
+    schedule: "50 19 * * *"
+  restic:
+    repository: volsync-postgres-data
+    copyMethod: Snapshot
+    retain: {daily: 7, weekly: 4, monthly: 6}
+    moverSecurityContext: {runAsUser: 0, runAsGroup: 0}
+    moverResources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 1Gi}}
+---
+# 戻す側(populator)。PVC postgres-data の dataSourceRef がこれを指すので、PVC を新しく作ると R2 の最新で埋めてから渡す。
+# 今ある PVC には効かない。作られたときと trigger.manual を変えたときに 1 回だけ戻す。R2 に何も無い初回は空で渡す
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: postgres-data-dst
+  namespace: rallly
+spec:
+  trigger:
+    manual: restore-2026-12-11
+  restic:
+    repository: volsync-postgres-data
+    copyMethod: Snapshot
+    capacity: 1Gi
+    accessModes: [ReadWriteOnce]
+    storageClassName: local-path
+    moverSecurityContext: {runAsUser: 0, runAsGroup: 0}
+    # 作業用の PVC(volsync-<名前>-dest)は残す(消すと PV が残り続ける。../volsync/application.yaml)
+    cleanupTempPVC: false
+    enableFileDeletion: true
+    cleanupCachePVC: true

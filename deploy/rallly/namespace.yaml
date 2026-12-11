@@ -1,0 +1,12 @@
+# PSA は baseline。Rallly は uid 100、Postgres は公式イメージのまま(root で始めて chown する)。特権も hostPort も要らない。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: rallly
+  annotations:
+    # VolSync の mover を root で動かす(../volsync/application.yaml)
+    volsync.backube/privileged-movers: "true"
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/warn: baseline
