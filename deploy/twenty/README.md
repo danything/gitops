@@ -31,7 +31,9 @@
   許可したドメインは `IS_EMAIL_VERIFICATION_REQUIRED=true` のときだけ効く(上流の `isEmailInApprovedAccessDomains`。false だと
   招待の無い doany.io の人も「User does not have access to this workspace」で弾かれる)。Microsoft のログインで作る利用者は
   確認済みとして作られるので、確認のメールで止まることは無い
-- **見られる範囲は Twenty のロールで絞る**(設定 › Roles。新しく入る人の既定のロール)
+- **見られる範囲は Twenty のロールで絞る**(設定 › Roles。新しく入る人の既定のロール)。既定のロールは **Guest**
+  (設定 › General › Security › Default Role。2026-12-11 に設定)。新しく入る人は全部の記録を読めるが、書き換え・削除・設定はできない。
+  添付・メッセージ・カレンダーなどの 8 つは Member と同じく見えない。**設定は DB にあり、gitops では管理していない**
 - **(入口を `common` に戻したときも)個人のアカウントで入られる心配は無い。** 個人のアカウントの名前(UPN)はそのメールアドレスで、作るときにそのアドレスでメールを
   受けて確かめる。`@doany.io` のメールを受けられるのは自分のテナントだけなので、他人が `@doany.io` の個人のアカウントを作って
   許可したドメインを通ることはできない。それ以外のアドレス(`@outlook.com` など)は招待が無ければ登録で弾かれる

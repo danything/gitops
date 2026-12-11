@@ -1,16 +1,17 @@
 // Twenty(deploy/twenty。t.doany.io)の「Microsoft でサインイン」と、メール・カレンダーの同期に使うアプリ登録「twenty」。
 //
-// **共用のアプリ登録 Main は使えない。** Twenty は Microsoft の認可の入口を `common` に決め打ちしていて
-// (twenty-server の microsoft.auth.strategy.ts と microsoft-apis-oauth-common.auth.strategy.ts)、自分のテナント専用(AzureADMyOrg)の
-// アプリでは AADSTS50194 で弾かれる。そのため、このアプリだけ自分のテナントの外にも開く。
+// **共用のアプリ登録 Main は使えない。** Twenty のメールとカレンダーの同期(twenty-server の microsoft-apis-oauth-common.auth.strategy.ts
+// など)は、Microsoft の認可の入口を `common` に決め打ちしていて、自分のテナント専用(AzureADMyOrg)のアプリでは AADSTS50194 で弾かれる。
+// そのため、このアプリだけ自分のテナントの外にも開く。ログイン(microsoft.auth.strategy.ts)も上流は `common` だが、
+// deploy/twenty/patches.yaml で doany のテナントの ID に差し替えてある。同期が `common` のままなので、外に開くのは今も要る。
 //
 // **個人の Microsoft アカウント(outlook.com など)も入れる**(AzureADandPersonalMicrosoftAccount)。持ち主の普段の予定は
 // 個人のアカウント(y16m@outlook.com)にあり、それを Twenty の同期につなぐため。個人のアカウントを入れるには、アクセストークンを
 // v2 にしておく必要がある(api.requestedAccessTokenVersion)。
 //
 // **誰が入れるかは Twenty の側で絞る。** ワークスペースを作ったあとは、招待か、許可したドメイン(doany.io)の人しか入れない
-// (IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS。deploy/twenty/README.md)。ほかのテナントや個人のアカウントの人も、
-// サインインの画面までは来られるが、ワークスペースには入れない。
+// (IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS。deploy/twenty/README.md)。ログインの入口は doany のテナントなので、
+// ほかのテナントや個人のアカウントの人はサインインの画面で弾かれる(個人のアカウントは、ログインのあとで同期にだけつなげる)。
 //
 // 権限は Graph の委任だけ。Twenty はアカウントをつなぐとき、同期するのがメールだけでもカレンダーだけでも、必ず次を全部求める
 // (get-microsoft-apis-oauth-scopes.ts)。読むだけの権限(Mail.Read など)では足りない。
