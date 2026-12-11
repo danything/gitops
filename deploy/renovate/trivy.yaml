@@ -215,21 +215,21 @@ data:
     // 数が多い(OS のパッケージの MEDIUM 以下が数千件)ので、表と知らせは HIGH 以上で直った版があるものだけ。全部の件数はイメージの表に出す
     const K8S = "/var/run/secrets/kubernetes.io/serviceaccount";
 
-    // タグ一覧(OCI の /v2/<repo>/tags/list)。認証は 401 の WWW-Authenticate に書かれた所から匿名のトークンを取る
+    // タグ一覧(OCI の /v2/<repo>/tags/list)。認証は 401 の WWW-Authenticate に書かれた所から匿名のトークンを取る。1 つが詰まっても全体を止めないよう 30 秒で切る
     const REGISTRY = { "index.docker.io": "registry-1.docker.io", "mirror.gcr.io": "registry-1.docker.io" };
     async function tagList(server, repo) {
       const host = REGISTRY[server] ?? server;
       let url = `https://${host}/v2/${repo}/tags/list?n=1000`, auth;
       const tags = [];
       for (let i = 0; url && i < 50; i++) {
-        let r = await fetch(url, { headers: auth ? { Authorization: auth } : {} });
+        let r = await fetch(url, { headers: auth ? { Authorization: auth } : {}, signal: AbortSignal.timeout(30e3) });
         const www = r.status === 401 && r.headers.get("www-authenticate");
         if (www) {
           const p = Object.fromEntries([...www.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
           const q = new URLSearchParams({ service: p.service ?? "", scope: p.scope ?? `repository:${repo}:pull` });
-          const t = await (await fetch(`${p.realm}?${q}`)).json();
+          const t = await (await fetch(`${p.realm}?${q}`, { signal: AbortSignal.timeout(30e3) })).json();
           auth = `Bearer ${t.token ?? t.access_token}`;
-          r = await fetch(url, { headers: { Authorization: auth } });
+          r = await fetch(url, { headers: { Authorization: auth }, signal: AbortSignal.timeout(30e3) });
         }
         if (!r.ok) throw new Error(`${host}/${repo} のタグ: ${r.status}`);
         tags.push(...((await r.json()).tags ?? []));
