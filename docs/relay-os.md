@@ -22,7 +22,7 @@
 | Flatcar | Marketplace | `kinvolk:flatcar-container-linux-corevm:stable`(arm64 は Gen2 だけ。[Flatcar](https://www.flatcar.org/docs/latest/deploy/cloud/azure/)) |
 | Fedora CoreOS | 自分でアップロード | Marketplace に無い([FCOS](https://raw.githubusercontent.com/coreos/fedora-coreos-docs/main/modules/ROOT/pages/provisioning-azure.adoc))。aarch64 の azure の VHD はある([stream](https://builds.coreos.fedoraproject.org/streams/stable.json)) |
 | Alpine 3.25 | 自分でアップロード | aarch64 の azure の VHD がある(tiny-cloud 版と cloud-init 版。[Alpine](https://alpinelinux.org/cloud/)) |
-| Talos(参考) | 自分でアップロード | [Image Factory](https://factory.talos.dev/) の `azure-arm64.vhd.xz`(v1.11.5 で 200 が返る。約 90 MB) |
+| Talos(参考) | 自分でアップロード | [Image Factory](https://factory.talos.dev/) の `azure-arm64.vhd.xz`(v1.14.8 で 200 が返る。約 90 MB) |
 | AlmaLinux 9 | Marketplace | `almalinux:almalinux-arm:9-arm-gen2`。**使う前に EULA の同意が要る**([AlmaLinux](https://wiki.almalinux.org/cloud/Azure)) |
 
 自分でアップロードする arm64 のイメージは **Azure Compute Gallery が要る**(managed image は Arm64 に対応しない。
@@ -42,7 +42,7 @@ VHD は固定サイズ・1 MB 単位([Learn](https://learn.microsoft.com/en-us/a
 | Flatcar | 30 GB(推定) | E4(推定) | 150〜250 MB | Run Command 可(3374.2+ の arm64)。waagent が動く | **Ignition**(JSON を customData に。最初の起動だけ)。TS で JSON を組むか Butane を通す |
 | Fedora CoreOS | 10 GB 前後(推定) | E2〜E3(推定) | 300〜400 MB | waagent が無い(推定)ので Run Command 不可 | Ignition(customData) |
 | Alpine | 1 GB 前後(推定) | E1(推定) | 50〜100 MB | 不可(Run Command の表に無い) | tiny-cloud か cloud-init |
-| Talos | 10 GiB 以上が要件([要件](https://docs.siderolabs.com/talos/v1.13/getting-started/system-requirements.md)) | E3 $1.20 | 500 MB〜 | シェル無し。talosctl の API(50000)を wg の中に出す | machine config(customData) |
+| Talos | 10 GiB 以上が要件([要件](https://docs.siderolabs.com/talos/v1.14/getting-started/system-requirements.md)) | E3 $1.20 | 500 MB〜 | シェル無し。talosctl の API(50000)を wg の中に出す | machine config(customData) |
 | AlmaLinux 9 | 30 GB(推定) | E4(推定) | 200〜300 MB | Run Command 可(8/9 の arm64) | cloud-init |
 
 ディスクの値段は [Retail Prices API](https://prices.azure.com/api/retail/prices)(Japan East・Standard SSD・従量課金)。E1 4 GiB・E2 8 GiB・E3 16 GiB・E4 32 GiB。
@@ -67,7 +67,7 @@ waagent の無い OS では serial console にも入れない。
 
 ### Talos が 1 GiB で動くか
 
-**動かない(要件を満たさない)。** 1 台だけの Talos はコントロールプレーンになり、最小 2 GiB・2 コア([要件](https://docs.siderolabs.com/talos/v1.13/getting-started/system-requirements.md))。
+**動かない(要件を満たさない)。** 1 台だけの Talos はコントロールプレーンになり、最小 2 GiB・2 コア([要件](https://docs.siderolabs.com/talos/v1.14/getting-started/system-requirements.md))。
 1 GiB で足りるのは worker(最小 1 GiB)だけで、それは家のクラスタに VM を参加させることになる(入口が家のクラスタに頼り、家のクラスタが入口に頼る)。
 DNAT + SNAT も Pod で持つことになり、Run Command も無い。
 
