@@ -39,12 +39,23 @@ const guests = new pulumi.Config().getObject<Guest[]>("guests") ?? [];
 const UPN_PART = /^[A-Za-z0-9_-]+(\.[A-Za-z0-9_-]+)*$/;
 
 // エラーにメールアドレスを書かない(CI のログは公開)。key だけで指す
+if (!Array.isArray(guests)) throw new Error("guests は配列");
 const keys = new Set<string>();
 const upns = new Set<string>();
 for (const guest of guests) {
-  if (!/^[a-z0-9-]+$/.test(guest.key)) throw new Error(`guests の key は英小文字・数字・- だけ: ${guest.key}`);
+  if (typeof guest.key !== "string" || !/^[a-z0-9-]+$/.test(guest.key)) {
+    throw new Error(`guests の key は英小文字・数字・- の文字列: ${String(guest.key)}`);
+  }
   if (keys.has(guest.key)) throw new Error(`guests の key が重なっている: ${guest.key}`);
   keys.add(guest.key);
+  if (typeof guest.email !== "string") throw new Error(`guests の ${guest.key} に email が無い`);
+  if (guest.idp !== undefined && typeof guest.idp !== "string") throw new Error(`guests の ${guest.key} の idp は文字列`);
+  if (
+    guest.objectId !== undefined &&
+    !(typeof guest.objectId === "string" && /^[0-9a-f]{8}-([0-9a-f]{4}-){3}[0-9a-f]{12}$/i.test(guest.objectId))
+  ) {
+    throw new Error(`guests の ${guest.key} の objectId が GUID の形でない`);
+  }
 
   const email = guest.email.trim();
   const at = email.lastIndexOf("@");
