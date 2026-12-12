@@ -11,6 +11,7 @@ import "./entra-guests.ts";
 import "./notifications.ts";
 import "./dns.ts";
 import "./netbird.ts";
+import "./od00.ts";
 export { relayIPv4, relayIPv6, azureSubscriptionId } from "./azure.ts";
 
 const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;

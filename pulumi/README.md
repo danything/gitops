@@ -107,8 +107,8 @@ tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passph
 
 | トークン(Cloudflare での名前) | 権限 |
 | --- | --- |
-| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + **Cloudflare Tunnel Read**(アカウント。**トンネル `doany` を消したら外す**)+ doany.io の Zone / DNS / Zone Settings の Read |
-| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + **Cloudflare Tunnel Edit**(アカウント。**トンネル `doany` を消してから外す**)+ doany.io の Zone Read / DNS Write / Zone Settings Write |
+| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + Cloudflare Tunnel Read(アカウント。OD00 のトンネル。od00.ts)+ doany.io の Zone / DNS / Zone Settings の Read |
+| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + Cloudflare Tunnel Edit(アカウント。OD00 のトンネル。od00.ts)+ doany.io の Zone Read / DNS Write / Zone Settings Write |
 
 ## DNS とゾーンの設定
 
@@ -117,7 +117,7 @@ tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passph
 
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
   **どちらもここには書かない**(二重に持つと取り合いになる)
-- Cloudflare Tunnel(2026-12 に一時使った入口)はやめた。受けの口が無い間は中継 VM(下の「中継 VM」・../docs/relay.md)
+- Cloudflare Tunnel(2026-12 に一時使った入口)はやめた。受けの口が無い間は中継 VM(下の「中継 VM」・../docs/relay.md)。例外は OD00 の `amd.doany.io`([od00.ts](od00.ts))
 - **ワイルドカードは `_` で始まる名前も拾う。** DKIM(`selector1._domainkey`)などを足すときは、明示のレコードで上書きする
 
 ## Cloudflare の通知

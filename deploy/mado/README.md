@@ -1,12 +1,10 @@
 # mado
 
-**ブラウザから家の PC と Z440 に入る入口**(`https://md.doany.io`)。[mado](https://github.com/danything/mado)
+**ブラウザから Z440 の Talos のダッシュボードを開く入口**(`https://md.doany.io`)。[mado](https://github.com/danything/mado)
 (OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く、自作の小さなゲートウェイ)をこのクラスタで動かす。
+**`main` の上で動くので、`main` が落ちると使えない。** そのときは Z440 の AMT(`http://10.10.0.3:16992`)に J:COM 側の LAN から入る。
 
-2026-12 まではクラスタの外、J:COM 側の PC(OD00、10.10.0.2)の Windows のサービスで動かし、`md.doany.io` も JCOM の固定の IP に向けていた。
-**今は `main` の上で動くので、`main` が落ちると mado も使えない。** そのときは J:COM 側の LAN から直接つなぐ
-(OD00 に RDP、Z440 の AMT は `http://10.10.0.3:16992`)。OD00 の Windows のサービス `mado` は止めずに残してあるが、
-`md.doany.io` はもう向いていないので外からは使えない(片付けるかは別に決める)。
+作業用の PC(OD00)は 2026-12 から厚木にあり、J:COM 側の LAN から外れた。OD00 には OD00 の上の mado(`https://amd.doany.io`)で入る(下の「OD00」)。
 
 | | |
 | --- | --- |
@@ -24,17 +22,39 @@
 
 | 名前 | 先 | |
 | --- | --- | --- |
-| OD00 | 10.10.0.196:3389(RDP) | J:COM 側の作業用 PC。Windows のユーザー名とパスワードで入る |
 | Z440(Talos) | 10.0.0.2:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
 詳しくは mado の [docs/talos.md](https://github.com/danything/mado/blob/main/docs/talos.md)。
 
-- **OD00 は今 DHCP の 10.10.0.196**(2026-12-09)。J:COM のアプリの予約(10.10.0.2)が効いておらず、10.10.0.2 には誰もいない
-  (NIC を替えたなどで MAC が変わったと思われる。docs/router.md「10.10 側(JCOM)のルーター」)。DHCP なので変わりうる。
-  アプリで予約を今の NIC に付け直したら、`mado.yaml` と `network-policy.yaml` の 10.10.0.196 を 10.10.0.2 に戻す
 - **Z440 の AMT(10.10.0.3)は入れていない。** AMT は OS と NIC を共用していて、同じ機械(このノード)の Pod からは届かない
-  (2026-12-09 に Pod から確かめた。OD00 からは届く)。AMT の電源の操作と SOL は J:COM 側の LAN から(OD00 のブラウザで `http://10.10.0.3:16992`。
-  mado の画面が要るなら OD00 の Windows のサービスの mado を家の中で使う)
+  (2026-12-09 に Pod から確かめた)。AMT の電源の操作と SOL は J:COM 側の LAN から `http://10.10.0.3:16992`
+
+## OD00
+
+OD00(厚木の Windows の PC)の上で mado を Windows のサービス(MSI)として動かし、Cloudflare Tunnel で `https://amd.doany.io` に出す。
+厚木の回線には受けの口が無いので、トンネルを使う。トンネルと DNS と Entra の戻り先は [pulumi/od00.ts](../../pulumi/od00.ts)・[pulumi/entra.ts](../../pulumi/entra.ts)。
+
+- **cloudflared**: `winget install Cloudflare.cloudflared` で入れ、管理者の端末で `cloudflared service install <トークン>` を流してサービスにする。
+  トークンは Cloudflare の画面(Networking → Tunnels → `od00`)で持ち主が見て、そのまま貼る(リポジトリと Pulumi の state には入れない)
+- **mado**: `C:\ProgramData\mado\mado.json` を下のとおり書き、`client-secret.txt` に `../auth/secrets.sops.yaml` の `oidc-client-secret` を置いてから、
+  リリースの `mado.msi` を入れる。前の Gateway の代わりに cloudflared が https を受け、mado は `127.0.0.1:8080` の http だけで待つ。
+  WebTransport(UDP)はトンネルを通らないので切る。更新は mado が自分でする
+
+```json
+{
+  "host": "amd.doany.io",
+  "tls": "proxy",
+  "listen": { "http": 8080, "hostname": "127.0.0.1" },
+  "webtransport": false,
+  "oidc": {
+    "issuer": "https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0",
+    "client_id": "b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e",
+    "client_secret_file": "client-secret.txt",
+    "required_role": "admin"
+  },
+  "targets": [{ "name": "OD00", "host": "127.0.0.1" }]
+}
+```
 
 ## talosconfig を作り直す
 
