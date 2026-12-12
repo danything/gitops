@@ -3,10 +3,7 @@
 **ブラウザから家の PC と Z440 に入る入口**(`https://md.doany.io`)。[mado](https://github.com/danything/mado)
 (OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く、自作の小さなゲートウェイ)をこのクラスタで動かす。
 
-2026-12 まではクラスタの外、J:COM 側の PC(OD00、10.10.0.2)の Windows のサービスで動かし、`md.doany.io` も JCOM の固定の IP に向けていた。
-**今は `main` の上で動くので、`main` が落ちると mado も使えない。** そのときは J:COM 側の LAN から直接つなぐ
-(OD00 に RDP、Z440 の AMT は `http://10.10.0.3:16992`)。OD00 の Windows のサービス `mado` は止めずに残してあるが、
-`md.doany.io` はもう向いていないので外からは使えない(片付けるかは別に決める)。
+**`main` の上で動くので、`main` が落ちると mado も使えない。** そのとき Z440 の AMT は J:COM 側の LAN から `http://10.10.0.3:16992`。
 
 | | |
 | --- | --- |
@@ -24,17 +21,13 @@
 
 | 名前 | 先 | |
 | --- | --- | --- |
-| OD00 | 10.10.0.196:3389(RDP) | J:COM 側の作業用 PC。Windows のユーザー名とパスワードで入る |
+| OD00 | エージェント(`"type": "agent"`) | 厚木の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `keygen` した鍵の SHA-256。鍵を作り直したら替える |
 | Z440(Talos) | 10.0.0.2:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
 詳しくは mado の [docs/talos.md](https://github.com/danything/mado/blob/main/docs/talos.md)。
 
-- **OD00 は今 DHCP の 10.10.0.196**(2026-12-09)。J:COM のアプリの予約(10.10.0.2)が効いておらず、10.10.0.2 には誰もいない
-  (NIC を替えたなどで MAC が変わったと思われる。docs/router.md「10.10 側(JCOM)のルーター」)。DHCP なので変わりうる。
-  アプリで予約を今の NIC に付け直したら、`mado.yaml` と `network-policy.yaml` の 10.10.0.196 を 10.10.0.2 に戻す
 - **Z440 の AMT(10.10.0.3)は入れていない。** AMT は OS と NIC を共用していて、同じ機械(このノード)の Pod からは届かない
-  (2026-12-09 に Pod から確かめた。OD00 からは届く)。AMT の電源の操作と SOL は J:COM 側の LAN から(OD00 のブラウザで `http://10.10.0.3:16992`。
-  mado の画面が要るなら OD00 の Windows のサービスの mado を家の中で使う)
+  (2026-12-09 に Pod から確かめた)。AMT の電源の操作と SOL は J:COM 側の LAN から `http://10.10.0.3:16992`
 
 ## talosconfig を作り直す
 

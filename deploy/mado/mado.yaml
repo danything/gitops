@@ -9,7 +9,7 @@ metadata:
   namespace: mado
 data:
   # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
-  #   OD00: J:COM 側の作業用 PC の RDP。今は DHCP の 10.10.0.196(予約の 10.10.0.2 が効いていない。README.md「つなぐ先」)
+  #   OD00: 厚木の作業用 PC。PC の mado-agent が /agent に張りに来る(v0.20 から。key_sha256 は PC で keygen した鍵の SHA-256。README.md「つなぐ先」)
   #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(v0.19 から mado が Talos API を直接読む。talosctl は使わない)
   mado.json: |
     {
@@ -27,7 +27,7 @@ data:
         "required_role": "admin"
       },
       "targets": [
-        { "name": "OD00", "host": "10.10.0.196" },
+        { "name": "OD00", "type": "agent", "key_sha256": "22e48e3d07c70035dc1727124b8338e7a5d410720353a9efd8ac384e946340df" },
         {
           "name": "Z440(Talos)",
           "type": "talos",
@@ -68,7 +68,7 @@ spec:
       containers:
         - name: mado
           # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。自動更新はしない(版はここで上げる。Renovate)
-          image: ghcr.io/danything/mado:v0.19.2@sha256:17ef60a3d80259c295d535899f9ddded29059555e468fd0211c0cded3a600cc9
+          image: ghcr.io/danything/mado:v0.20.0@sha256:74650ea413550e9388cd659cc90a03d0b1377bb071330242cc2e256292bc5742
           ports:
             - name: http
               containerPort: 8080
