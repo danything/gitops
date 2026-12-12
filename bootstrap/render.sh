@@ -210,15 +210,17 @@ url: $SNAPURL/client/config/crd/snapshot.storage.k8s.io_$c.yaml
 ---
 PATCH
 done
-for m in rbac setup; do
-	cat >> "$WORK/external-crds.yaml" <<PATCH
+cat >> "$WORK/external-crds.yaml" <<PATCH
 apiVersion: v1alpha1
 kind: KubeExternalManifestConfig
-name: snapshot-controller-$m
-url: $SNAPURL/deploy/kubernetes/snapshot-controller/$m-snapshot-controller.yaml
+name: snapshot-controller-rbac
+url: $SNAPURL/deploy/kubernetes/snapshot-controller/rbac-snapshot-controller.yaml
 ---
 PATCH
-done
+# 本体は上流のマニフェストのイメージが一つ前の版のまま(v8.7.1 のタグでも v8.6.0)なので、タグに合わせて書き換えて inline に入れる
+curl -fsSL "$SNAPURL/deploy/kubernetes/snapshot-controller/setup-snapshot-controller.yaml" \
+	| sed "s|sig-storage/snapshot-controller:v[0-9.]*|sig-storage/snapshot-controller:$SNAP|" \
+	| inline snapshot-controller > "$WORK/inline-snapshot-controller.yaml"
 
 set -- --with-secrets "$SECRETS" \
 	--kubernetes-version "$K8S" \
@@ -245,7 +247,8 @@ for n in "kube-apiserver:$K8S" "ghcr.io/siderolabs/kubelet:$K8S" \
 	'name: storage' 'name: local-path' 'provisioner: local.csi.openebs.io' 'volgroup: data' \
 	'kind: VolumeSnapshotClass' 'name: lvm-thinpool' \
 	"external-snapshotter/$SNAP/client/config/crd/snapshot.storage.k8s.io_volumesnapshots.yaml" \
-	"external-snapshotter/$SNAP/deploy/kubernetes/snapshot-controller/setup-snapshot-controller.yaml" \
+	"external-snapshotter/$SNAP/deploy/kubernetes/snapshot-controller/rbac-snapshot-controller.yaml" \
+	"sig-storage/snapshot-controller:$SNAP" \
 	hubble-generate-certs \
 	'name: apiserver-rbac' 'name: cilium-drift' \
 	"gateway-api/releases/download/$GWAPI/standard-install.yaml" \
@@ -262,9 +265,11 @@ for ns in argocd cert-manager; do
 		|| { echo "ERROR: Namespace $ns が生成物に無い" >&2; exit 1; }
 done
 # 無いことを見る側(flannel はドキュメントが在るだけで有効になる)
-# (snapshot-controller と VolumeSnapshot の CRD は URL で入れるので、chart の同梱が混ざると 2 つになる)
+# (VolumeSnapshot の CRD は URL で、snapshot-controller は上で入れるので、chart の同梱が混ざると 2 つになる)
+[ "$(grep -c 'sig-storage/snapshot-controller:' "$FLAT")" = 1 ] \
+	|| { echo "ERROR: snapshot-controller が 1 つではない" >&2; exit 1; }
 for n in KubeFlannelCNIConfig rancher.io/local-path UserVolumeConfig \
-	sig-storage/snapshot-controller volumesnapshots.snapshot.storage.k8s.io; do
+	volumesnapshots.snapshot.storage.k8s.io; do
 	! grep -qF -- "$n" "$OUT/controlplane.yaml" || { echo "ERROR: '$n' が生成物に残っている" >&2; exit 1; }
 done
 # CRD は inline に入れない(入ると MB 単位で増える)。包む前のファイルを見る。

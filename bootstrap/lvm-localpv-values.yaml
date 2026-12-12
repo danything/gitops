@@ -3,7 +3,7 @@
 # version: 1.10.1
 # OpenEBS LVM LocalPV の chart の値。PVC を talos.sops.yaml の VG `data` の thin プールの LV にする。
 # StorageClass・VolumeSnapshotClass・thin プールを作る DaemonSet は storage.yaml、
-# snapshot-controller と VolumeSnapshot の CRD は render.sh が URL で入れる(版は talos.sops.yaml の先頭)。
+# snapshot-controller と VolumeSnapshot の CRD は render.sh が入れる(版は talos.sops.yaml の先頭)。
 #
 # 容量で Pod の置き場を絞らせない。thin なので PVC の大きさは上限でしかなく、合計がプールを超えても作れる。
 # true だと kube-scheduler が「プールの空き < PVC」のものを置けずに Pending にする。
