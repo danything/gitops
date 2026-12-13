@@ -80,8 +80,9 @@ data:
       # postUpgradeTasks で流してよいコマンド(正規表現。これに合わないものは Renovate が拒む)。
       # pulumi/ は bun.lock を Renovate が作れない(SDK を pulumi install でしか作れない)ので、
       # スクリプトで pulumi install させる(pulumi/README.md)。
-      # AdGuard Home の版上げでは、新しい版に設定(deployment.yaml の CONFIG)を移行させる(deploy/adguardhome/renovate-post-upgrade.sh)
-      export RENOVATE_ALLOWED_COMMANDS='["^bash pulumi/renovate-post-upgrade\\.sh$", "^bash deploy/adguardhome/renovate-post-upgrade\\.sh$"]'
+      # AdGuard Home の版上げでは、新しい版に設定(deployment.yaml の CONFIG)を移行させる(deploy/adguardhome/renovate-post-upgrade.sh)。
+      # 5ym/noren は csproj に固定した npm の tarball の integrity を、版上げの枝で書き換える(scripts/renovate-post-upgrade.mjs)
+      export RENOVATE_ALLOWED_COMMANDS='["^bash pulumi/renovate-post-upgrade\\.sh$", "^bash deploy/adguardhome/renovate-post-upgrade\\.sh$", "^node scripts/renovate-post-upgrade\\.mjs$"]'
       # github.com のトークンは Forgejo のときだけ使う(GitHub ではトークンそのものが github.com のもの)
       unset RENOVATE_GITHUB_COM_TOKEN
       if [ -z "${APP_PRIVATE_KEY:-}" ]; then
