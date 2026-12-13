@@ -250,17 +250,26 @@ data:
         .sort((x, y) => cmp(nums(y), nums(x)))[0] ?? false;
     }
 
-    async function runningImages() {
-      const r = await fetch("https://kubernetes.default.svc/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", {
+    async function k8s(path, what) {
+      const r = await fetch(`https://kubernetes.default.svc${path}`, {
         headers: { Authorization: `Bearer ${readFileSync(`${K8S}/token`, "utf8")}` },
       });
-      if (!r.ok) throw new Error(`VulnerabilityReport を読めなかった: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      if (!r.ok) throw new Error(`${what}を読めなかった: ${r.status} ${(await r.text()).slice(0, 200)}`);
+      return (await r.json()).items;
+    }
+
+    async function runningImages() {
+      // 版を上げた後の古い ReplicaSet(Pod 0)のレポートは、ReplicaSet が消えるまで残るので数えない
+      const idle = new Set((await k8s("/apis/apps/v1/replicasets", "ReplicaSet "))
+        .filter((rs) => !rs.spec.replicas).map((rs) => `${rs.metadata.namespace}/${rs.metadata.name}`));
       const images = new Map();
-      for (const { metadata: m, report: rep } of (await r.json()).items) {
+      for (const { metadata: m, report: rep } of await k8s("/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", "VulnerabilityReport ")) {
+        const owner = `${m.labels["trivy-operator.resource.namespace"]}/${m.labels["trivy-operator.resource.name"]}`;
+        if (m.labels["trivy-operator.resource.kind"] === "ReplicaSet" && idle.has(owner)) continue;
         const name = `${rep.registry.server}/${rep.artifact.repository}`;
         const id = `${name}@${rep.artifact.digest ?? rep.artifact.tag}`;
         const img = images.get(id) ?? { name: `${name}:${rep.artifact.tag ?? rep.artifact.digest?.slice(7, 19)}`, repo: name, rep, users: new Set() };
-        img.users.add(`${m.labels["trivy-operator.resource.namespace"]}/${m.labels["trivy-operator.resource.name"]}`);
+        img.users.add(owner);
         images.set(id, img);
       }
       const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
@@ -461,7 +470,7 @@ metadata:
   name: trivy
   namespace: renovate
 ---
-# Trivy Operator の VulnerabilityReport を読むだけ(全部の namespace)
+# Trivy Operator の VulnerabilityReport と、Pod 0 の古い ReplicaSet を見分けるための ReplicaSet を読むだけ(全部の namespace)
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRole
 metadata:
@@ -470,6 +479,9 @@ rules:
   - apiGroups: [aquasecurity.github.io]
     resources: [vulnerabilityreports]
     verbs: [get, list]
+  - apiGroups: [apps]
+    resources: [replicasets]
+    verbs: [list]
 ---
 apiVersion: rbac.authorization.k8s.io/v1
 kind: ClusterRoleBinding
