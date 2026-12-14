@@ -28,7 +28,8 @@
 - **入れる人は Twenty の側でも絞る。** ワークスペースは 1 つだけで、作ったあとは招待か「許可したドメイン」の人しか登録できない
   (`IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS`)。許可したドメインは `doany.io` だけ(設定 › セキュリティ。DB に持つ)
 - **UPN が `@doany.io` の人は全員入れる。** Entra の B2B ゲストも含む(ゲストの UPN は `guest.<IdP>.<名前>@doany.io` にしている)。
-  UPN を変えていない招いたままのゲスト(`…#EXT#@….onmicrosoft.com`)は、差し替えた JS が `guest.<#EXT# より前>@doany.io` に読み替える。
+  UPN を変えていない招いたままのゲスト(`…#EXT#@….onmicrosoft.com`)は、差し替えた JS が `guest.<#EXT# より前>@doany.io` に読み替える
+  (入ったあとで UPN を変えると、Twenty では別の人になる)。
   許可したドメインは `IS_EMAIL_VERIFICATION_REQUIRED=true` のときだけ効く(上流の `isEmailInApprovedAccessDomains`。false だと
   招待の無い doany.io の人も「User does not have access to this workspace」で弾かれる)。Microsoft のログインで作る利用者は
   確認済みとして作られるので、確認のメールで止まることは無い

@@ -96,11 +96,14 @@ data:
             let email = userPrincipalName;
             const ext = email.indexOf('#EXT#@');
             if (ext > 0) {
-                const tid = JSON.parse(Buffer.from(_accessToken.split('.')[1], 'base64url').toString()).tid;
+                let tid;
+                try {
+                    tid = JSON.parse(Buffer.from(_accessToken.split('.')[1], 'base64url').toString()).tid;
+                } catch  {}
                 if (tid !== '22ac977d-b140-4dc8-8150-90d645d3475b') {
                     throw new _authexception.AuthException('Guest of another tenant', _authexception.AuthExceptionCode.INVALID_INPUT);
                 }
-                email = `guest.${email.slice(0, ext).toLowerCase()}@doany.io`;
+                email = `guest.${email.slice(0, ext)}@doany.io`;
             }
             const user = {
                 email,
