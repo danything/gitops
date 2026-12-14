@@ -1,4 +1,4 @@
-# Twenty のビルド済み JS の差し替え(README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
+# Twenty のビルド済み JS の差し替え(README.md「差し替えている JS」)。twentycrm/twenty:v2.72.0 用。
 #
 # - twenty.yaml の server と worker が、ファイルごとに subPath でイメージの中の同じ場所に重ねる
 # - original.sha256 は差し替える前の元のファイルの sha256。両方の Pod の initContainer check-patches が、イメージの元のファイルと
@@ -11,36 +11,9 @@ metadata:
   namespace: twenty
 data:
   original.sha256: |
-    87c26a62bf78bf18ee0819f16e003f449f521062ee4a454d06605e474d946c53  /app/packages/twenty-server/dist/engine/core-modules/auth/utils/is-microsoft-oauth-transient-error.util.js
     4fd24f6d2da1368c4fb9b27f94e4bbb5911e65bb9c34e05a2043abad9bea46ba  /app/packages/twenty-server/dist/engine/core-modules/auth/strategies/microsoft.auth.strategy.js
-  is-microsoft-oauth-transient-error.util.js: |
-    // gitops の差し替え(deploy/twenty/patches.yaml・README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
-    // 元の sha256: 87c26a62bf78bf18ee0819f16e003f449f521062ee4a454d06605e474d946c53
-    // 変えたところ: message が文字列でない Error(passport-oauth2 は error_description が無いと undefined にする)で落ちないよう false を返す。
-    // 上流: https://github.com/twentyhq/twenty/issues/33067 。上流が直したら外す
-    "use strict";
-    Object.defineProperty(exports, "__esModule", {
-        value: true
-    });
-    Object.defineProperty(exports, "isMicrosoftOAuthTransientError", {
-        enumerable: true,
-        get: function() {
-            return isMicrosoftOAuthTransientError;
-        }
-    });
-    const isMicrosoftOAuthTransientError = (error)=>{
-        if (!(error instanceof Error)) {
-            return false;
-        }
-        if (typeof error.message !== 'string') {
-            return false;
-        }
-        return error.message.includes('AADSTS650051');
-    };
-
-    //# sourceMappingURL=is-microsoft-oauth-transient-error.util.js.map
   microsoft.auth.strategy.js: |
-    // gitops の差し替え(deploy/twenty/patches.yaml・README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
+    // gitops の差し替え(deploy/twenty/patches.yaml・README.md「差し替えている JS」)。twentycrm/twenty:v2.72.0 用。
     // 元の sha256: 4fd24f6d2da1368c4fb9b27f94e4bbb5911e65bb9c34e05a2043abad9bea46ba
     // 変えたところ: ログインの認可の入口を common から doany のテナント(22ac977d-b140-4dc8-8150-90d645d3475b)に替える。
     // メールとカレンダーの同期(microsoft-apis-*.strategy)は common のまま(個人の Microsoft アカウントをつなぐため)。
