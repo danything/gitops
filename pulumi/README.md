@@ -163,7 +163,7 @@ apply 用は「自分が所有者のアプリ登録」しか書けない。所�
 - **`objectId` が無い人だけ招く**(`azuread.Invitation`。招待のメールの戻り先は `https://myapps.microsoft.com`)。画面で招いた人は `objectId` を書く
 - **消さない。** 一覧から外しても user は残る(招待は `retainOnDelete`、`update_resource` は消しても何もしない)。消す権限も無い。消すときは画面で
 - **UPN は先に画面で config と同じ形に変えておく。** apply の `User.ReadUpdate.All` では UPN を変えられず 403 になる(2026-12-14。Graph の sensitive な項目)。
-  画面で招いて UPN を変え、`objectId` を書いて足す
+  画面で招いて UPN を変え、`objectId` を書いて足す。Twenty に入れるだけなら UPN は変えなくてよい(../deploy/twenty/README.md「誰が入れるか」)
 
 **一覧は stack の secret の config `guests` に持つ**(メールアドレスを公開のリポジトリに書かない)。未設定なら空で、何も作らない。
 1 人は `key`(リソースの名前。`g1` など。変えると作り直しになる)・`email`・`objectId`(もう居る人だけ)・`idp`(省ける)。
