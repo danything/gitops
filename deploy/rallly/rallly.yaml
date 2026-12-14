@@ -44,7 +44,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: rallly
-          image: lukevella/rallly:4.17.3
+          image: lukevella/rallly:4.18.0
           ports:
             - containerPort: 3000
           env:
