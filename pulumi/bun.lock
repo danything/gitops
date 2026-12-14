@@ -6,7 +6,7 @@
       "name": "r2-drift",
       "dependencies": {
         "@pulumi/azure-native": "3.32.0",
-        "@pulumi/azuread": "6.11.2",
+        "@pulumi/azuread": "6.11.3",
         "@pulumi/cloudflare": "6.25.0",
         "@pulumi/msgraph": "file:sdks/msgraph",
         "@pulumi/netbird": "file:sdks/netbird",
@@ -176,7 +176,7 @@
 
     "@pulumi/azure-native": ["@pulumi/azure-native@3.32.0", "", { "dependencies": { "@pulumi/pulumi": "^3.142.0" } }, "sha512-dZttV3BOJR7rvBi0G5DwJNe0/QmpnQRlrlcO4hgcAXrdz93+ISatFjOTEPBX1B4jAk6MWgukws5NkQdr7ecg+g=="],
 
-    "@pulumi/azuread": ["@pulumi/azuread@6.11.2", "", { "dependencies": { "@pulumi/pulumi": "^3.142.0" } }, "sha512-n+9Q0onwDJAyg/t+Dn+sYl82uIMa5alCtJKTlGGZd/MB0nKa7GPxgbHDRumIX60lfUGqAVTSHhTo5dGxygexqw=="],
+    "@pulumi/azuread": ["@pulumi/azuread@6.11.3", "", { "dependencies": { "@pulumi/pulumi": "^3.269.0" } }, "sha512-eu+9ivqHGxlgWxEYDpTuRZYzuaEpiU0msnjiMokjOrp0XZgUBTsbeqp+m5um5jYRH0zFrmujTszx9PJPJ6NhDA=="],
 
     "@pulumi/cloudflare": ["@pulumi/cloudflare@6.25.0", "", { "dependencies": { "@pulumi/pulumi": "^3.269.0" } }, "sha512-5hhE7GqskZD0gXAPpFehRDiJlFE6DBhjrb2b2YdpUEPtt2hsOgITtWG5qg4CpX6UNcqkyjyZCumbgQ0REngtZw=="],
 
