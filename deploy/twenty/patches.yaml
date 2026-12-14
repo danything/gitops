@@ -43,7 +43,8 @@ data:
     // gitops の差し替え(deploy/twenty/patches.yaml・README.md「差し替えている JS」)。twentycrm/twenty:v2.71.0 用。
     // 元の sha256: 4fd24f6d2da1368c4fb9b27f94e4bbb5911e65bb9c34e05a2043abad9bea46ba
     // 変えたところ: ログインの認可の入口を common から doany のテナント(22ac977d-b140-4dc8-8150-90d645d3475b)に替える。
-    // メールとカレンダーの同期(microsoft-apis-*.strategy)は common のまま(個人の Microsoft アカウントをつなぐため)
+    // メールとカレンダーの同期(microsoft-apis-*.strategy)は common のまま(個人の Microsoft アカウントをつなぐため)。
+    // 招いたままのゲストの UPN を guest.<…>@doany.io に読み替える(validate)
     "use strict";
     Object.defineProperty(exports, "__esModule", {
         value: true
@@ -90,8 +91,19 @@ data:
             if (!userPrincipalName) {
                 throw new _authexception.AuthException('User principal name not found', _authexception.AuthExceptionCode.INVALID_INPUT);
             }
+            // gitops: 招いたままのゲスト(UPN が <メールの @ を _ にしたもの>#EXT#@<テナント>.onmicrosoft.com)は
+            // guest.<#EXT# より前>@doany.io として扱う。トークンの tid が doany のテナントのときだけ(ほかのテナントのゲストを通さない)
+            let email = userPrincipalName;
+            const ext = email.indexOf('#EXT#@');
+            if (ext > 0) {
+                const tid = JSON.parse(Buffer.from(_accessToken.split('.')[1], 'base64url').toString()).tid;
+                if (tid !== '22ac977d-b140-4dc8-8150-90d645d3475b') {
+                    throw new _authexception.AuthException('Guest of another tenant', _authexception.AuthExceptionCode.INVALID_INPUT);
+                }
+                email = `guest.${email.slice(0, ext).toLowerCase()}@doany.io`;
+            }
             const user = {
-                email: userPrincipalName,
+                email,
                 firstName: name?.givenName,
                 lastName: name?.familyName,
                 picture: photos?.[0]?.value ?? null,

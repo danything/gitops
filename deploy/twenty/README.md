@@ -28,6 +28,7 @@
 - **入れる人は Twenty の側でも絞る。** ワークスペースは 1 つだけで、作ったあとは招待か「許可したドメイン」の人しか登録できない
   (`IS_WORKSPACE_CREATION_LIMITED_TO_SERVER_ADMINS`)。許可したドメインは `doany.io` だけ(設定 › セキュリティ。DB に持つ)
 - **UPN が `@doany.io` の人は全員入れる。** Entra の B2B ゲストも含む(ゲストの UPN は `guest.<IdP>.<名前>@doany.io` にしている)。
+  UPN を変えていない招いたままのゲスト(`…#EXT#@….onmicrosoft.com`)は、差し替えた JS が `guest.<#EXT# より前>@doany.io` に読み替える。
   許可したドメインは `IS_EMAIL_VERIFICATION_REQUIRED=true` のときだけ効く(上流の `isEmailInApprovedAccessDomains`。false だと
   招待の無い doany.io の人も「User does not have access to this workspace」で弾かれる)。Microsoft のログインで作る利用者は
   確認済みとして作られるので、確認のメールで止まることは無い
@@ -47,7 +48,7 @@
 | ファイル(`dist/engine/core-modules/auth/` の下) | 変えたところ | 外すとき |
 | --- | --- | --- |
 | `utils/is-microsoft-oauth-transient-error.util.js` | `error.message` が文字列でなければ `false`。Microsoft が `error_description` 無しで返すと、ログインが TypeError で落ちる | 上流が直したら([twentyhq/twenty#33067](https://github.com/twentyhq/twenty/issues/33067)) |
-| `strategies/microsoft.auth.strategy.js` | ログインの `tenant: 'common'` を doany のテナントの ID に。同期(microsoft-apis-*.strategy)は `common` のまま | 上流がログインのテナントを設定で選べるようにしたら |
+| `strategies/microsoft.auth.strategy.js` | ログインの `tenant: 'common'` を doany のテナントの ID に。同期(microsoft-apis-*.strategy)は `common` のまま。`#EXT#` の UPN を読み替える(トークンの `tid` が doany のときだけ) | 上流がログインのテナントを設定で選べるようにしたら(読み替えは残す) |
 
 - **作り方。** イメージから元を取り出し(`wslc run --rm --entrypoint cat twentycrm/twenty:vX.Y.Z /app/packages/twenty-server/dist/…`)、
   最小の変更を足す。頭のコメントに版と元の sha256 を書く。`node --check` で確かめる(イメージの中の node で)
