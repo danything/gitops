@@ -43,12 +43,11 @@
 
 ## 差し替えている JS
 
-イメージの中のビルド済みの JS を 2 つ、[patches.yaml](patches.yaml) の ConfigMap `twenty-patches` で差し替えている。server と worker の
+イメージの中のビルド済みの JS を 1 つ、[patches.yaml](patches.yaml) の ConfigMap `twenty-patches` で差し替えている。server と worker の
 両方で、ファイルごとに subPath で同じ場所に重ねる([twenty.yaml](twenty.yaml))。
 
 | ファイル(`dist/engine/core-modules/auth/` の下) | 変えたところ | 外すとき |
 | --- | --- | --- |
-| `utils/is-microsoft-oauth-transient-error.util.js` | `error.message` が文字列でなければ `false`。Microsoft が `error_description` 無しで返すと、ログインが TypeError で落ちる | 上流が直したら([twentyhq/twenty#33067](https://github.com/twentyhq/twenty/issues/33067)) |
 | `strategies/microsoft.auth.strategy.js` | ログインの `tenant: 'common'` を doany のテナントの ID に。同期(microsoft-apis-*.strategy)は `common` のまま。`#EXT#` の UPN を読み替える(トークンの `tid` が doany のときだけ) | 上流がログインのテナントを設定で選べるようにしたら(読み替えは残す) |
 
 - **作り方。** イメージから元を取り出し(`wslc run --rm --entrypoint cat twentycrm/twenty:vX.Y.Z /app/packages/twenty-server/dist/…`)、

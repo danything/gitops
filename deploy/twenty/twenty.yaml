@@ -104,7 +104,7 @@ spec:
       # 差し替える JS(patches.yaml)の元がこの版のものかを確かめる。違えば起動を止める(README.md「差し替えている JS」)
       initContainers:
         - name: check-patches
-          image: twentycrm/twenty:v2.71.0
+          image: twentycrm/twenty:v2.72.0
           command: [sha256sum, -c, /patches/original.sha256]
           securityContext:
             allowPrivilegeEscalation: false
@@ -122,7 +122,7 @@ spec:
               mountPath: /patches
       containers:
         - name: twenty
-          image: twentycrm/twenty:v2.71.0
+          image: twentycrm/twenty:v2.72.0
           ports:
             - containerPort: 3000
           envFrom:
@@ -163,10 +163,6 @@ spec:
               mountPath: /app/packages/twenty-server/.local-storage
             # 差し替える JS(patches.yaml)。subPath なので ConfigMap を変えたら Pod を作り直す(reloader)
             - name: patches
-              mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/utils/is-microsoft-oauth-transient-error.util.js
-              subPath: is-microsoft-oauth-transient-error.util.js
-              readOnly: true
-            - name: patches
               mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/strategies/microsoft.auth.strategy.js
               subPath: microsoft.auth.strategy.js
               readOnly: true
@@ -206,7 +202,7 @@ spec:
       # server と同じ(README.md「差し替えている JS」)
       initContainers:
         - name: check-patches
-          image: twentycrm/twenty:v2.71.0
+          image: twentycrm/twenty:v2.72.0
           command: [sha256sum, -c, /patches/original.sha256]
           securityContext:
             allowPrivilegeEscalation: false
@@ -224,7 +220,7 @@ spec:
               mountPath: /patches
       containers:
         - name: worker
-          image: twentycrm/twenty:v2.71.0
+          image: twentycrm/twenty:v2.72.0
           # ENTRYPOINT(entrypoint.sh)は残し、CMD だけ worker に替える。移行と cron の登録は server がする
           args: [yarn, worker:prod]
           envFrom:
@@ -259,10 +255,6 @@ spec:
             - name: storage
               mountPath: /app/packages/twenty-server/.local-storage
             # 差し替える JS(patches.yaml)。subPath なので ConfigMap を変えたら Pod を作り直す(reloader)
-            - name: patches
-              mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/utils/is-microsoft-oauth-transient-error.util.js
-              subPath: is-microsoft-oauth-transient-error.util.js
-              readOnly: true
             - name: patches
               mountPath: /app/packages/twenty-server/dist/engine/core-modules/auth/strategies/microsoft.auth.strategy.js
               subPath: microsoft.auth.strategy.js
