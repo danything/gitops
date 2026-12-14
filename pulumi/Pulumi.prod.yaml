@@ -41,7 +41,3 @@ config:
         secure: v1:lhYlUjT1nNm3lLC0:1ZW+p+rj4wpVG8wI8Tod5LuqvYKB8BTvzlPtY/qIirtQ
       objectId:
         secure: v1:od2BVjRsmwoUynfR:Z1woE34eePfc3aYIqluZzKom8XGV3yLzsKki4O/1YcwxaxMS2CoyQwHf5SZW5aAeHL65Zg==
-    - key:
-        secure: v1:mMeb65A71VsyFv0I:N4MfNrPPmvQ8664o3VjCmjws
-      email:
-        secure: v1:B2b4RekzTkazwvAv:uqsbwaTmrGOHBvQXzkOTP0gCqUalRSaqThk3AgxhZy0fO7By4p+mJl4=
