@@ -5,7 +5,7 @@
 #   (local-path の ReadWriteOnce でも、同じノードの Pod なら一緒に付けられる。ノードは 1 台)
 # - ログインは Microsoft だけ(専用のアプリ登録 twenty。pulumi/entra-twenty.ts)。パスワードは止める。同じアプリ登録でメールとカレンダーも同期する
 # - ワークスペースは 1 つだけ(IS_MULTIWORKSPACE_ENABLED=false)。作ったあとは、招待か許可したドメインの人しか登録できない
-# - ビルド済みの JS を 2 つ差し替えている(patches.yaml)。ログインの入口を doany のテナントにするのと、上流の不具合の回避。
+# - ビルド済みの JS を 1 つ差し替えている(patches.yaml)。ログインの入口を doany のテナントにする。
 #   版を上げるときは README.md「差し替えている JS」
 apiVersion: v1
 kind: Service

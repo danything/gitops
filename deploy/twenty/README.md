@@ -59,7 +59,7 @@
 **版を上げるとき**(Renovate の `twentycrm/twenty` の PR。差し替えがあるあいだは自動マージしない。[renovate.json](../../renovate.json))
 
 1. 新しい版の元のファイルの sha256 を見る(Git Bash なら `MSYS_NO_PATHCONV=1` を付ける):
-   `wslc run --rm --entrypoint sha256sum twentycrm/twenty:vX.Y.Z <上の 2 つのファイルの絶対パス>`
+   `wslc run --rm --entrypoint sha256sum twentycrm/twenty:vX.Y.Z <上のファイルの絶対パス>`
 2. `original.sha256` と同じなら、そのまま上げてよい。PR の中で patches.yaml と JS の頭のコメントの版を直す
 3. 違えば、新しい版の元から作り直す(上の「作り方」)。上流が直していたら、そのファイルの差し替えを外す
 4. 全部外したら、patches.yaml・twenty.yaml の initContainer とマウント・renovate.json の twenty の規則・この節を消す
