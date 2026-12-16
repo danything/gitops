@@ -17,6 +17,15 @@
 | Argo CD | `scopes: '[roles, email]'`、`policy.csv` に `g, admin, role:admin` |
 | denpa・yosegaki | `roles`(`src/lib/server/oidc.ts`) |
 
+## 共用のシークレットを替える
+
+`Main` のクライアントシークレットは期限つき(2026-12-16 に一度切れた)。SOPS にあるもの(`deploy/auth` の `oidc-client-secret` など)のほかに、
+**NetBird の外部 IdP はシークレットを NetBird のストアに持つ**ので、別に替える。
+
+1. 新しい値を Environment `pulumi-apply` の secret `NEW_ENTRA_CLIENT_SECRET` に入れる(表示させずに `sops -d --extract … | gh secret set … --env pulumi-apply`)
+2. Actions の `netbird idp secret` を main で流す(先に Entra で新しい値を確かめ、通ったら `PUT /api/identity-providers/{id}`)
+3. `NEW_ENTRA_CLIENT_SECRET` を消す
+
 ## ゲストを足したときに使えるもの
 
 方針は「**使うものは全部使える、管理は `admin` のロールを持つ人(info@)だけ**」(本人)。
