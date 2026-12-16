@@ -5,6 +5,7 @@ Web(apex と 1 段の proxied な名前)は一時 Cloudflare Tunnel で受けた
 **直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`*.s` など、`home.doany.io` への CNAME)は届かない。**
 NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる。これを Azure の小さな VM で受けて家へ渡す。
 Web も Cloudflare を通したまま同じ VM で受け、Cloudflare Tunnel はやめる(下の「Web も VM で受ける」)。
+ノードを新しい場所へ移す手順(クレードルの有線か USB か)は [move-2026-12.md](move-2026-12.md)。
 
 ```
 客 ── VM の公開 IP(v4 / v6、静的)── nftables: DNAT + SNAT ── WireGuard(家から張る。keepalive 25 秒)── ノード main の wg0
