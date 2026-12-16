@@ -6,19 +6,14 @@ metadata:
 spec:
   selector:
     app: adguardhome
+  # Pod は hostNetwork なので、行き先はノードの IP のサイドカー(nginx)。AdGuard の Web そのものは 127.0.0.1 だけ(doh-proxy-config.yaml)
   ports:
-    # HTTPRoute はこちらの平文の 80 に繋ぐ。AdGuard 自身は 443 も待ち受けているが、
-    # backend を HTTPS にすると BackendTLSPolicy が要るうえ、自己署名なので検証の
-    # 省略を素直に書けない。クラスタ内の通信なので平文でよい。
+    # 管理画面。oauth2-proxy(deploy/auth/adguard-proxy.yaml)が `http://adguardhome-web…` の 80 に繋ぐ
     - name: http
       protocol: TCP
       port: 80
-      targetPort: 80
-    - name: https
-      protocol: TCP
-      port: 443
-      targetPort: 443
-    # DoH は AdGuard の HTTPS でしか出ないので、サイドカー経由で渡す(deployment.yaml)。
+      targetPort: 8082
+    # DoH は AdGuard の HTTPS でしか出ないので、サイドカー経由で渡す(httproute.yaml)。
     - name: doh
       protocol: TCP
       port: 8081

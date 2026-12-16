@@ -35,7 +35,7 @@ DMZ の向け先を変えると、下の全部と AdGuard の split-horizon が�
 | ポート | 何 | 外から要るか |
 | --- | --- | --- |
 | 80 / 443 TCP | Gateway(全部の Web) | 要る |
-| 53 UDP・TCP | AdGuard Home(平文の DNS) | 要らない。Pod の手前で止めている(下の「53 番は外に出さない」) |
+| 53 UDP・TCP | AdGuard Home(平文の DNS) | 要らない。ホストの防火壁で止めている(下の「53 番は外に出さない」) |
 | 853 TCP | AdGuard Home(DoT) | 要る |
 | 8443 TCP・8443-8446 UDP | LiveKit(Matrix の通話。deploy/matrix/README.md) | 要る |
 | 51820 UDP | NetBird の routing peer(WireGuard) | 要る |
@@ -77,10 +77,32 @@ Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が
 - 無料プランの上限は Cloudflare を通す名前に効く(本文 100MB・応答 100 秒)
 - CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
 
+## 新しい場所の DHCP(AdGuard Home)
+
+2026-12-17 からの場所(楽天 WiFi Pocket 5G)では、**LAN の DHCP は AdGuard Home が配り、ルーターの DHCP は切る**
+(ルーターの DHCP は DNS を選べず、AdGuard の書き換えが効かないため)。設定は deploy/adguardhome/deployment.yaml の `dhcp`。
+
+| 項目 | 値 |
+| --- | --- |
+| LAN | `10.10.0.0/24`、ルーター `10.10.0.1`、ノード `10.10.0.4`(jcom0 = eno1、静的)、AMT `10.10.0.3` |
+| 配る範囲 | `10.10.0.100`〜`10.10.0.249`、リース 7 日。`.2`〜`.99` は静的に使う |
+| 配る DNS | `10.10.0.4` だけ(公開の DNS を並べると、書き換えが効かず Cloudflare に回る端末が出る) |
+| 書き換え | `doany.io` と `*.doany.io` の A を `10.10.0.4`(ノードの Gateway)、AAAA は空。例外は `home`・`nb`・`nb.origin`・`autodiscover`(deployment.yaml の `user_rules`) |
+
+- 当てる順: ルーターの LAN を `10.10.0.1/24` にする → ノードが新しい場所で動く → AdGuard の PR をマージ → 端末が AdGuard からリースをもらえたのを見る → ルーターの DHCP を切る
+- ルーターが IPv6 の RA で自分の DNS を配っていると、端末がそちらも使い、書き換えが効かないことがある(気づいたらルーターの IPv6 を切る)
+
+**ノードが長く止まるとき。** 配る DNS が `10.10.0.4` だけなので、ノードが止まると LAN の名前解決が全部止まり、新しくつないだ端末は IP ももらえない:
+
+1. スマホの Wi-Fi で IP を静的にする(例 `10.10.0.50/24`、ゲートウェイ `10.10.0.1`)
+2. ルーターの画面 `https://10.10.0.1/` →「LAN設定」→「DHCPサーバー」で DHCP を有効にし、範囲を `10.10.0.100`〜`10.10.0.249` にする
+3. スマホの Wi-Fi を DHCP に戻す。ほかの端末も Wi-Fi をつなぎ直す(AdGuard のリースのままだと DNS が `10.10.0.4` のまま)
+4. AdGuard が戻ったら、ルーターの DHCP をまた切り、端末をつなぎ直す(両方が配ると、どちらの DNS になるかが端末ごとにばらつく)
+
 ## 53 番は外に出さない
 
-DMZ では 53 番も外に届くが、AdGuard Home の Pod の手前で、プライベートのアドレス(家の LAN・NetBird)以外からの 53 番を
-Cilium のポリシーで捨てている(deploy/adguardhome/network-policy.yaml)。外から使う DoT(853)と DoH は絞らない。
+DMZ では 53 番も外に届くが、内側のアドレス(家の LAN・NetBird)以外からの 53 番を
+ホストの防火壁で捨てている(deploy/cluster/host-firewall.yaml。2026-12-17 から AdGuard はノードの網で待つ)。外から使う DoT(853)と DoH は絞らない。
 以前は開けていたが、2026-10-31 に、送信元を偽装した増幅攻撃の踏み台として 1 日 90 万件使われていたので閉じた。
 AdGuard の `allowed_clients` で絞らないのは、DoT・DoH にも効いて外の端末が使えなくなるため。
 

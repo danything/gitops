@@ -15,13 +15,14 @@ const ROUTING_PEERS = "daf7f7n13kb0009ahcng";
 const PEER_MAIN = "daf7pp713kb0009ahhjg";
 
 // --- DNS --------------------------------------------------------------------------------------------
-// 全部の名前を自宅の AdGuard Home (main の hostPort 53) で引く。広告ブロックもここで効く
+// 全部の名前を自宅の AdGuard Home (main の 10.10.0.4:53。ノードの網で待つ。deploy/adguardhome/deployment.yaml) で引く。広告ブロックもここで効く
+// 10.0.0.2 は旧居の LAN (bond0) で、2026-12-17 からは線が無く AdGuard も待たない
 new netbird.NameserverGroup(
   "adguard",
   {
     name: "adguard",
-    description: "AdGuard Home (main の hostPort 53)",
-    nameservers: [{ ip: "10.0.0.2", nsType: "udp", port: 53 }],
+    description: "AdGuard Home (main の 10.10.0.4:53)",
+    nameservers: [{ ip: "10.10.0.4", nsType: "udp", port: 53 }],
     groups: [ALL],
     primary: true,
     domains: [],

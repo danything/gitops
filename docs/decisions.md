@@ -156,7 +156,7 @@ hostPort ならノードの全アドレスで受けられ、送信元 IP も保�
 | 対象 | hostPort |
 | --- | --- |
 | Gateway(`cilium-gateway-doany`) | 80 / 443。Envoy が hostNetwork で bind し、外からの通信はそこに直接届く。Service の nodePort はランダムなままでよい(`bootstrap/cilium-values.yaml` の `nodePort`) |
-| adguardhome | 53 UDP・53 TCP・853 TCP |
+| adguardhome | 53 UDP・53 TCP・853 TCP。2026-12-17 から hostNetwork(LAN の DHCP をするため。deploy/adguardhome/deployment.yaml) |
 | matrix の LiveKit | 8443-8446 UDP・8443 TCP |
 | 3proxy(tls-terminator サイドカー) | 3129 TCP |
 

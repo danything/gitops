@@ -7,8 +7,8 @@
 # **ホストを選ぶポリシーが 1 つでもあると、書いていない受信は全部止まる。** 外から通すのは docs/router.md の表のポート
 # (TCP 80・443・853・3129・6443・8443、UDP 8443-8446・51820)だけ。クラスタの中と内側のアドレス(家の LAN・NetBird・
 # リンクローカル)からは全部。Talos の API(50000)・kubelet(10250)・etcd などは外から届かなくなる。表にポートを足すときはここにも足す。
-# hostPort(53・853・8443-8446・3129・51820)は Cilium が Pod へ転送するので、ここではなく Pod のポリシーで決まる
-# (53 番は ../adguardhome/network-policy.yaml)。
+# hostPort(8443-8446・3129・51820)は Cilium が Pod へ転送するので、ここではなく Pod のポリシーで決まる。
+# AdGuard Home(53・853・67・8081・8082)はノードの網(hostNetwork)なので、ここで決まる(53 番は world に開けない。末尾に DHCP と管理画面)。
 #
 # 家の回線が CGNAT の間は、外の通信は Azure の中継 VM から WireGuard(wg0)で来る(../../docs/relay.md)。VM が SNAT するので
 # 送り元は VM の wg のアドレス(198.18.0.1・2001:2::1)で、上の内側のアドレスに入らず world の規則に当たる。
@@ -68,3 +68,22 @@ spec:
             - {family: IPv6, type: 134}
             - {family: IPv6, type: 135}
             - {family: IPv6, type: 136}
+    # DHCP の問い合わせ(AdGuard Home がノードの網で LAN の DHCP サーバーをしている。../adguardhome/deployment.yaml)。
+    # 最初の DISCOVER は送り元が 0.0.0.0 なので world に当たる。外から 67 番に届く経路は無い(中継 VM は転送しない)
+    - fromEntities:
+        - world
+      toPorts:
+        - ports:
+            - port: "67"
+              protocol: UDP
+  # AdGuard の管理画面(サイドカーの nginx の 8082。../adguardhome/doh-proxy-config.yaml)は AdGuard の認証を切ってあるので、
+  # クラスタの中(oauth2-proxy)からだけにする。CIDR の規則はクラスタの中(Pod・Gateway)には当たらないので、LAN・NetBird・外だけが止まる。
+  # 拒否は上の許可より強い
+  ingressDeny:
+    - fromCIDRSet:
+        - cidr: 0.0.0.0/0
+        - cidr: ::/0
+      toPorts:
+        - ports:
+            - port: "8082"
+              protocol: TCP

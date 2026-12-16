@@ -14,7 +14,7 @@
   そのあと、まだ BestEffort のアプリ(adguardhome・auth・netbird など)にも requests と limits を足す
 - [ ] (いつか)小さいサーバ(Talos)に 10.0 と 10.10 のあいだのルーターと NetBird の入口を任せる。ノードが止まっていても外から AMT に届くようになる。
   そのとき 10.10 側を外すなら、`bootstrap/talos.sops.yaml` の 10.10 側の `LinkConfig`・別名・`disable_ipv6`、AdGuard の 10.10.0.4 の待ち受け
-  (deploy/adguardhome/service-dns.yaml)を消し、10.10 側の機器の DNS を 10.0.0.2 にする(AMT を 10.10 に置いたなら、それも移す)
+  (deploy/adguardhome/deployment.yaml の bind_hosts と dhcp)を直し、10.10 側の機器の DNS を 10.0.0.2 にする(AMT を 10.10 に置いたなら、それも移す)
 
 ## ノード main(HP Z440)
 
