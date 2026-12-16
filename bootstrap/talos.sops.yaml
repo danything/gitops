@@ -46,6 +46,9 @@ machine:
         net.ipv6.conf.eno1.autoconf: "1"
         net.ipv6.conf.eno1.addr_gen_mode: "0"
         net.ipv6.conf.bond0.disable_ipv6: "1"
+        # 線の無い口(linkdown)の経路を使わない。jcom0 と upl0(USB)は同じ 10.10.0.4/24 と既定経路を持ち、つないだほうだけを使わせる
+        # (既定の 0 だと、線の無い jcom0 の経路を引いて外に出られなくなる)。all は各口の値と OR で効く
+        net.ipv4.conf.all.ignore_routes_with_linkdown: "1"
         # Forgejo の Runner(dind)のファイル監視。既定の 128 では EMFILE で落ちる
         fs.inotify.max_user_instances: "8192"
         fs.inotify.max_user_watches: "1048576"
@@ -278,7 +281,7 @@ sops:
 ---
 # 外向きのもう 1 つの口: 楽天 WiFi Pocket 5G を USB でつないだとき(クレードルが無いとき。../docs/move-2026-12.md)。
 # USB の網の口は名前が差す口で変わる(enx<MAC> など)ので、ドライバで選ぶ。Pocket は CDC-NCM か RNDIS で出る
-# (cdc_ether は CDC-ECM で出たとき)。2 つ出ても取りこぼさないよう名前に %d を付ける(MAC の順に upl0・upl1。usb0 はカーネルが付ける名前と重なりうるので使わない)。
+# (cdc_ether は CDC-ECM で出たとき)。名前に %d を付ける: 固定の名前だと 2 つ(NCM と RNDIS)当たった時点で別名が付かない。%d なら MAC の順に upl0・upl1 で、設定するのは upl0 だけ(usb0 はカーネルが付ける名前と重なりうるので使わない)。
 # 差していなければ何にも当たらず、何も起きない。
 apiVersion: v1alpha1
 kind: LinkAliasConfig
@@ -337,10 +340,7 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# 10.10 側。10.10.0.4 は管理の入口として残す(作業用 PC を直につなぐときもここ。tools/creds.sh が最初に試す)。
-# IPv4 の既定経路は 2026-12-17 から下の DHCPv4Config が主(ルーターの LAN が 10.10.0.0/24 でなくても外に出られる)。
-# ここの静的な既定経路は、ルーターが 10.10.0.1 なのに DHCP が取れないときの予備で、metric を一番大きくする。
-# 線が抜けていても経路は消えない(linkdown のまま残り、使われうる)ので、USB(2048)より小さくしない
+# 10.10 側。ルーターの LAN は新しい場所でも 10.10.0.1/24(../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま
 apiVersion: v1alpha1
 kind: LinkConfig
 name: jcom0
@@ -349,8 +349,8 @@ addresses:
 routes:
     - destination: 10.10.0.0/24
       gateway: 10.10.0.1
+    # IPv4 の既定経路(2026-12-01 から。bond0 の au ひかりを解約したため)
     - gateway: 10.10.0.1
-      metric: 4096
 sops:
     age:
         - enc: |
@@ -368,60 +368,18 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# 外向きの IPv4 は DHCP で取る(2026-12-17 から。../docs/move-2026-12.md)。DHCP が取れた口の既定経路を使い、
-# 両方取れたら metric の小さい jcom0(クレードルの有線)を使う。DHCP の無い口(作業用 PC を直につないだとき)には経路ができない。
-# DNS は ResolverConfig の静的な値を使い、名前は HostnameConfig の main のまま(ignoreHostname)。
-# DHCP の返事(UDP 68)は ../deploy/cluster/host-firewall.yaml で通す(ルーターが 10/8 の外のとき world に当たる)
+# クレードルが無いときの外向き: Pocket を USB でつなぐ(upl0。上の LinkAliasConfig upl%d)。jcom0 と同じ 10.10.0.4/24 を付け、
+# どちらの口でつないでもノードの IP が変わらないようにする。**同時に線をつなぐのは 1 本だけ**(両方 up だと 10.10.0.0/24 の経路が
+# 2 つの口に並び、どちらへ出るか決まらない)。線の無い口の経路は消えずに linkdown で残るので、上の sysctls の
+# ignore_routes_with_linkdown で使わせない。既定経路の metric は jcom0(1024)より後ろにする
 apiVersion: v1alpha1
-kind: DHCPv4Config
-name: jcom0
-routeMetric: 1024
-ignoreHostname: true
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-apiVersion: v1alpha1
-kind: DHCPv4Config
+kind: LinkConfig
 name: upl0
-routeMetric: 2048
-ignoreHostname: true
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# upl1 は口が 2 つ出たときだけ。metric を変えて既定経路がぶつからないようにする
-apiVersion: v1alpha1
-kind: DHCPv4Config
-name: upl1
-routeMetric: 2049
-ignoreHostname: true
+addresses:
+    - address: 10.10.0.4/24
+routes:
+    - gateway: 10.10.0.1
+      metric: 2048
 sops:
     age:
         - enc: |
