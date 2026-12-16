@@ -59,7 +59,7 @@ machine:
             - name: earth-pt3
             # PVC の thin プール(storage.yaml)。Talos のカーネルではモジュールで、OpenEBS のコンテナからは読めない
             - name: dm_thin_pool
-            # 楽天 WiFi Pocket 5G を USB でつないだときの外向きの口(下の LinkAliasConfig usb%d)。差したときに udev が読むはずだが
+            # 楽天 WiFi Pocket 5G を USB でつないだときの外向きの口(下の LinkAliasConfig upl%d)。差したときに udev が読むはずだが
             # 確かめていないので明示で読ませる。どちらも Talos のカーネルのモジュール(=m)
             - name: cdc_ncm
             - name: rndis_host
@@ -278,11 +278,11 @@ sops:
 ---
 # 外向きのもう 1 つの口: 楽天 WiFi Pocket 5G を USB でつないだとき(クレードルが無いとき。../docs/move-2026-12.md)。
 # USB の網の口は名前が差す口で変わる(enx<MAC> など)ので、ドライバで選ぶ。Pocket は CDC-NCM か RNDIS で出る
-# (cdc_ether は CDC-ECM で出たとき)。2 つ出ても取りこぼさないよう名前に %d を付ける(MAC の順に usb0・usb1)。
+# (cdc_ether は CDC-ECM で出たとき)。2 つ出ても取りこぼさないよう名前に %d を付ける(MAC の順に upl0・upl1。usb0 はカーネルが付ける名前と重なりうるので使わない)。
 # 差していなければ何にも当たらず、何も起きない。
 apiVersion: v1alpha1
 kind: LinkAliasConfig
-name: usb%d
+name: upl%d
 selector:
     match: link.driver in ["cdc_ncm", "rndis_host", "cdc_ether"]
 sops:
@@ -396,7 +396,7 @@ sops:
 ---
 apiVersion: v1alpha1
 kind: DHCPv4Config
-name: usb0
+name: upl0
 routeMetric: 2048
 ignoreHostname: true
 sops:
@@ -416,10 +416,10 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# usb1 は口が 2 つ出たときだけ。metric を変えて既定経路がぶつからないようにする
+# upl1 は口が 2 つ出たときだけ。metric を変えて既定経路がぶつからないようにする
 apiVersion: v1alpha1
 kind: DHCPv4Config
-name: usb1
+name: upl1
 routeMetric: 2049
 ignoreHostname: true
 sops:
