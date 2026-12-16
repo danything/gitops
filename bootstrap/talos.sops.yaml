@@ -16,10 +16,11 @@
 # dvb-pt3 が v1.15.0-alpha.1 からなので alpha に乗っている(Renovate は次の alpha / beta も出す)。
 # renovate: datasource=github-releases depName=siderolabs/talos
 # version: v1.15.0-rc.0
-# 拡張(dvb-pt3、i915、intel-ucode、mei)とカーネル引数(intel_iommu=on / iommu=pt / console=tty0 / console=ttyS0,115200n8)を焼き込んだ Image Factory の ID。i915 は Z440 の Arc A310(DG2)用。
+# 拡張(dvb-pt3、i915、intel-ucode、mei、usb-modem-drivers)とカーネル引数(intel_iommu=on / iommu=pt / console=tty0 / console=ttyS0,115200n8)を焼き込んだ Image Factory の ID。i915 は Z440 の Arc A310(DG2)用。
 # mei は Arc の HuC を読むため(DG2 の HuC は GSC(MEI)経由で認証される。無いと `HuC: timed out waiting for MEI GSC` で、
 # QSV / VA-API の ICQ が `Selected ratecontrol mode is unsupported` で使えず、denpa は VA-API の CQP に落ちる)。
-# schematic: 8e1476381a7e5d6aed122b7c3e39b4526d972e74ef3563f85112d1f9c54b6743
+# usb-modem-drivers は USB の網の口のドライバ(cdc_ncm・rndis_host など。Talos 本体のイメージには入っていない)。楽天 WiFi Pocket 5G を USB でつなぐため(../docs/move-2026-12.md)。
+# schematic: 5f811eb216652aed514b9754a833fbc3364f5aab492a63b5b698b11c30a4238c
 #
 # Kubernetes。上げるのは upgrade-k8s で、マイナーを飛ばさない。tools/Dockerfile の kubectl と同じ depName。
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
@@ -63,7 +64,7 @@ machine:
             # PVC の thin プール(storage.yaml)。Talos のカーネルではモジュールで、OpenEBS のコンテナからは読めない
             - name: dm_thin_pool
             # 楽天 WiFi Pocket 5G を USB でつないだときの外向きの口(下の LinkAliasConfig upl%d)。差したときに udev が読むはずだが
-            # 確かめていないので明示で読ませる。どちらも Talos のカーネルのモジュール(=m)
+            # 確かめていないので明示で読ませる。モジュールは拡張 usb-modem-drivers(先頭の schematic)にある
             - name: cdc_ncm
             - name: rndis_host
     # etcd スナップショットの日次取得(../deploy/backup/etcd-snapshot.yaml)のため、Pod から Talos API を叩く。
