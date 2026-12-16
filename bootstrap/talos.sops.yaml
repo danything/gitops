@@ -323,7 +323,7 @@ addresses:
 routes: []
 # IPv6 の既定経路は RA 由来なので書かない(上の accept_ra とセット)
 # IPv4 の既定経路は 2026-12-01 から jcom0 側(au ひかりを 11/30 で解約したため)。固定回線が開通したら
-# `- gateway: 10.0.0.1` をここに戻す。jcom0 と USB の側の戻し方は ../docs/move-2026-12.md「固定回線が来たら」
+# `- gateway: 10.0.0.1` をここに戻し、jcom0 と upl0 の既定経路を消す(同じ metric の既定経路は ID が重なり 1 つしか残らない。ほかは ../docs/move-2026-12.md「固定回線が来たら」)
 sops:
     age:
         - enc: |
