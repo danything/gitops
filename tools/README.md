@@ -68,7 +68,7 @@ tools/t.ps1        # 引数なしならシェルに入る
   `talosctl kubeconfig` は 1 年もつ証明書を呼ぶたびに出す(取り消せない)ので使わない
 - 行き先は `10.0.0.4`(ノード。LAN の住所は [../docs/move-2026-12.md](../docs/move-2026-12.md))。`GITOPS_EP` で決め打ちできる(`GITOPS_EP=10.10.0.4 tools/t talosctl …`。t.ps1 がコンテナに渡す。`creds.sh` の `ep`)。
   LAN の外からは NetBird を使うが、NetBird はクラスタの上で動くので落ちたときに使えない。API は外に開かない。
-  外からは mado(`md.doany.io`)で作業用 PC に入って打つ。どちらも Talos の証明書の SAN に入っている。`KUBECONFIG` / `TALOSCONFIG` や `--kubeconfig` / `--talosconfig` /
+  外からは mado(`md.doany.io`)で作業用 PC に入って打つ。`10.0.0.4` は Talos の証明書の SAN に入っている(Talos がノードの住所から作る)。`KUBECONFIG` / `TALOSCONFIG` や `--kubeconfig` / `--talosconfig` /
   `--server` を自分で渡したときは何もしない。繋がないもの(`kubectl kustomize`、`helm template`、`talosctl gen`、`--client` など)も同じ
 
 平文の `kubeconfig` / `talosconfig` という名前のファイルは `.gitignore` 済み(手で書き出したものを誤って入れないように)。
