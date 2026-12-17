@@ -11,6 +11,8 @@ metadata:
     # クエリログの保持(querylog.interval)は 1d。2026-10 末に 1 日 10 GB 近く書くようになり、7d では querylog.json が
     # 68 GB に育った(バックアップにも乗る)。PVC は LVM で大きさどおりの上限があるので、ファイル 2 本(今と 1 つ前)が
     # adguardhome-work(pvc.yaml)に収まる長さにする。量が戻ったら延ばしてよい。
+    # DHCP の固定の割り当て(static-leases.sops.yaml)や証明書の Secret が変わったら作り直す
+    reloader.stakater.com/auto: "true"
 spec:
   replicas: 1
   # ノードのポート(hostNetwork)を掴むので同じポートを 2 つの Pod が同時に掴めない。RollingUpdate だと
@@ -40,6 +42,22 @@ spec:
       # (AdGuard は設定ファイルを書き換えるので、読み取り専用の ConfigMap を直接マウントしない)。
       # **Pod の定義の中に置くのは、設定を変えれば Pod が作り直されるようにするため**(ConfigMap だと Pod は古い設定のまま)。
       initContainers:
+        # DHCP の固定の割り当てを leases.json に書く(static-leases.yaml。正本は static-leases.sops.yaml)
+        - name: static-leases
+          image: busybox:1.38
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          command: ["sh", "/script/static-leases.sh"]
+          volumeMounts:
+            - name: adguardhome-work
+              mountPath: /opt/adguardhome/work
+            - name: static-leases-script
+              mountPath: /script
+            - name: static-leases
+              mountPath: /static-leases
         - name: config
           image: busybox:1.38
           securityContext:
@@ -61,7 +79,7 @@ spec:
             #   `talosctl get links` で jcom0 の実体を確かめて直す)で 10.0.0.100〜249 を配る。
             #   LAN が USB の upl0 の側にあるとき(docs/move-2026-12.md の B)は eno1 では LAN に届かないので、upl0 の実名に直すか、ルーターの DHCP を切らない。
             #   リースは 7 日。DNS は 10.0.0.4 だけを配る(公開の DNS を並べると下の書き換えが効かない端末が出る)。
-            #   .2〜.99 は静的に使う(.4 はノード)。リースは PVC(work/data/leases.json)に残る
+            #   .2〜.99 は固定の割り当て(予約。static-leases.sops.yaml。.3 の AMT と .4 のノードだけは機器の側で静的)。リースは PVC(work/data/leases.json)に残る
             # - bind_hosts: 10.0.0.4(jcom0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
             #   無いアドレスを書くと AdGuard が起動しない。LAN の IPv6 では DNS を受けない(配るのは IPv4 の DNS だけ)
             # - user_rules の dnsrewrite: LAN の端末が doany.io と *.doany.io を Cloudflare・中継 VM を回らずノードの Gateway に引く。
@@ -333,6 +351,14 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: static-leases-script
+          configMap:
+            name: static-leases
+        # 無くても起動する(sops-secrets-operator がまだ Secret を作っていなくても DNS は止めない。スクリプトは何もしない)
+        - name: static-leases
+          secret:
+            secretName: adguard-static-leases
+            optional: true
         - name: nginx-cache
           emptyDir: {}
         - name: adguardhome-conf

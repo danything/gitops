@@ -1,0 +1,61 @@
+# DHCP の固定の割り当て(予約)を、起動のたびに AdGuard のリースの DB(work/data/leases.json)へ書く initContainer のスクリプト。
+# 固定のアドレスは端末ではなくここ(AdGuard の DHCP)で持つ。例外はノード(10.0.0.4。DHCP を配る本人なので Talos で静的)と
+# AMT(10.0.0.3。ノードと同じ NIC・同じ MAC なので、予約するとノードの OS 側と取り合う。MEBx で静的)。
+#
+# 割り当ての正本は static-leases.sops.yaml(MAC は公開リポジトリに平文で置かない)。1 行に「MAC IP 名前」。
+# AdGuard は固定の割り当てを AdGuardHome.yaml ではなく leases.json に持つので、ここで書き込む:
+#   - leases.json は 1 行の JSON {"version":1,"leases":[{"expires":…,"ip":…,"hostname":…,"mac":…,"static":…},…]}
+#     (internal/dhcpd/db.go の json.Marshal。dataVersion 1)
+#   - 前の固定の割り当てを全部外して Secret のものを入れ直す(Secret から消した行は消える)。動的なリースは残すが、
+#     固定にした MAC の動的なリースは外す(同じ MAC が 2 つあると読み込みで弾かれる)
+#   - 形が違ったら(AdGuard の版上げで変わったら)何もしない。前に書いた固定の割り当ては leases.json に残っている
+# Secret の行を直したら、Reloader が Pod を作り直して当たる(deployment.yaml の注釈)。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: static-leases
+  namespace: adguardhome
+data:
+  static-leases.sh: |
+    set -eu
+    f=/opt/adguardhome/work/data/leases.json
+    src=/static-leases/leases
+    if [ ! -s "$src" ]; then
+      echo "static-leases: $src が無いので何もしない" >&2
+      exit 0
+    fi
+    mkdir -p /opt/adguardhome/work/data
+    old=
+    [ -s "$f" ] && old=`cat "$f"`
+    head='{"version":1,"leases":'
+    case "$old" in
+      "" | "${head}null}") body= ;;
+      "${head}["*"]}") body=${old#"${head}["}; body=${body%"]}"} ;;
+      *)
+        echo "static-leases: leases.json の形が想定と違うので書かない(AdGuard の版で変わったか)" >&2
+        exit 0
+        ;;
+    esac
+    static= macs=
+    while read -r mac ip name _; do
+      case "$mac" in "" | "#"*) continue ;; esac
+      mac=`echo "$mac" | tr 'A-F-' 'a-f:'`
+      case "$mac" in
+        [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;;
+        *) echo "static-leases: MAC の形が違う行を飛ばす($ip)" >&2; continue ;;
+      esac
+      case "$ip" in *[!0-9.]* | "") echo "static-leases: IP の形が違う行を飛ばす" >&2; continue ;; esac
+      case "$name" in *[!a-z0-9-]* | "") echo "static-leases: 名前は英小文字・数字・- だけ($ip)" >&2; continue ;; esac
+      static="$static${static:+,}{\"expires\":\"\",\"ip\":\"$ip\",\"hostname\":\"$name\",\"mac\":\"$mac\",\"static\":true}"
+      macs="$macs $mac"
+    done <<EOF
+    `cat "$src"`
+    EOF
+    dyn=`printf '%s' "$body" | sed 's/},{/}\n{/g' | grep -v '"static":true' || true`
+    for m in $macs; do
+      dyn=`printf '%s\n' "$dyn" | grep -v "\"mac\":\"$m\"" || true`
+    done
+    dyn=`printf '%s\n' "$dyn" | grep . | tr '\n' ',' | sed 's/,$//' || true`
+    printf '%s[%s%s%s]}' "$head" "$dyn" "${dyn:+${static:+,}}" "$static" > "$f.tmp"
+    mv "$f.tmp" "$f"
+    echo "static-leases: 固定の割り当てを書いた(`echo $macs | wc -w` 件)" >&2

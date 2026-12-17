@@ -1,0 +1,39 @@
+# DHCP の固定の割り当て(AdGuard Home。deploy/adguardhome/static-leases.yaml が起動のたびに leases.json へ書く)。
+# 公開リポジトリなので MAC は暗号化する。直すときは `tools/t sops edit deploy/adguardhome/static-leases.sops.yaml` して push する
+# (Reloader が AdGuard の Pod を作り直して当たる)。1 行に「MAC IP 名前」。名前は英小文字・数字・- だけ。
+# .2〜.99 が固定の範囲(.3 は AMT で MEBx に静的、.4 はノードで Talos に静的なので書かない)。配る範囲は .100〜.249。
+apiVersion: isindir.github.com/v1alpha3
+kind: SopsSecret
+metadata:
+    name: static-leases
+    namespace: adguardhome
+spec:
+    secretTemplates:
+        - name: adguard-static-leases
+          stringData:
+            leases: ENC[AES256_GCM,data:dqWmUEGk4C+xsMlYTQmjVCtEJnB7YHUWn8fadeudXwbtA+csDm1PprLrYhtARKvdPhd2n4qEwnPrWbnSyP9Ubq3ovtSVdbW08k2MPFA8Caj2/ji/y7E9qB4xWsy5wjYd7Qi2cq83rCVI5Kcwz4KpwhWqnKEJQ8UPtrr7My9h1EccEg4EVic7hTCBBbJpqLQtcJvDQszHpJ0=,iv:Ps8hx63zZUlSeM7zYKf+rOVII1Wo/6mq9qBGJGT/bOw=,tag:DhbAcglmu7PB7hn/844Wig==,type:str]
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSA3WnZuQjFSV2Joa1B0UTVH
+            Um5RaHlrb1VBL3MxRTRzWUxTQUlyRzg3bXgwCnFXOHg5TFg0djVNVzhqcFpCanlw
+            blJSdXZDNlVyaSswSE5SYmRVT0x4QXMKLS0tIFoxaW4xMlJHblZ4bW9NRmVIbU8z
+            eHptYXNBN2F0S0pJMHMzZUhBNkgxTDgKb27gqDKosr3gx0xHP5hcQBdAuyzgaAv/
+            gznef48BeSahSU94mv/5u7DO3crUJizIm0IYliDR0lyPEW55UbBvqg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSAwMlRzeWVKUnFONzJXbG1O
+            cjd6K1h5MlhXNHpyS24xQ3c4QWVOcXVzOFhnClNSc1pqSmVDbHNlTkdmRG0zaGVx
+            OUFLOXljTWRhWmcrSWZxS3o0TEtoUzgKLS0tIHpoaUhBTG1UM1FqTXNMTjMxeVdQ
+            WkpnZ1N6Qm8vWlNHL05LSmNjMml5TGsK/HOtuB0T3IZoiAXh3JdBJuavDzm9iHzh
+            zAM7muE3J5eVtyo798EGIYi85eDEVjwdkiMeD6aGLKrj1u6cjSQXxg==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1z36xmmvjmwg4sus6k8nx6wgp8qyew7tj76077rvv5sagcgudd4tszrmwml
+    encrypted_regex: ^(data|stringData)$
+    lastmodified: "2026-12-17T00:10:09Z"
+    mac: ENC[AES256_GCM,data:Uqq/K1Z7hCQXXZOOpRguFtoT2wFdCe5UUCj8n4CRZvt78B2Zxf+1qZk/svbndNs1c9v6n5UiNZU9zjaCmD+MVzUXEsenosywEJWB0L+7vbu4gOO+rxRmk+qu34Tyr8vQyJF5k6hIXRx9/Jh2Klaukk8mgGNTRp/TG2kKaCn7Zhw=,iv:BY+ZcuZl1LK97/o4CEfNwUP1ddbDFaGPWvA3ytLM+j8=,tag:8ncWUe6/teSmbf1RNsK0JA==,type:str]
+    mac_only_encrypted: true
+    version: 3.13.3
