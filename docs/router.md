@@ -97,7 +97,11 @@ Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が
 - 当てる順: ルーターの LAN を `10.0.0.1/24` にする → ノードが新しい場所で動く → AdGuard の PR をマージ → 管理画面の DHCP に予約(`10.0.0.2`)が出ているのを見る(無ければ Secret ができる前に起動したので `tools/t --admin kubectl -n adguardhome rollout restart deploy/adguardhome`)→ 端末が AdGuard からリースをもらえたのを見る → ルーターの DHCP を切る
 - 配る口は LAN の側の口(今は USB の `upl0` の実体 `enp0s20u13u1i2`。クレードルの有線にしたら `eno1`)。つなぎ方を変えたら deployment.yaml の `interface_name` を直すまでルーターの DHCP を切らない
 - ルーターと AdGuard が同じ範囲を配る間(切り替えと下の戻し方)は、払い出しが重なりうる。AdGuard は配る前に ping で使われていないか見る(`icmp_timeout_msec`)が、短く済ませる
-- ルーターが IPv6 の RA で自分の DNS を配っていると、端末がそちらも使い、書き換えが効かないことがある(気づいたらルーターの IPv6 を切る)
+- **IPv6 の DNS はルーター(`fd3c:81be:3dcb::1`)のまま。** Pocket は RA と DHCPv6 で自分を DNS に載せ、端末(Windows は IPv6 を先に使う)はそちらに聞く。
+  そこでルーターの dnsmasq の問い合わせ先を AdGuard にしてある(2026-12-17。画面に項目が無いので、ログイン中の画面から ubus の `uci set` → `uci apply`(rollback 付き)→ `uci confirm`)。
+  `dhcp.@dnsmasq[0]` に `server` = `10.0.0.4`・`1.1.1.1`、`strictorder` = `1`(ノードが止まったら `1.1.1.1` に落ちる)、`noresolv` = `1`、
+  `rebind_domain` = `doany.io`(無いと dnsmasq が `10.0.0.4` の答えを捨てる)。AdGuard には送り元 `10.0.0.1` で届くので書き換えが効く。
+  Pocket の初期化やファームの更新で消えたら入れ直す
 
 **ノードが長く止まるとき。** 配る DNS が `10.0.0.4` だけなので、ノードが止まると LAN の名前解決が全部止まり、新しくつないだ端末は IP ももらえない。
 作業用 PC はリース(7 日)が残るので `10.0.0.2` のままルーターの画面に届く:
