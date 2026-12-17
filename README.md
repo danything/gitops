@@ -63,8 +63,7 @@ tools/t.ps1 sops edit deploy/matrix/secrets.sops.yaml      # 直して push す�
 headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble の 1 語読みでも `hl` に
 なってぶつかるため。
 
-`doany.io` そのものはブログ。`*.s.doany.io` は SSO を通して LAN のホストへ中継する口で、
-`dp.l.doany.io` のように途中に段が入るものは**宅内からしか引けない名前**
+`doany.io` そのものはブログ。`*.s.doany.io` は SSO を通して LAN のホストへ中継する口
 (Gateway のリスナーが段ごとに分かれている。[deploy/gateway/](deploy/gateway/))。
 
 ## アプリ
