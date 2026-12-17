@@ -81,7 +81,7 @@ spec:
             #   `talosctl get links` で upl0 の実体を確かめて直す)。クレードルの有線(A)なら jcom0 の実体 eno1 に戻す。
             #   リースは 7 日。DNS は 10.0.0.4 だけを配る(公開の DNS を並べると下の書き換えが効かない端末が出る)。
             #   .2〜.99 は固定の割り当て(予約。static-leases.sops.yaml。.3 の AMT と .4 のノードだけは機器の側で静的)。リースは PVC(work/data/leases.json)に残る
-            # - bind_hosts: 10.0.0.4(jcom0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
+            # - bind_hosts: 10.0.0.4(jcom0 か upl0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
             #   無いアドレスを書くと AdGuard が起動しない。LAN の IPv6 では DNS を受けない(配るのは IPv4 の DNS だけ)
             # - user_rules の dnsrewrite: LAN の端末が doany.io と *.doany.io を Cloudflare・中継 VM を回らずノードの Gateway に引く。
             #   効くのは LAN(10.0.0.0/24)と Pod(10.42.0.0/16。NetBird の端末は routing peer の Pod の IP に masquerade されて来る)からの問い合わせだけ。
