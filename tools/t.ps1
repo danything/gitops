@@ -43,6 +43,8 @@ if ($rest.Count -and $rest[0] -eq '--admin') {
     $opts += '-e', 'GITOPS_ADMIN=1'
     $rest = @($rest | Select-Object -Skip 1)
 }
+# ノードの行き先を決め打ちするとき (tools/creds.sh の ep。例: `GITOPS_EP=10.10.0.4 tools/t talosctl version`)
+if ($env:GITOPS_EP) { $opts += '-e', "GITOPS_EP=$($env:GITOPS_EP)" }
 # 1 つのときも配列にする (でないと $cmd[0] が 1 文字目になる)
 $cmd = @(if ($rest.Count) { $rest } else { 'bash' })
 

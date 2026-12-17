@@ -16,10 +16,11 @@
 # dvb-pt3 が v1.15.0-alpha.1 からなので alpha に乗っている(Renovate は次の alpha / beta も出す)。
 # renovate: datasource=github-releases depName=siderolabs/talos
 # version: v1.15.0-rc.0
-# 拡張(dvb-pt3、i915、intel-ucode、mei)とカーネル引数(intel_iommu=on / iommu=pt / console=tty0 / console=ttyS0,115200n8)を焼き込んだ Image Factory の ID。i915 は Z440 の Arc A310(DG2)用。
+# 拡張(dvb-pt3、i915、intel-ucode、mei、usb-modem-drivers)とカーネル引数(intel_iommu=on / iommu=pt / console=tty0 / console=ttyS0,115200n8)を焼き込んだ Image Factory の ID。i915 は Z440 の Arc A310(DG2)用。
 # mei は Arc の HuC を読むため(DG2 の HuC は GSC(MEI)経由で認証される。無いと `HuC: timed out waiting for MEI GSC` で、
 # QSV / VA-API の ICQ が `Selected ratecontrol mode is unsupported` で使えず、denpa は VA-API の CQP に落ちる)。
-# schematic: 8e1476381a7e5d6aed122b7c3e39b4526d972e74ef3563f85112d1f9c54b6743
+# usb-modem-drivers は USB の網の口のドライバ(cdc_ncm・rndis_host など。Talos 本体のイメージには入っていない)。楽天 WiFi Pocket 5G を USB でつなぐため(../docs/move-2026-12.md)。
+# schematic: 5f811eb216652aed514b9754a833fbc3364f5aab492a63b5b698b11c30a4238c
 #
 # Kubernetes。上げるのは upgrade-k8s で、マイナーを飛ばさない。tools/Dockerfile の kubectl と同じ depName。
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
@@ -35,8 +36,7 @@
 machine:
     sysctls:
         # IPv6 は外に出る口 1 本だけで使う(2 本で RA を受けると既定経路を奪い合って非対称になる)。
-        # 2026-12-01 から旧居を出る 12/17 まで J:COM 側(eno1)。au ひかり(bond0)は解約したので止める。
-        # en ひかりが開通したら eno1 と bond0 の行を入れ替える。
+        # 外に出る口は jcom0(eno1。クレードルの有線)。USB(upl0)の側は IPv4 だけ(名前が差す口で変わるので sysctl に書けない)。
         # アドレスは RA のプレフィックス + MAC 由来の IID(EUI-64。addr_gen_mode 0)。プレフィックスをどこにも書かずに済み、
         # IID は MAC が変わらない限り同じ。一時アドレスではないので cloudflare-ddns(local.iface.stable)がこれを AAAA に書く。
         # sysctl はカーネルの名前で書くので、別名(jcom0)は使えない。**無い名前の行を残さない**
@@ -45,7 +45,9 @@ machine:
         net.ipv6.conf.eno1.accept_ra: "2"
         net.ipv6.conf.eno1.autoconf: "1"
         net.ipv6.conf.eno1.addr_gen_mode: "0"
-        net.ipv6.conf.bond0.disable_ipv6: "1"
+        # 線の無い口(linkdown)の経路を使わない。jcom0 と upl0(USB)は同じ 10.0.0.4/24 と既定経路を持ち、つないだほうだけを使わせる
+        # (既定の 0 だと、線の無い jcom0 の経路を引いて外に出られなくなる)。all は各口の値と OR で効く
+        net.ipv4.conf.all.ignore_routes_with_linkdown: "1"
         # Forgejo の Runner(dind)のファイル監視。既定の 128 では EMFILE で落ちる
         fs.inotify.max_user_instances: "8192"
         fs.inotify.max_user_watches: "1048576"
@@ -59,6 +61,10 @@ machine:
             - name: earth-pt3
             # PVC の thin プール(storage.yaml)。Talos のカーネルではモジュールで、OpenEBS のコンテナからは読めない
             - name: dm_thin_pool
+            # 楽天 WiFi Pocket 5G を USB でつないだときの外向きの口(下の LinkAliasConfig upl%d)。差したときに udev が読むはずだが
+            # 確かめていないので明示で読ませる。モジュールは拡張 usb-modem-drivers(先頭の schematic)にある
+            - name: cdc_ncm
+            - name: rndis_host
     # etcd スナップショットの日次取得(../deploy/backup/etcd-snapshot.yaml)のため、Pod から Talos API を叩く。
     # 役割は os:etcd:backup だけ、namespace も backup(../deploy/backup/etcd-snapshot.yaml)に絞る(os:admin を Pod に置かずに済む唯一の仕組み)。
     features:
@@ -201,55 +207,9 @@ sops:
     version: 3.13.3
 ---
 # NIC は名前ではなく元の MAC(permanent_addr。bond に入っても変わらない)で選ぶ。名前は箱ごとに違う
-# (DL360 は eno1〜4、Z440 は内蔵の I218-LM と 361T)ので、両方の MAC を || で並べて同じ config で上がるようにする
+# (DL360 は eno4、Z440 は内蔵の I218-LM の eno1)ので、両方の MAC を || で並べて同じ config で上がるようにする
 # (../ROADMAP.md「ノード main(HP Z440)」)。1 台の上でちょうど 1 つに当たること。
-# 10.0 側(bond0 の 1 本目): DL360 の eno1 / Z440 の 361T の ens3f0
-apiVersion: v1alpha1
-kind: LinkAliasConfig
-name: lan0
-selector:
-    match: mac(link.permanent_addr) == "30:e1:71:60:fe:a8" || mac(link.permanent_addr) == "d4:f5:ef:6d:db:88"
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# 10.0 側(bond0 の 2 本目): DL360 の eno2 / Z440 の 361T の ens3f1
-apiVersion: v1alpha1
-kind: LinkAliasConfig
-name: lan1
-selector:
-    match: mac(link.permanent_addr) == "30:e1:71:60:fe:a9" || mac(link.permanent_addr) == "d4:f5:ef:6d:db:89"
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# 10.10 側: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT はこの口にしか乗らないので 10.10 側にする(../ROADMAP.md「AMT」)
+# LAN の口: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT もこの口に乗る(../ROADMAP.md「AMT」)。361T は使わない(2026-12-17)
 apiVersion: v1alpha1
 kind: LinkAliasConfig
 name: jcom0
@@ -272,24 +232,15 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# MAC を固定する。ルーターの IPv6 ホスト公開がこの MAC を指していて(docs/router.md)、
-# 指定しないと 1 本目の MAC を引き継ぎ、NIC や箱を替えた日に外からの IPv6 が全部止まる。
+# 外向きのもう 1 つの口: 楽天 WiFi Pocket 5G を USB でつないだとき(クレードルが無いとき。../docs/move-2026-12.md)。
+# USB の網の口は名前が差す口で変わる(enx<MAC> など)ので、ドライバで選ぶ。Pocket は CDC-NCM か RNDIS で出る
+# (cdc_ether は CDC-ECM で出たとき)。名前に %d を付ける: 固定の名前だと 2 つ(NCM と RNDIS)当たった時点で別名が付かない。%d なら MAC の順に upl0・upl1 で、設定するのは upl0 だけ(usb0 はカーネルが付ける名前と重なりうるので使わない)。
+# 差していなければ何にも当たらず、何も起きない。
 apiVersion: v1alpha1
-kind: BondConfig
-name: bond0
-links:
-    - lan0
-    - lan1
-bondMode: balance-alb
-miimon: 100
-hardwareAddr: e6:2c:1b:1a:a0:39
-addresses:
-    - address: 10.0.0.2/24
-      # IPv6 は静的に書かない(RA から SLAAC で取る。上の sysctls)
-routes: []
-# IPv6 の既定経路は RA 由来なので書かない(上の accept_ra とセット)
-# IPv4 の既定経路は 2026-12-01 から jcom0 側(au ひかりを 11/30 で解約したため)。厚木で en ひかりが開通したら
-# `- gateway: 10.0.0.1` をここに戻し、jcom0 の既定経路を消す
+kind: LinkAliasConfig
+name: upl%d
+selector:
+    match: link.driver in ["cdc_ncm", "rndis_host", "cdc_ether"]
 sops:
     age:
         - enc: |
@@ -307,17 +258,44 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# 10.10 側。DHCP は明示の設定が無い限り無効
+# LAN(10.0.0.0/24、ルーターは 10.0.0.1。住所の割り当ては ../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま
 apiVersion: v1alpha1
 kind: LinkConfig
 name: jcom0
 addresses:
-    - address: 10.10.0.4/24
+    - address: 10.0.0.4/24
 routes:
-    - destination: 10.10.0.0/24
-      gateway: 10.10.0.1
-    # IPv4 の既定経路(2026-12-01 から。bond0 の au ひかりを解約したため。旧居を出る 12/17 まで)
-    - gateway: 10.10.0.1
+    # IPv4 の既定経路
+    - gateway: 10.0.0.1
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
+            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
+            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
+            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
+            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
+    encrypted_regex: ^(password|privateKey)$
+    lastmodified: "2026-12-10T12:26:03Z"
+    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
+    mac_only_encrypted: true
+    version: 3.13.3
+---
+# クレードルが無いときの外向き: Pocket を USB でつなぐ(upl0。上の LinkAliasConfig upl%d)。jcom0 と同じ 10.0.0.4/24 を付け、
+# どちらの口でつないでもノードの IP が変わらないようにする。**同時に線をつなぐのは 1 本だけ**(両方 up だと 10.0.0.0/24 の経路が
+# 2 つの口に並び、どちらへ出るか決まらない)。線の無い口の経路は消えずに linkdown で残るので、上の sysctls の
+# ignore_routes_with_linkdown で使わせない。既定経路の metric は jcom0(1024)より後ろにする
+apiVersion: v1alpha1
+kind: LinkConfig
+name: upl0
+addresses:
+    - address: 10.0.0.4/24
+routes:
+    - gateway: 10.0.0.1
+      metric: 2048
 sops:
     age:
         - enc: |
@@ -385,7 +363,7 @@ sops:
 # ノードから fj.doany.io のイメージを取るため自分に向ける(公開 DNS の A は WAN 側で、ノードからは届かない)
 apiVersion: v1alpha1
 kind: StaticHostConfig
-name: 10.0.0.2
+name: 10.0.0.4
 hostnames:
     - fj.doany.io
 sops:

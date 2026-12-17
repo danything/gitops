@@ -81,10 +81,10 @@ gitops の中で今あるのは netbird・adguardhome・matrix・3proxy・cloudf
 tools/t --admin bootstrap/apply.sh --dry-run          # 差分を見る
 tools/t --admin bootstrap/apply.sh --mode=no-reboot   # 再起動が要るなら当てずに止まる
 tools/t --admin talosctl get manifests -o yaml | grep -c '<新しくなるはずの版(例: cilium:v1.20.4)>'   # 反映を待つ
-tools/t --admin talosctl upgrade-k8s --to <talos.sops.yaml の先頭の kubernetes の版> --endpoint https://10.10.0.4:6443
+tools/t --admin talosctl upgrade-k8s --to <talos.sops.yaml の先頭の kubernetes の版> --endpoint https://10.0.0.4:6443
 ```
 
-- **`upgrade-k8s` には `--to` と `--endpoint` を付ける。** `--to` を省くと talosctl の既定の版に上がり、`--endpoint` を省くと 10.0.0.2 に行く
+- **`upgrade-k8s` には `--to` と `--endpoint` を付ける。** `--to` を省くと talosctl の既定の版に上がり、`--endpoint` を省くと gen config の古い endpoint に行くことがある
 - **`apply-config` の直後に流さない。** `talosctl get manifests` に新しい版が出る前に流すと、古いマニフェストで「変更なし」で終わる
 - **`upgrade-k8s` の前には必ず `apply.sh`。** 古い machine config のまま流すと、走っている Cilium が巻き戻る
 - `argocd-redis-secret-init`(argocd)や `cert-manager-startupapicheck` の Job で時間切れ・`field is immutable` になったら、
@@ -100,7 +100,7 @@ tools/t --admin bootstrap/apply.sh --mode=try --timeout 10m
 tools/t --admin bootstrap/apply.sh --mode=no-reboot
 ```
 
-- 10.10.0.4 に届かなくなったら、Wi-Fi などで 10.0 側につなぐ。t は 10.10.0.4 に届かなければ 10.0.0.2 に繋ぐ
+- 10.0.0.4 に届かなくなったら、作業用 PC をノードの eno1 に直につなぐ(../docs/move-2026-12.md「届かないとき」)
 - 確定で `Apply was skipped: no changes detected` と出たら、**ディスクには残らずに元に戻す時計だけが止まっている**(2026-10-31 に踏んだ。
   2026-11-01 の NIC の付け替えでは skip されずに確定した)。そのときは元に戻るのを待ってから当て直すか、動いている設定に害の無い
   ドキュメントを 1 つ足して当て、足す前のものをもう一度当てる
@@ -108,10 +108,10 @@ tools/t --admin bootstrap/apply.sh --mode=no-reboot
 ### Talos 本体
 
 ```shell
-tools/t --admin talosctl upgrade --image factory.talos.dev/installer/<schematic>:<版> --k8s-endpoint https://10.10.0.4:6443
+tools/t --admin talosctl upgrade --image factory.talos.dev/installer/<schematic>:<版> --k8s-endpoint https://10.0.0.4:6443
 ```
 
-- **`--k8s-endpoint` を必ず付ける。** 付け忘れると cordon が 10.0.0.2 に行って `i/o timeout` で**再起動せずに止まる**(書き込みは済んでいるので、付けて打ち直す)
+- **`--k8s-endpoint` を必ず付ける。** 付け忘れると cordon が古い endpoint(2026-12 までは 10.0.0.2)に行って `i/o timeout` で**再起動せずに止まる**(書き込みは済んでいるので、付けて打ち直す)
 - 再起動の前に drain する。denpa は録画やエンコードが終わるまで止まらない(猶予 6 時間)ので、時間切れになったら Pod を消して進める
 - **A/B なので失敗すれば前のイメージに戻る。** ノードが 1 台なので再起動 = 全停止で、だから自動化しない
 - 再起動の待ちは長いので、Claude Code の `!` では裏に回る

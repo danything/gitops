@@ -75,8 +75,7 @@ mint() {
 	[ $rc = 0 ] || { rm -f "$3".*; die "証明書を作れなかった(bootstrap/talos-secrets.sops.yaml を age の鍵で開けるか)"; }
 }
 
-# ノードの口。作業用 PC は 10.10 側なので 10.10.0.4 を先に試し、届かなければ 10.0.0.2(Wi-Fi などで 10.0 側につないだとき。
-# 2026-11-01 に NIC を付け替えて 10.10 から届かなくなったときはこれで入った)。GITOPS_EP で決め打ちできる。
+# ノードの口(10.0.0.4。LAN の住所は docs/move-2026-12.md)。GITOPS_EP で決め打ちできる(移す途中で古い 10.10.0.4 に居るときなど)。
 # 届くかは TCP がつながるかだけで見る(curl の 7 は拒否、28 は時間切れ。TLS の失敗はつながった扱い)
 reach() {
 	set +e
@@ -88,15 +87,8 @@ reach() {
 if [ "$tool" = talosctl ]; then port=50000; else port=6443; fi
 ep=${GITOPS_EP:-}
 if [ -z "$ep" ]; then
-	if reach 10.10.0.4 $port; then
-		ep=10.10.0.4
-	elif reach 10.0.0.2 $port; then
-		ep=10.0.0.2
-		echo "$tool: 10.10.0.4 に届かないので 10.0.0.2 に繋ぐ" >&2
-	else
-		ep=10.10.0.4
-		echo "$tool: 10.10.0.4 にも 10.0.0.2 にも届かない(ノードが止まっているか、網が違う)" >&2
-	fi
+	ep=10.0.0.4
+	reach $ep $port || echo "$tool: $ep に届かない(ノードが止まっているか、網が違う。GITOPS_EP で行き先を変えられる)" >&2
 fi
 
 # talosconfig を作って置き場所を返す($1 = admin / readonly)

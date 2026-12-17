@@ -230,7 +230,7 @@ for f in "$CONTROLPLANE" "$WORK/gateway-api.yaml" "$WORK/external-crds.yaml" "$W
 done
 
 rm -rf "$OUT"
-talosctl gen config doany https://10.0.0.2:6443 "$@" --output-dir "$OUT" >/dev/null
+talosctl gen config doany https://10.0.0.4:6443 "$@" --output-dir "$OUT" >/dev/null
 echo "wrote $OUT/controlplane.yaml ($(wc -l < "$OUT/controlplane.yaml") 行)"
 
 # 描いたものが入ったか。controlplane.yaml のキーは gen config が知らないキーで落とすので見ない(helm は黙って捨てる)。

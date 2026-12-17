@@ -1,4 +1,4 @@
-# *.s.doany.io の中継先(LAN の 10.10.0.2)を名前で指すための Service と手書きの EndpointSlice
+# *.s.doany.io の中継先(LAN の作業用 PC OD00、10.0.0.2。AdGuard の DHCP の予約)を名前で指すための Service と手書きの EndpointSlice
 apiVersion: v1
 kind: Service
 metadata:
@@ -24,5 +24,5 @@ ports:
     port: 80
     protocol: TCP
 endpoints:
-  - addresses: ["10.10.0.2"]
+  - addresses: ["10.0.0.2"]
     conditions: {}

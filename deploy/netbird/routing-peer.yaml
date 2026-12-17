@@ -1,5 +1,5 @@
 # NetBird の routing peer(サブネットルータ)。自宅 LAN 10.0.0.0/24 への入口で、
-# BL1500HM の画面(10.0.0.1)や AdGuard(10.0.0.4:53。2026-12-17 から)にここ経由で届く(Z440 の AMT は 10.10 側の 10.10.0.3 で、ここは通らない)。
+# ルーターの画面(10.0.0.1)・AdGuard(10.0.0.4:53)にここ経由で届く(住所の割り当ては docs/move-2026-12.md)。AMT(10.0.0.3)は同じ機械の上なので届かない(deploy/mado/README.md)。
 # Headscale ではなく NetBird にした理由はこれ(docs/decisions.md)。上流の kubernetes-operator の NetworkRouter は
 # Service を公開するためのもので、物理 LAN のサブネットルータではないので、素の Deployment で組む。
 apiVersion: v1
@@ -55,7 +55,7 @@ spec:
             - name: NB_LOG_LEVEL
               value: info
             # WireGuard の口。下の hostPort と揃える。
-            # ルーターは DMZ で全部をノードに向けているので、番号を変えてもルーターは触らない(docs/router.md)。
+            # 番号を変えたら中継 VM の DNAT(pulumi/azure.ts)と docs/router.md の表も直す。
             # **効くのは最初の起動だけ。** NetBird は PVC の /var/lib/netbird/default.json に `"WgPort"` を保存し、以降はそちらを使う。
             # 番号を変えるときは default.json も直してから作り直す(env だけ直すと hostPort とずれる)。
             - name: NB_WIREGUARD_PORT

@@ -40,8 +40,8 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
-    # Talos API(このノード。ダッシュボードと電源の操作)。mado.json の node は 10.0.0.2(bond0)。
-    # Cilium は 10.0.0.2 も reserved:host と見なす(`cilium-dbg ip get 10.0.0.2/32`、2026-12-10)ので host で通す。
+    # Talos API(このノード。ダッシュボードと電源の操作)。mado.json の node は 10.0.0.4(jcom0)。
+    # Cilium はノードの住所を reserved:host と見なす(`cilium-dbg ip get <ノードの住所>/32` で確かめた。2026-12-10)ので host で通す。
     # toCIDR は policy-cidr-match-mode が空だとノードの住所に当たらないので書かない
     - toEntities:
         - host
@@ -50,4 +50,4 @@ spec:
             - port: "50000"
               protocol: TCP
     # OD00 はエージェントが張りに来るので、外へ出る先は要らない(README.md「つなぐ先」)。
-    # Z440 の AMT(10.10.0.3)は入れない: AMT は OS と NIC を共用していて、同じ機械の Pod からは届かない(README.md)
+    # Z440 の AMT(10.0.0.3)は入れない: AMT は OS と NIC を共用していて、同じ機械の Pod からは届かない(README.md)
