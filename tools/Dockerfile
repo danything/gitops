@@ -10,7 +10,7 @@ FROM node:26.15.0-trixie-slim
 ARG TARGETARCH
 
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
-ARG KUBECTL_VERSION=v1.37.4
+ARG KUBECTL_VERSION=v1.38.0
 # renovate: datasource=github-releases depName=siderolabs/talos
 ARG TALOSCTL_VERSION=v1.15.0-rc.0
 # renovate: datasource=github-releases depName=helm/helm
