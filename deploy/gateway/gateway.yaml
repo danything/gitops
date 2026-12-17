@@ -27,20 +27,6 @@ spec:
   dnsNames:
     - "*.s.doany.io"
 ---
-# 宅内向け(AdGuard の rewrite だけで引ける名前。DNS-01 なので公開の A は要らない)
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: doany-lan-wildcard
-  namespace: kube-system
-spec:
-  secretName: doany-lan-wildcard-tls
-  issuerRef:
-    name: letsencrypt
-    kind: ClusterIssuer
-  dnsNames:
-    - "*.l.doany.io"
----
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -82,18 +68,6 @@ spec:
         certificateRefs:
           - kind: Secret
             name: doany-sub-wildcard-tls
-      allowedRoutes:
-        namespaces:
-          from: All
-    - name: https-lan
-      protocol: HTTPS
-      port: 443
-      hostname: "*.l.doany.io"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: doany-lan-wildcard-tls
       allowedRoutes:
         namespaces:
           from: All
