@@ -48,7 +48,6 @@
 #   | 19:30 | sonae/sonae-data                                  | danything/sonae |
 #   | 19:35 | todoroku/todoroku-db                              | doa/todoroku(Forgejo) |
 #   | 19:40 | todoroku/todoroku-files                           | doa/todoroku(Forgejo) |
-#   | 19:45 | worklog/worklog-db                                | doa/worklog-cloud(Forgejo) |
 #   | 19:50 | rallly/postgres-data                              | gitops |
 #   | 19:55 | yuzuriha/yuzuriha-data                            | danything/yuzuriha |
 apiVersion: argoproj.io/v1alpha1
