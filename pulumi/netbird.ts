@@ -15,12 +15,13 @@ const ROUTING_PEERS = "daf7f7n13kb0009ahcng";
 const PEER_MAIN = "daf7pp713kb0009ahhjg";
 
 // --- DNS --------------------------------------------------------------------------------------------
-// 全部の名前を自宅の AdGuard Home (main の hostPort 53) で引く。広告ブロックもここで効く
+// 全部の名前を自宅の AdGuard Home (main の 10.0.0.4:53。ノードの網で待つ。deploy/adguardhome/deployment.yaml) で引く。広告ブロックもここで効く
+// 2026-12-17 からの場所の LAN も 10.0.0.0/24 (ルーター 10.0.0.1、ノード 10.0.0.4)。旧居のノードの 10.0.0.2 では AdGuard は待たない
 new netbird.NameserverGroup(
   "adguard",
   {
     name: "adguard",
-    description: "AdGuard Home (main の hostPort 53)",
+    description: "AdGuard Home (main の 10.0.0.4:53)",
     nameservers: [{ ip: "10.0.0.4", nsType: "udp", port: 53 }],
     groups: [ALL],
     primary: true,
@@ -33,7 +34,7 @@ new netbird.NameserverGroup(
 
 new netbird.DnsSettings("settings", { disabledManagementGroups: [] }, { provider });
 
-// *.doany.io を家の Gateway に向ける (外向きの IPv4 は家のルーターで折り返せず届かない)。
+// *.doany.io を家の Gateway (ノードの 10.0.0.4。2026-12-17 までは旧居の 10.0.0.2) に向ける (外向きは中継 VM を回る)。
 // nb.doany.io は外向きのまま (内部に向けると、トンネルが切れたときに戻ってこられない)。ほかの例外は下の md・autodiscover
 const zone = new netbird.DnsZone(
   "doany-io",
@@ -84,6 +85,18 @@ const lan = new netbird.NetworkResource(
   { networkId: network.id, name: "My Subnet", address: "10.0.0.0/24", description: "Created during onboarding", enabled: true, groups: [homeLan.id] },
   opts(`${NETWORK}/daf7f7n13kb0009ahcjg`),
 );
+const lan1010 = new netbird.NetworkResource(
+  "lan-10-10",
+  {
+    networkId: network.id,
+    name: "lan-10-10",
+    address: "10.10.0.0/24",
+    description: "もう一方の LAN(eno4)。FAX 複合機 10.10.0.33、Gateway の LB IP 10.10.0.50-55",
+    enabled: true,
+    groups: [homeLan.id],
+  },
+  opts(`${NETWORK}/daf86nf13kb0009ahrdg`),
+);
 
 // --- exit ノード ----------------------------------------------------------------------------------------
 new netbird.Route(
@@ -121,6 +134,12 @@ allow("to-lan-10-0", "daf7f7n13kb0009ahcpg", "Users to My Subnet", "Allows acces
 allow("to-routing-peers", "daf7f7n13kb0009ahcqg", "Users to Routing Peers", "Allows users to access routing peers", {
   sources: [USERS, ALL],
   destinations: [ROUTING_PEERS],
+});
+allow("to-lan-10-10", "daf86qf13kb0009ahrh0", "Users to 10.10.0.0/24", "もう一方の LAN(FAX 複合機・Gateway の LB IP)", {
+  sources: [USERS, ALL],
+  destinationResource: { id: lan1010.id, type: "subnet" },
+  // このルールだけ説明が空 (provider は空文字を「無し」として読む)
+  description: undefined,
 });
 
 // --- アカウントの設定とログイン ------------------------------------------------------------------------

@@ -38,7 +38,7 @@ DNS は DHCP で AdGuard Home(`10.0.0.4`)を配る。固定の住所は AdGuard 
 | ポート | 何 | 外から要るか |
 | --- | --- | --- |
 | 80 / 443 TCP | Gateway(全部の Web) | 要る |
-| 53 UDP・TCP | AdGuard Home(平文の DNS) | 要らない。Pod の手前で止めている(下の「53 番は外に出さない」) |
+| 53 UDP・TCP | AdGuard Home(平文の DNS) | 要らない。ホストの防火壁で止めている(下の「53 番は外に出さない」) |
 | 853 TCP | AdGuard Home(DoT) | 要る |
 | 8443 TCP・8443-8446 UDP | LiveKit(Matrix の通話。deploy/matrix/README.md) | 要る |
 | 51820 UDP | NetBird の routing peer(WireGuard) | 要る |
@@ -80,10 +80,39 @@ Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が
 - 無料プランの上限は Cloudflare を通す名前に効く(本文 100MB・応答 100 秒)
 - CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
 
+## 新しい場所の DHCP(AdGuard Home)
+
+2026-12-17 からの場所(楽天 WiFi Pocket 5G)では、**LAN の DHCP は AdGuard Home が配り、ルーターの DHCP は切る**
+(ルーターの DHCP は DNS を選べず、AdGuard の書き換えが効かないため)。設定は deploy/adguardhome/deployment.yaml の `dhcp`。
+
+| 項目 | 値 |
+| --- | --- |
+| LAN | `10.0.0.0/24`、ルーター `10.0.0.1`、ノード `10.0.0.4`(jcom0 = eno1、静的) |
+| 配る範囲 | `10.0.0.100`〜`10.0.0.249`、リース 7 日 |
+| 固定のアドレス | **端末では設定せず、AdGuard の DHCP の予約で持つ**(`.2`〜`.99`)。作業用 PC `10.0.0.2`、プリンター `10.0.0.20`。MAC は公開しないので deploy/adguardhome/static-leases.sops.yaml(`tools/t sops edit` で直す。書き方はファイルの頭) |
+| 例外(機器の側で静的) | ノード `10.0.0.4`(DHCP を配る本人。Talos)、AMT `10.0.0.3`(MEBx。ノードの OS と同じ NIC・同じ MAC なので、予約するとノードと取り合う) |
+| 配る DNS | `10.0.0.4` だけ(公開の DNS を並べると、書き換えが効かず Cloudflare に回る端末が出る) |
+| 書き換え | LAN と NetBird の端末からの問い合わせだけ、`doany.io` と `*.doany.io` の A を `10.0.0.4`(ノードの Gateway)、AAAA と HTTPS(ECH)は空(中継 VM から来る外の DoT・DoH の客は書き換えない)。例外は `home`・`nb`・`nb.origin`・`autodiscover`(deployment.yaml の `user_rules`) |
+
+- 当てる順: ルーターの LAN を `10.0.0.1/24` にする → ノードが新しい場所で動く → AdGuard の PR をマージ → 管理画面の DHCP に予約(`10.0.0.2`)が出ているのを見る(無ければ Secret ができる前に起動したので `tools/t --admin kubectl -n adguardhome rollout restart deploy/adguardhome`)→ 端末が AdGuard からリースをもらえたのを見る → ルーターの DHCP を切る
+- 配る口は LAN の側の口(今は USB の `upl0` の実体 `enp0s20u13u1i2`。クレードルの有線にしたら `eno1`)。つなぎ方を変えたら deployment.yaml の `interface_name` を直すまでルーターの DHCP を切らない
+- ルーターと AdGuard が同じ範囲を配る間(切り替えと下の戻し方)は、払い出しが重なりうる。AdGuard は配る前に ping で使われていないか見る(`icmp_timeout_msec`)が、短く済ませる
+- ルーターが IPv6 の RA で自分の DNS を配っていると、端末がそちらも使い、書き換えが効かないことがある(気づいたらルーターの IPv6 を切る)
+
+**ノードが長く止まるとき。** 配る DNS が `10.0.0.4` だけなので、ノードが止まると LAN の名前解決が全部止まり、新しくつないだ端末は IP ももらえない。
+作業用 PC はリース(7 日)が残るので `10.0.0.2` のままルーターの画面に届く:
+
+1. 作業用 PC からルーターの画面 `https://10.0.0.1/` →「LAN設定」→「DHCPサーバー」で DHCP を有効にし、範囲を `10.0.0.100`〜`10.0.0.249` にする
+2. ほかの端末は Wi-Fi をつなぎ直す(AdGuard のリースのままだと DNS が `10.0.0.4` のまま)
+3. AdGuard が戻ったら、ルーターの DHCP をまた切り、端末をつなぎ直す(両方が配ると、どちらの DNS になるかが端末ごとにばらつく)
+
+PC のリースまで切れていたら、PC の Wi-Fi を一時的に静的(`10.0.0.2/24`、ゲートウェイ `10.0.0.1`)にしてから 1 をする。
+PC の Wi-Fi は「ランダムなハードウェア アドレス」を切っておく(MAC が変わると予約に当たらない)。
+
 ## 53 番は外に出さない
 
-DMZ(固定の回線のとき)や中継 VM では 53 番も届きうるが、AdGuard Home の Pod の手前で、プライベートのアドレス(家の LAN・NetBird)以外からの 53 番を
-Cilium のポリシーで捨てている(deploy/adguardhome/network-policy.yaml)。外から使う DoT(853)と DoH は絞らない。
+DMZ(固定の回線のとき)や中継 VM では 53 番も届きうるが、プライベートのアドレス(家の LAN・NetBird)以外からの 53 番を
+ホストの防火壁で捨てている(deploy/cluster/host-firewall.yaml。2026-12-17 から AdGuard はノードの網で待つ)。外から使う DoT(853)と DoH は絞らない。
 以前は開けていたが、2026-10-31 に、送信元を偽装した増幅攻撃の踏み台として 1 日 90 万件使われていたので閉じた。
 AdGuard の `allowed_clients` で絞らないのは、DoT・DoH にも効いて外の端末が使えなくなるため。
 

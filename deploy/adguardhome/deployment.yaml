@@ -6,13 +6,17 @@ metadata:
   annotations:
     # AdGuard 自身の認証は切ってある(`users: []`)。守っているのは前段の oauth2-proxy
     # (deploy/auth/adguard-proxy.yaml、Entra のアプリロール `admin`)。
-    # Web の口はクラスタ内からは無認証になる。外からは Gateway 経由だけで、その手前に SSO がある。
+    # Web の口(AdGuard は 127.0.0.1:3000 だけ。サイドカーの nginx が 8082 で中継)はクラスタ内からは無認証になる。
+    # LAN と NetBird(routing peer)からの 8081・8082 は ../cluster/host-firewall.yaml の ingressDeny で止める。外からは Gateway 経由だけで、その手前に SSO がある。
     # クエリログの保持(querylog.interval)は 1d。2026-10 末に 1 日 10 GB 近く書くようになり、7d では querylog.json が
     # 68 GB に育った(バックアップにも乗る)。PVC は LVM で大きさどおりの上限があるので、ファイル 2 本(今と 1 つ前)が
     # adguardhome-work(pvc.yaml)に収まる長さにする。量が戻ったら延ばしてよい。
+    # DHCP の固定の割り当て(static-leases.sops.yaml)と DoT の証明書(certificate.yaml)が変わったら作り直す。AdGuard は証明書を起動のときにしか
+    # 読まないので、作り直さないと更新されず 853 が期限切れになる(止まるのは約 60 日に 1 回、数秒)。auto にしないのは、ほかの更新で止めないため
+    secret.reloader.stakater.com/reload: adguard-static-leases,adguard-dot-tls
 spec:
   replicas: 1
-  # hostPort を持つので同じポートを 2 つの Pod が同時に掴めない。RollingUpdate だと
+  # ノードのポート(hostNetwork)を掴むので同じポートを 2 つの Pod が同時に掴めない。RollingUpdate だと
   # 新しい Pod が Pending のまま止まるため Recreate にする。
   strategy:
     type: Recreate
@@ -24,6 +28,14 @@ spec:
       labels:
         app: adguardhome
     spec:
+      # LAN の DHCP サーバー(2026-12-17 から。ルーターの DHCP は切る。../../docs/router.md「新しい場所の DHCP」)。
+      # DHCP はブロードキャストを LAN で受けるので、Pod の網(Cilium)からはできず、ノードの網に入る。
+      # そのためノードのポートを直に掴む: DNS 53・DoT 853・DHCP 67・nginx 8081(DoH)/ 8082(管理画面)。AdGuard の Web(3000・3443)は 127.0.0.1 だけ。
+      # 80 / 443 は Gateway の Envoy がノードで掴んでいるので使えない。53 番は Talos の hostDNS(127.0.0.53・169.254.116.108)が
+      # 掴んでいるので全アドレス('::')では待てず、決まったアドレスだけで待つ(下の bind_hosts)。
+      # 受けてよい送り元はホストの防火壁(../cluster/host-firewall.yaml)で決まる(Pod の CiliumNetworkPolicy は hostNetwork に効かない)。
+      # root(イメージに USER が無い)と既定の capability(NET_BIND_SERVICE・NET_RAW)で 53・67 と DHCP の生のソケットが使える
+      hostNetwork: true
       securityContext:
         seccompProfile:
           type: RuntimeDefault
@@ -31,6 +43,22 @@ spec:
       # (AdGuard は設定ファイルを書き換えるので、読み取り専用の ConfigMap を直接マウントしない)。
       # **Pod の定義の中に置くのは、設定を変えれば Pod が作り直されるようにするため**(ConfigMap だと Pod は古い設定のまま)。
       initContainers:
+        # DHCP の固定の割り当てを leases.json に書く(static-leases.yaml。正本は static-leases.sops.yaml)
+        - name: static-leases
+          image: busybox:1.38
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          command: ["sh", "/script/static-leases.sh"]
+          volumeMounts:
+            - name: adguardhome-work
+              mountPath: /opt/adguardhome/work
+            - name: static-leases-script
+              mountPath: /script
+            - name: static-leases
+              mountPath: /static-leases
         - name: config
           image: busybox:1.38
           securityContext:
@@ -48,6 +76,23 @@ spec:
             #   renovate-post-upgrade.sh が新しい版に移行させ、ここを書き換えてコミットする
             # - **`$(` を書かないこと。** env の値の `$(名前)` は kubelet が別の env に展開する
             # - gitops は公開リポジトリ。クライアントの固定設定(端末名・MAC)などを足すときは公開してよいか考える
+            # - dhcp: LAN の側の口で 10.0.0.100〜249 を配る。今は楽天 WiFi Pocket 5G を USB でつないでいる(docs/move-2026-12.md の B)ので
+            #   upl0 の実体 enp0s20u13u1i2(AdGuard は Talos の別名で口を引けないのでカーネルの名前。USB の差し口を変えたら
+            #   `talosctl get links` で upl0 の実体を確かめて直す)。クレードルの有線(A)なら jcom0 の実体 eno1 に戻す。
+            #   リースは 7 日。DNS は 10.0.0.4 だけを配る(公開の DNS を並べると下の書き換えが効かない端末が出る)。
+            #   .2〜.99 は固定の割り当て(予約。static-leases.sops.yaml。.3 の AMT と .4 のノードだけは機器の側で静的)。リースは PVC(work/data/leases.json)に残る
+            # - bind_hosts: 10.0.0.4(jcom0 か upl0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
+            #   無いアドレスを書くと AdGuard が起動しない。LAN の IPv6 では DNS を受けない(配るのは IPv4 の DNS だけ)
+            # - user_rules の dnsrewrite: LAN の端末が doany.io と *.doany.io を Cloudflare・中継 VM を回らずノードの Gateway に引く。
+            #   効くのは LAN(10.0.0.0/24)と Pod(10.42.0.0/16。NetBird の端末は routing peer の Pod の IP に masquerade されて来る)からの問い合わせだけ。
+            #   中継 VM から来る DoT・DoH の客(198.18.0.1 に見える)は家の外にいるので書き換えない
+            #   A だけを 10.0.0.4 に書き換え、AAAA は空で返す(IPv6 で外へ出ないように)。HTTPS(type 65)も空にする: Cloudflare が
+            #   proxied の名前に出す HTTPS レコードの ECH・ipv6hint をブラウザが使うと、Gateway に来ても Cloudflare の名前で話すか v6 で外へ出る。
+            #   MX・TXT・CNAME などは書き換えないので上流のまま。
+            #   @@ は公開の A / AAAA のまま引く名前: home(中継 VM)・nb と nb.origin(NetBird の管理。家の中に向けると
+            #   NetBird の端末がトンネルが切れたときに戻れない。pulumi/netbird.ts)・autodiscover(Microsoft 365)。
+            #   ほかの名前は公開でも Cloudflare か中継 VM の先の同じ Gateway に届くので、書き換えても行き先は変わらない(pulumi/dns.ts)。
+            #   ゾーンに名前を足すとき、Gateway で受けないもの(外のサービスへの A / CNAME)ならここに @@ を足す
             - name: CONFIG
               value: |
                 auth_attempts: 5
@@ -62,27 +107,30 @@ spec:
                     whois: true
                 dhcp:
                   dhcpv4:
-                    gateway_ip: ""
+                    gateway_ip: 10.0.0.1
                     icmp_timeout_msec: 1000
-                    lease_duration: 86400
-                    options: []
-                    range_end: ""
-                    range_start: ""
-                    subnet_mask: ""
+                    lease_duration: 604800
+                    options:
+                      - 6 ips 10.0.0.4
+                    range_end: 10.0.0.249
+                    range_start: 10.0.0.100
+                    subnet_mask: 255.255.255.0
                   dhcpv6:
                     lease_duration: 86400
                     ra_allow_slaac: false
                     ra_slaac_only: false
                     range_start: ""
-                  enabled: false
-                  interface_name: ""
+                  enabled: true
+                  interface_name: enp0s20u13u1i2
                   local_domain_name: lan
                 dns:
                   aaaa_disabled: false
                   allowed_clients: []
                   anonymize_client_ip: false
                   bind_hosts:
-                    - '::'
+                    - 10.0.0.4
+                    - 198.18.0.2
+                    - 2001:2::2
                   blocked_hosts:
                     - version.bind
                     - id.server
@@ -158,10 +206,7 @@ spec:
                   parental_enabled: false
                   protection_disabled_until: null
                   protection_enabled: true
-                  rewrites:
-                    - answer: 10.10.0.4
-                      domain: '*.l.doany.io'
-                      enabled: true
+                  rewrites: []
                   rewrites_enabled: true
                   safe_fs_patterns:
                     - /opt/adguardhome/work/userfilters/*
@@ -184,7 +229,7 @@ spec:
                     name: HaGeZi's Pro Blocklist
                     url: https://adguardteam.github.io/HostlistsRegistry/assets/filter_48.txt
                 http:
-                  address: 0.0.0.0:80
+                  address: 127.0.0.1:3000
                   doh:
                     insecure_enabled: false
                     routes:
@@ -236,13 +281,19 @@ spec:
                   port_dns_over_quic: 853
                   port_dns_over_tls: 853
                   port_dnscrypt: 0
-                  port_https: 443
+                  port_https: 3443
                   private_key: ""
                   private_key_path: /opt/adguardhome/ssl/server.key
                   server_name: d.doany.io
                   strict_sni_check: false
                 user_rules:
-                  - ""
+                  - '||doany.io^$client=10.0.0.0/24|10.42.0.0/16,dnstype=A,dnsrewrite=NOERROR;A;10.0.0.4'
+                  - '||doany.io^$client=10.0.0.0/24|10.42.0.0/16,dnstype=AAAA,dnsrewrite=NOERROR;;'
+                  - '||doany.io^$client=10.0.0.0/24|10.42.0.0/16,dnstype=HTTPS,dnsrewrite=NOERROR;;'
+                  - '@@||home.doany.io^$dnsrewrite'
+                  - '@@||nb.doany.io^$dnsrewrite'
+                  - '@@||nb.origin.doany.io^$dnsrewrite'
+                  - '@@||autodiscover.doany.io^$dnsrewrite'
                 users: []
                 whitelist_filters: []
       containers:
@@ -252,21 +303,20 @@ spec:
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
-          # LoadBalancer は使わず、ノードの全アドレスで受けるために hostPort を持つ(docs/decisions.md「LoadBalancer をどう置き換えるか」)。
-          # hostPort は送信元 IP を保つので、AdGuard のクライアント別統計が取れる。
+          # hostNetwork なので書くのは目印だけ(ノードのポートそのもの。上の spec の注記)
           ports:
             - name: dns-udp
               containerPort: 53
-              hostPort: 53
               protocol: UDP
             - name: dns-tcp
               containerPort: 53
-              hostPort: 53
               protocol: TCP
             - name: dot
               containerPort: 853
-              hostPort: 853
               protocol: TCP
+            - name: dhcp
+              containerPort: 67
+              protocol: UDP
           env:
             - name: TZ
               value: Asia/Tokyo
@@ -279,7 +329,7 @@ spec:
               mountPath: /opt/adguardhome/ssl
             - name: tmp
               mountPath: /tmp
-        # DoH(/dns-query)だけを平文で受けて AdGuard の HTTPS へ渡す。理由は doh-proxy-config.yaml。
+        # DoH(/dns-query)と管理画面を平文で受けて AdGuard(127.0.0.1)へ渡す。理由は doh-proxy-config.yaml。
         - name: doh-proxy
           image: nginx:1.31-alpine
           securityContext:
@@ -288,6 +338,9 @@ spec:
           ports:
             - name: doh
               containerPort: 8081
+              protocol: TCP
+            - name: admin
+              containerPort: 8082
               protocol: TCP
           volumeMounts:
             - name: doh-proxy-config
@@ -301,6 +354,14 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: static-leases-script
+          configMap:
+            name: static-leases
+        # 無くても起動する(sops-secrets-operator がまだ Secret を作っていなくても DNS は止めない。スクリプトは何もしない)
+        - name: static-leases
+          secret:
+            secretName: adguard-static-leases
+            optional: true
         - name: nginx-cache
           emptyDir: {}
         - name: adguardhome-conf
