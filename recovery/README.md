@@ -51,7 +51,7 @@ age 鍵と restic の資格情報はそこに残る。ノードにシェルは�
 talosconfig も管理者の kubeconfig も `bootstrap/talos-secrets.sops.yaml` の CA からその場で作る(ファイルでは持たない)
 ([../tools/README.md](../tools/README.md)「クラスタの資格情報」)。GitHub の操作(5)だけ手元の `gh`。
 
-- **作業用 PC からは LAN の 10.0.0.4(eno1)に届く**。t.ps1 の行き先はそこに固定してある(`GITOPS_EP` で変えられる。../tools/README.md)
+- **作業用 PC からは LAN の 10.0.0.4(jcom0 = eno1、USB のときは upl0)に届く**。t.ps1 の行き先はそこに固定してある(`GITOPS_EP` で変えられる。../tools/README.md)
 - AMT(10.0.0.3)で電源と SOL(Talos のカーネルのコンソール)が使える。SOL に出るのは `console=ttyS0` の入った schematic で
   起動したときだけで、ISO の maintenance mode は出ない(ISO も同じ schematic で作れば出る)。**画面(KVM)は無い**ので、
   BIOS とブートメニューは Arc にモニタとキーボードをつなぐ([../ROADMAP.md](../ROADMAP.md)「AMT」)
