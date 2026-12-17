@@ -21,7 +21,7 @@
 
 | 名前 | 先 | |
 | --- | --- | --- |
-| OD00 | エージェント(`"type": "agent"`) | 厚木の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `keygen` した鍵の SHA-256。鍵を作り直したら替える |
+| OD00 | エージェント(`"type": "agent"`) | 別の場所の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `keygen` した鍵の SHA-256。鍵を作り直したら替える |
 | Z440(Talos) | 10.0.0.4:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
 詳しくは mado の [docs/talos.md](https://github.com/danything/mado/blob/main/docs/talos.md)。

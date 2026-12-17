@@ -9,7 +9,7 @@ metadata:
   namespace: mado
 data:
   # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
-  #   OD00: 厚木の作業用 PC。PC の mado-agent が /agent に張りに来る(v0.20 から。key_sha256 は PC で keygen した鍵の SHA-256。README.md「つなぐ先」)
+  #   OD00: 別の場所の作業用 PC。PC の mado-agent が /agent に張りに来る(v0.20 から。key_sha256 は PC で keygen した鍵の SHA-256。README.md「つなぐ先」)
   #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(v0.19 から mado が Talos API を直接読む。talosctl は使わない)
   mado.json: |
     {

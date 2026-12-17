@@ -326,7 +326,7 @@ local-path から変わったこと: **PVC の requests が本当の上限にな
 
 ## VPN を wg-easy から NetBird にした
 
-要るのは **プライバシー(全部を自宅経由にする)・DNS(AdGuard)・家の LAN(10.0)の機器に入る**の 3 つ(Z440 の AMT は 10.10 側なので NetBird は通らない)。
+要るのは **プライバシー(全部を自宅経由にする)・DNS(AdGuard)・家の LAN(10.0)の機器に入る**の 3 つ(Z440 の AMT へは通らない。routing peer が同じ機械の上で、AMT は OS と NIC を共用するので届かない)。
 **NetBird は routing peer が独立した概念で、1 台構成でも問題が起きない**(Headscale は管理サーバーとサブネットルータの同居を避けよと書いている)。
 
 **公式 Helm chart は使わない**(更新が止まっている。[netbirdio/helms#39](https://github.com/netbirdio/helms/issues/39))。
