@@ -98,12 +98,24 @@ Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が
 - 配る口は LAN の側の口(今は USB の `upl0` の実体 `enp0s20u13u1i2`。クレードルの有線にしたら `eno1`)。つなぎ方を変えたら deployment.yaml の `interface_name` を直すまでルーターの DHCP を切らない
 - ルーターと AdGuard が同じ範囲を配る間(切り替えと下の戻し方)は、払い出しが重なりうる。AdGuard は配る前に ping で使われていないか見る(`icmp_timeout_msec`)が、短く済ませる
 - **IPv6 の DNS はルーター(`fd3c:81be:3dcb::1`)のまま。** Pocket は RA と DHCPv6 で自分を DNS に載せ、端末(Windows は IPv6 を先に使う)はそちらに聞く。
-  そこでルーターの dnsmasq の問い合わせ先を AdGuard にしてある(2026-12-17。画面に項目が無いので、ログイン中の画面から ubus の `uci set` → `uci apply`(rollback 付き)→ `uci confirm`)。
-  `dhcp.@dnsmasq[0]` に `server` = `10.0.0.4`・`1.1.1.1`、`strictorder` = `1`(ノードが止まったら `1.1.1.1` に落ちる)、`noresolv` = `1`、
-  `rebind_domain` = `doany.io`(無いと dnsmasq が `10.0.0.4` の答えを捨てる)。AdGuard には送り元 `10.0.0.1` で届くので書き換えが効く。
+  そこでルーターの dnsmasq の問い合わせ先を AdGuard にしてある(2026-12-17。画面に項目が無いので、下をログイン中の画面の開発者ツールで流す)。
+  ノードが止まると `1.1.1.1` に落ち、IPv6 で引く端末だけ `doany.io` が外の住所になる(止まっている間だけの劣化で、意図したもの)。
+  AdGuard には送り元 `10.0.0.1` でまとめて届くので、書き換えは効くが、クエリログでは端末を見分けられない。レート制限は `ratelimit_whitelist` で外してある。
   Pocket の初期化やファームの更新で消えたら入れ直す
+  <details><summary>入れ直し(list は配列で渡す。<code>rebind_domain</code> が無いと dnsmasq が <code>10.0.0.4</code> の答えを捨てる)</summary>
 
-**ノードが長く止まるとき。** 配る DNS が `10.0.0.4` だけなので、ノードが止まると LAN の名前解決が全部止まり、新しくつないだ端末は IP ももらえない。
+  ```js
+  const call = (o, m, p) => fetch('/cgi-bin/luci/admin/ubus', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'call', params: ['00000000000000000000000000000000', o, m, p] }) }).then(r => r.json());
+  const sec = Object.keys((await call('uci', 'get', { config: 'dhcp', type: 'dnsmasq' })).result[1].values)[0];
+  await call('uci', 'set', { config: 'dhcp', section: sec, values: { server: ['10.0.0.4', '1.1.1.1'], strictorder: '1', noresolv: '1', rebind_domain: ['doany.io'] } });
+  await call('uci', 'apply', { rollback: true, timeout: 60 });
+  // IPv6 の DNS(fd3c:81be:3dcb::1)で doany.io が 10.0.0.4 になるのを見てから 60 秒以内に
+  await call('uci', 'confirm', {});
+  ```
+  </details>
+
+**ノードが長く止まるとき。** 配る DNS が `10.0.0.4` だけなので、ノードが止まると IPv4 の名前解決が止まり(IPv6 はルーターから `1.1.1.1` に落ちる)、新しくつないだ端末は IP ももらえない。
 作業用 PC はリース(7 日)が残るので `10.0.0.2` のままルーターの画面に届く:
 
 1. 作業用 PC からルーターの画面 `https://10.0.0.1/` →「LAN設定」→「DHCPサーバー」で DHCP を有効にし、範囲を `10.0.0.100`〜`10.0.0.249` にする

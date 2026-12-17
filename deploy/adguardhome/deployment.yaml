@@ -169,9 +169,10 @@ spec:
                   port: 53
                   private_networks: []
                   ratelimit: 20
-                  ratelimit_subnet_len_ipv4: 24
+                  ratelimit_subnet_len_ipv4: 32
                   ratelimit_subnet_len_ipv6: 56
-                  ratelimit_whitelist: []
+                  ratelimit_whitelist:
+                    - 10.0.0.1
                   refuse_any: true
                   serve_http3: false
                   serve_plain_dns: true
