@@ -36,8 +36,7 @@
 machine:
     sysctls:
         # IPv6 は外に出る口 1 本だけで使う(2 本で RA を受けると既定経路を奪い合って非対称になる)。
-        # 2026-12-01 から旧居を出る 12/17 まで J:COM 側(eno1)。au ひかり(bond0)は解約したので止める。
-        # en ひかりが開通したら eno1 と bond0 の行を入れ替える。
+        # 外に出る口は jcom0(eno1。クレードルの有線)。USB(upl0)の側は IPv4 だけ(名前が差す口で変わるので sysctl に書けない)。
         # アドレスは RA のプレフィックス + MAC 由来の IID(EUI-64。addr_gen_mode 0)。プレフィックスをどこにも書かずに済み、
         # IID は MAC が変わらない限り同じ。一時アドレスではないので cloudflare-ddns(local.iface.stable)がこれを AAAA に書く。
         # sysctl はカーネルの名前で書くので、別名(jcom0)は使えない。**無い名前の行を残さない**
@@ -46,8 +45,7 @@ machine:
         net.ipv6.conf.eno1.accept_ra: "2"
         net.ipv6.conf.eno1.autoconf: "1"
         net.ipv6.conf.eno1.addr_gen_mode: "0"
-        net.ipv6.conf.bond0.disable_ipv6: "1"
-        # 線の無い口(linkdown)の経路を使わない。jcom0 と upl0(USB)は同じ 10.10.0.4/24 と既定経路を持ち、つないだほうだけを使わせる
+        # 線の無い口(linkdown)の経路を使わない。jcom0 と upl0(USB)は同じ 10.0.0.4/24 と既定経路を持ち、つないだほうだけを使わせる
         # (既定の 0 だと、線の無い jcom0 の経路を引いて外に出られなくなる)。all は各口の値と OR で効く
         net.ipv4.conf.all.ignore_routes_with_linkdown: "1"
         # Forgejo の Runner(dind)のファイル監視。既定の 128 では EMFILE で落ちる
@@ -209,55 +207,9 @@ sops:
     version: 3.13.3
 ---
 # NIC は名前ではなく元の MAC(permanent_addr。bond に入っても変わらない)で選ぶ。名前は箱ごとに違う
-# (DL360 は eno1〜4、Z440 は内蔵の I218-LM と 361T)ので、両方の MAC を || で並べて同じ config で上がるようにする
+# (DL360 は eno4、Z440 は内蔵の I218-LM の eno1)ので、両方の MAC を || で並べて同じ config で上がるようにする
 # (../ROADMAP.md「ノード main(HP Z440)」)。1 台の上でちょうど 1 つに当たること。
-# 10.0 側(bond0 の 1 本目): DL360 の eno1 / Z440 の 361T の ens3f0
-apiVersion: v1alpha1
-kind: LinkAliasConfig
-name: lan0
-selector:
-    match: mac(link.permanent_addr) == "30:e1:71:60:fe:a8" || mac(link.permanent_addr) == "d4:f5:ef:6d:db:88"
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# 10.0 側(bond0 の 2 本目): DL360 の eno2 / Z440 の 361T の ens3f1
-apiVersion: v1alpha1
-kind: LinkAliasConfig
-name: lan1
-selector:
-    match: mac(link.permanent_addr) == "30:e1:71:60:fe:a9" || mac(link.permanent_addr) == "d4:f5:ef:6d:db:89"
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# 10.10 側: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT はこの口にしか乗らないので 10.10 側にする(../ROADMAP.md「AMT」)
+# LAN の口: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT もこの口に乗る(../ROADMAP.md「AMT」)。361T は使わない(2026-12-17)
 apiVersion: v1alpha1
 kind: LinkAliasConfig
 name: jcom0
@@ -306,52 +258,15 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# MAC を固定する。ルーターの IPv6 ホスト公開がこの MAC を指していて(docs/router.md)、
-# 指定しないと 1 本目の MAC を引き継ぎ、NIC や箱を替えた日に外からの IPv6 が全部止まる。
-apiVersion: v1alpha1
-kind: BondConfig
-name: bond0
-links:
-    - lan0
-    - lan1
-bondMode: balance-alb
-miimon: 100
-hardwareAddr: e6:2c:1b:1a:a0:39
-addresses:
-    - address: 10.0.0.2/24
-      # IPv6 は静的に書かない(RA から SLAAC で取る。上の sysctls)
-routes: []
-# IPv6 の既定経路は RA 由来なので書かない(上の accept_ra とセット)
-# IPv4 の既定経路は 2026-12-01 から jcom0 側(au ひかりを 11/30 で解約したため)。固定回線が開通したら
-# `- gateway: 10.0.0.1` をここに戻し、jcom0 と upl0 の既定経路を消す(同じ metric の既定経路は ID が重なり 1 つしか残らない。ほかは ../docs/move-2026-12.md「固定回線が来たら」)
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# 10.10 側。ルーターの LAN は新しい場所でも 10.10.0.1/24(../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま
+# LAN(10.0.0.0/24、ルーターは 10.0.0.1。住所の割り当ては ../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま
 apiVersion: v1alpha1
 kind: LinkConfig
 name: jcom0
 addresses:
-    - address: 10.10.0.4/24
+    - address: 10.0.0.4/24
 routes:
-    - destination: 10.10.0.0/24
-      gateway: 10.10.0.1
-    # IPv4 の既定経路(2026-12-01 から。bond0 の au ひかりを解約したため)
-    - gateway: 10.10.0.1
+    # IPv4 の既定経路
+    - gateway: 10.0.0.1
 sops:
     age:
         - enc: |
@@ -369,17 +284,17 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# クレードルが無いときの外向き: Pocket を USB でつなぐ(upl0。上の LinkAliasConfig upl%d)。jcom0 と同じ 10.10.0.4/24 を付け、
-# どちらの口でつないでもノードの IP が変わらないようにする。**同時に線をつなぐのは 1 本だけ**(両方 up だと 10.10.0.0/24 の経路が
+# クレードルが無いときの外向き: Pocket を USB でつなぐ(upl0。上の LinkAliasConfig upl%d)。jcom0 と同じ 10.0.0.4/24 を付け、
+# どちらの口でつないでもノードの IP が変わらないようにする。**同時に線をつなぐのは 1 本だけ**(両方 up だと 10.0.0.0/24 の経路が
 # 2 つの口に並び、どちらへ出るか決まらない)。線の無い口の経路は消えずに linkdown で残るので、上の sysctls の
 # ignore_routes_with_linkdown で使わせない。既定経路の metric は jcom0(1024)より後ろにする
 apiVersion: v1alpha1
 kind: LinkConfig
 name: upl0
 addresses:
-    - address: 10.10.0.4/24
+    - address: 10.0.0.4/24
 routes:
-    - gateway: 10.10.0.1
+    - gateway: 10.0.0.1
       metric: 2048
 sops:
     age:
@@ -448,7 +363,7 @@ sops:
 # ノードから fj.doany.io のイメージを取るため自分に向ける(公開 DNS の A は WAN 側で、ノードからは届かない)
 apiVersion: v1alpha1
 kind: StaticHostConfig
-name: 10.0.0.2
+name: 10.0.0.4
 hostnames:
     - fj.doany.io
 sops:

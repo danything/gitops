@@ -1,5 +1,5 @@
 # ノード(ホスト)が受けるものの防火壁。Cilium の Host Firewall(bootstrap/cilium-values.yaml の hostFirewall)。
-# ルーターは DMZ と IPv6 ホスト公開で全部のポートをノードに流すので(docs/router.md)、外に出すものはここで決める。
+# 外からの受信は中継 VM の DNAT(決まったポート)か、固定の回線ならルーターの DMZ(全部のポート)で来るので(docs/router.md)、外に出すものはここで決める。
 # Talos の防火壁(NetworkDefaultActionConfig)は使わない: conntrack の invalid を捨てる規則を必ず入れ、Envoy の帰りを
 # NOTRACK にする Cilium と噛み合わず、Pod からノード自身の IP の Gateway(fj.doany.io)が捨てられた(#652。bootstrap/talos.md)。
 # こちらは eBPF で判定するので起きない。

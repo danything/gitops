@@ -12,10 +12,10 @@
 (中身は Z440 で OpenEBS LVM に替えた。名前は各リポジトリの PVC が名指ししている)、ArgoCD + ApplicationSet + 各 repo の `deploy/argocd.yaml`、
 **復元手順は公開で秘密を含まない**という性質。
 
-## bond0 の MAC を固定する
+## bond0 の MAC を固定する(2026-12-17 にやめた)
 
-ルーターの IPv6 ホスト公開が **bond0 の MAC で指している**ので、`BondConfig` の `hardwareAddr` で固定した
-([router.md](router.md)「IPv6 はノードだけを公開する」)。
+旧居のルーターの IPv6 ホスト公開が bond0 の MAC を指していたので、`BondConfig` の `hardwareAddr` で固定していた。
+2026-12-17 に 361T(bond0)を使わなくなり、BondConfig ごと消した。
 
 ## ツール選定(比較の結論)
 
@@ -149,7 +149,7 @@ bootstrap のあとに `helm install` する案は、再構築のたびに「CNI
 
 ### LoadBalancer をどう置き換えるか
 
-**hostPort を選んだ。** ルータの DMZ 転送先と AdGuard の split-horizon が**ノード自身の IP**(`10.0.0.2` / `10.10.0.4` /
+**hostPort を選んだ。** ルータの DMZ 転送先と AdGuard の split-horizon が**ノード自身の IP**(`10.0.0.4` /
 `240f:6d:842b:1::2`)に固定されていて、LB-IPAM の仮想 IP だとクラスタ外の変更が要り、IPv6 のプレフィックスは RA 由来で変わりうる。
 hostPort ならノードの全アドレスで受けられ、送信元 IP も保たれる。ノードが増えて VIP が要るなら、そのとき LB-IPAM に移る。
 

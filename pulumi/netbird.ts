@@ -21,7 +21,7 @@ new netbird.NameserverGroup(
   {
     name: "adguard",
     description: "AdGuard Home (main の hostPort 53)",
-    nameservers: [{ ip: "10.0.0.2", nsType: "udp", port: 53 }],
+    nameservers: [{ ip: "10.0.0.4", nsType: "udp", port: 53 }],
     groups: [ALL],
     primary: true,
     domains: [],
@@ -49,9 +49,9 @@ const record = (key: string, name: string, type: "A" | "AAAA" | "CNAME", content
     { ...(id ? opts(`db2rqbn4p630008pv62g:${id}`) : { provider }), ...extra },
   );
 
-record("wildcard", "*.doany.io", "A", "10.0.0.2", "db2rtin4p630008pv9qg");
+record("wildcard", "*.doany.io", "A", "10.0.0.4", "db2rtin4p630008pv9qg");
 // ワイルドカードは 1 段ぶんしか拾わない (x.s.doany.io は *.doany.io に当たらない)
-record("wildcard-s", "*.s.doany.io", "A", "10.0.0.2", "db2rsg74p630008pv8ag");
+record("wildcard-s", "*.s.doany.io", "A", "10.0.0.4", "db2rsg74p630008pv8ag");
 
 // 2 段の名前に CNAME で向けると、このゾーンのワイルドカードに当たらず Cloudflare の home.doany.io(家の IP)に追従する。
 // 同じ名前に CNAME と A / AAAA は並べられない。alias は以前のキー (nb-a) を作り直さないため
@@ -83,18 +83,6 @@ const lan = new netbird.NetworkResource(
   "lan-10-0",
   { networkId: network.id, name: "My Subnet", address: "10.0.0.0/24", description: "Created during onboarding", enabled: true, groups: [homeLan.id] },
   opts(`${NETWORK}/daf7f7n13kb0009ahcjg`),
-);
-const lan1010 = new netbird.NetworkResource(
-  "lan-10-10",
-  {
-    networkId: network.id,
-    name: "lan-10-10",
-    address: "10.10.0.0/24",
-    description: "もう一方の LAN(eno4)。FAX 複合機 10.10.0.33、Gateway の LB IP 10.10.0.50-55",
-    enabled: true,
-    groups: [homeLan.id],
-  },
-  opts(`${NETWORK}/daf86nf13kb0009ahrdg`),
 );
 
 // --- exit ノード ----------------------------------------------------------------------------------------
@@ -133,12 +121,6 @@ allow("to-lan-10-0", "daf7f7n13kb0009ahcpg", "Users to My Subnet", "Allows acces
 allow("to-routing-peers", "daf7f7n13kb0009ahcqg", "Users to Routing Peers", "Allows users to access routing peers", {
   sources: [USERS, ALL],
   destinations: [ROUTING_PEERS],
-});
-allow("to-lan-10-10", "daf86qf13kb0009ahrh0", "Users to 10.10.0.0/24", "もう一方の LAN(FAX 複合機・Gateway の LB IP)", {
-  sources: [USERS, ALL],
-  destinationResource: { id: lan1010.id, type: "subnet" },
-  // このルールだけ説明が空 (provider は空文字を「無し」として読む)
-  description: undefined,
 });
 
 // --- アカウントの設定とログイン ------------------------------------------------------------------------

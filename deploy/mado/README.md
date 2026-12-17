@@ -3,13 +3,13 @@
 **ブラウザから家の PC と Z440 に入る入口**(`https://md.doany.io`)。[mado](https://github.com/danything/mado)
 (OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く、自作の小さなゲートウェイ)をこのクラスタで動かす。
 
-**`main` の上で動くので、`main` が落ちると mado も使えない。** そのとき Z440 の AMT は J:COM 側の LAN から `http://10.10.0.3:16992`。
+**`main` の上で動くので、`main` が落ちると mado も使えない。** そのとき Z440 の AMT は LAN から `http://10.0.0.3:16992`。
 
 | | |
 | --- | --- |
 | 中身 | ブラウザの中の自前の RDP クライアント(TypeScript)が RDP を話し、mado は Entra の OIDC でのログインの確認と、ブラウザ ↔ つなぐ先の中継だけ。Windows のパスワードは mado に届かない |
 | 動かし方 | [mado.yaml](mado.yaml)。イメージは `ghcr.io/danything/mado`(Native AOT の mado だけの distroless。版は digest で固定し Renovate が上げる。mado の自動更新は Windows のサービスのときだけで、ここでは動かない) |
-| 入口 | Gateway `doany` の `https`(証明書はワイルドカード)→ `mado:8080`(http。`"tls": "proxy"`)。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す)。NetBird の端末は 10.0.0.2 の Gateway に直接来る |
+| 入口 | Gateway `doany` の `https`(証明書はワイルドカード)→ `mado:8080`(http。`"tls": "proxy"`)。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す)。NetBird の端末は 10.0.0.4 の Gateway に直接来る |
 | WebTransport | 使わない(UDP はトンネルも Gateway も通らない)。中継は WebSocket だけ |
 | ログイン | Entra の共用のアプリ登録(戻り先 `https://md.doany.io/callback` は [pulumi/entra.ts](../../pulumi/entra.ts))。アプリロール `admin` が無いと入れない(ほかのアプリと共通) |
 | 秘密 | [secrets.sops.yaml](secrets.sops.yaml) の Secret `mado`: `client-secret`(`../auth/secrets.sops.yaml` の `oidc-client-secret` と同じ値)と `talosconfig`。`/secrets` に読み取りだけで置く |
@@ -22,12 +22,12 @@
 | 名前 | 先 | |
 | --- | --- | --- |
 | OD00 | エージェント(`"type": "agent"`) | 厚木の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `keygen` した鍵の SHA-256。鍵を作り直したら替える |
-| Z440(Talos) | 10.0.0.2:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
+| Z440(Talos) | 10.0.0.4:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
 詳しくは mado の [docs/talos.md](https://github.com/danything/mado/blob/main/docs/talos.md)。
 
-- **Z440 の AMT(10.10.0.3)は入れていない。** AMT は OS と NIC を共用していて、同じ機械(このノード)の Pod からは届かない
-  (2026-12-09 に Pod から確かめた)。AMT の電源の操作と SOL は J:COM 側の LAN から `http://10.10.0.3:16992`
+- **Z440 の AMT(10.0.0.3)は入れていない。** AMT は OS と NIC を共用していて、同じ機械(このノード)の Pod からは届かない
+  (2026-12-09 に Pod から確かめた)。AMT の電源の操作と SOL は LAN から `http://10.0.0.3:16992`
 
 ## talosconfig を作り直す
 

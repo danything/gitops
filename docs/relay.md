@@ -194,7 +194,7 @@ Cilium が wg0 を device として拾っているかを見る(**要検証**。�
 tools/t kubectl -n kube-system exec ds/cilium -- cilium-dbg status --verbose | grep -A3 -i 'devices\|host firewall'
 ```
 
-- 拾っていない: `bootstrap/cilium-values.yaml` に `devices` を書く(書くと自動検出が止まるので、今拾っているものも全部並べる。例 `"bond0,eno1,wg0"`)
+- 拾っていない: `bootstrap/cilium-values.yaml` に `devices` を書く(書くと自動検出が止まるので、今拾っているものも全部並べる。例 `"jcom0,upl0,wg0"`)
 - 拾っている: **Host Firewall は WireGuard の口では動かない、と Cilium の文書にある**
   ([Host Policies の制限](https://docs.cilium.io/en/latest/security/policy/host/)・[cilium#17636](https://github.com/cilium/cilium/issues/17636))。
   wg0 から 443(Gateway。ホストの Envoy)が落ちるなら `hubble observe --from-ip 198.18.0.1 --verdict DROPPED` で理由を見る。
