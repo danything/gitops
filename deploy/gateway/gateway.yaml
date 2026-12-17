@@ -33,7 +33,7 @@ metadata:
   name: doany
   namespace: kube-system
   annotations:
-    # ExternalDNS の CNAME の宛先(家の IP。docs/router.md「家の IP の名前」)。無いと LAN の 10.0.0.2 を宛先にする
+    # ExternalDNS の CNAME の宛先(家の IP。docs/router.md「家の IP の名前」)。無いと LAN のノードの住所を宛先にする
     external-dns.kubernetes.io/target: home.doany.io
 spec:
   gatewayClassName: cilium

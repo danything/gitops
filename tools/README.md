@@ -66,9 +66,9 @@ tools/t.ps1        # 引数なしならシェルに入る
 - **talosconfig は保存しない**([../docs/decisions.md](../docs/decisions.md)「手で持つもの」)。`secrets.yaml` から毎回作る
 - **管理者の kubeconfig も保存しない。** 毎回その場で作るので、作り直しも期限切れも無い。
   `talosctl kubeconfig` は 1 年もつ証明書を呼ぶたびに出す(取り消せない)ので使わない
-- 行き先は `10.10.0.4`(ノードの、作業用 PC の LAN 側の口)。**届かなければ `10.0.0.2` に繋ぐ**(Wi-Fi などで 10.0 側につないだとき。`creds.sh` の `ep`。`GITOPS_EP` で決め打ちできる)。`10.0.0.2` は
-  ふだん手元から届かず、NetBird はクラスタの上で動くので落ちたときに使えない。API は外に開かない。
-  外からは mado(`md.doany.io`)で作業用 PC に入って打つ。どちらも Talos の証明書の SAN に入っている。`KUBECONFIG` / `TALOSCONFIG` や `--kubeconfig` / `--talosconfig` /
+- 行き先は `10.0.0.4`(ノード。LAN の住所は [../docs/move-2026-12.md](../docs/move-2026-12.md))。`GITOPS_EP` で決め打ちできる(`GITOPS_EP=10.10.0.4 tools/t talosctl …`。t.ps1 がコンテナに渡す。`creds.sh` の `ep`)。
+  LAN の外からは NetBird を使うが、NetBird はクラスタの上で動くので落ちたときに使えない。API は外に開かない。
+  外からは mado(`md.doany.io`)で作業用 PC に入って打つ。`10.0.0.4` は Talos の証明書の SAN に入っている(Talos がノードの住所から作る)。`KUBECONFIG` / `TALOSCONFIG` や `--kubeconfig` / `--talosconfig` /
   `--server` を自分で渡したときは何もしない。繋がないもの(`kubectl kustomize`、`helm template`、`talosctl gen`、`--client` など)も同じ
 
 平文の `kubeconfig` / `talosconfig` という名前のファイルは `.gitignore` 済み(手で書き出したものを誤って入れないように)。
@@ -82,7 +82,7 @@ tools/t.ps1        # 引数なしならシェルに入る
   1 秒ほど以上かかるコマンドの出力が落ちて `ERROR_INVALID_HANDLE` で終わるので、`t.ps1` はそのときだけ空のパイプを渡す。
   NUL かどうかは標準入力の種類(`GetFileType`)で見分けるので、ファイルや外のパイプからの入力は今までどおり届く
 - NetBird の exit ノード越しだと `*.doany.io` を外向きの IPv4 で引いたときに届かないので、NetBird の DNS ゾーンで
-  内部の 10.0.0.2 に向けている(`nb`・`autodiscover` は例外。[../pulumi/netbird.ts](../pulumi/netbird.ts))
+  内部の 10.0.0.4 に向けている(`nb`・`autodiscover` は例外。[../pulumi/netbird.ts](../pulumi/netbird.ts))
 
 ## 入れるものの確かめ方
 
