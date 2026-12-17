@@ -1,6 +1,6 @@
 # AdGuard の Web(127.0.0.1 の 3000・3443)の前に立つサイドカーの設定。Pod は hostNetwork(deployment.yaml)。
 #   8081: DoH(/dns-query)を平文で受けて AdGuard の HTTPS へ渡す
-#   8082: 管理画面を平文で受けて AdGuard の HTTP へ渡す(前段は oauth2-proxy。LAN からは host-firewall で止める)
+#   8082: 管理画面を平文で受けて AdGuard の HTTP へ渡す(前段は oauth2-proxy)。どちらも LAN からは ../cluster/host-firewall.yaml の ingressDeny で止める
 # AdGuard を 127.0.0.1 にしか置かないのは、ノードの網では AdGuard の Web が LAN からも無認証で見えてしまうため。
 #
 # なぜ DoH にこれが要るのか。AdGuard は DoH を HTTPS の口でしか出さない。平文では 404 になる。
@@ -26,7 +26,9 @@ data:
       access_log off;
       server {
         listen 8081;
-        location / {
+        # DoH だけ(/dns-query と /dns-query/{ClientID})。AdGuard の HTTPS は管理画面と /control/ の API も
+        # 認証なしで出すので、ほかのパスは渡さない(404)
+        location /dns-query {
           proxy_pass https://127.0.0.1:3443;
           # 同じノードの loopback なので検証する意味がない(証明書の名前も一致しない)。
           proxy_ssl_verify off;
@@ -46,7 +48,8 @@ data:
           proxy_pass http://127.0.0.1:3000;
           proxy_set_header Host $host;
           proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
-          proxy_set_header X-Forwarded-Proto $http_x_forwarded_proto;
+          # 前段は Gateway(TLS で受ける)→ oauth2-proxy なので常に https
+          proxy_set_header X-Forwarded-Proto https;
         }
       }
     }

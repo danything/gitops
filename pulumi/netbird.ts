@@ -15,14 +15,14 @@ const ROUTING_PEERS = "daf7f7n13kb0009ahcng";
 const PEER_MAIN = "daf7pp713kb0009ahhjg";
 
 // --- DNS --------------------------------------------------------------------------------------------
-// 全部の名前を自宅の AdGuard Home (main の 10.10.0.4:53。ノードの網で待つ。deploy/adguardhome/deployment.yaml) で引く。広告ブロックもここで効く
-// 10.0.0.2 は旧居の LAN (bond0) で、2026-12-17 からは線が無く AdGuard も待たない
+// 全部の名前を自宅の AdGuard Home (main の 10.0.0.4:53。ノードの網で待つ。deploy/adguardhome/deployment.yaml) で引く。広告ブロックもここで効く
+// 2026-12-17 からの場所の LAN も 10.0.0.0/24 (ルーター 10.0.0.1、ノード 10.0.0.4)。旧居のノードの 10.0.0.2 では AdGuard は待たない
 new netbird.NameserverGroup(
   "adguard",
   {
     name: "adguard",
-    description: "AdGuard Home (main の 10.10.0.4:53)",
-    nameservers: [{ ip: "10.10.0.4", nsType: "udp", port: 53 }],
+    description: "AdGuard Home (main の 10.0.0.4:53)",
+    nameservers: [{ ip: "10.0.0.4", nsType: "udp", port: 53 }],
     groups: [ALL],
     primary: true,
     domains: [],
@@ -34,7 +34,7 @@ new netbird.NameserverGroup(
 
 new netbird.DnsSettings("settings", { disabledManagementGroups: [] }, { provider });
 
-// *.doany.io を家の Gateway に向ける (外向きの IPv4 は家のルーターで折り返せず届かない)。
+// *.doany.io を家の Gateway (ノードの 10.0.0.4。2026-12-17 までは旧居の 10.0.0.2) に向ける (外向きは中継 VM を回る)。
 // nb.doany.io は外向きのまま (内部に向けると、トンネルが切れたときに戻ってこられない)。ほかの例外は下の md・autodiscover
 const zone = new netbird.DnsZone(
   "doany-io",
@@ -50,9 +50,9 @@ const record = (key: string, name: string, type: "A" | "AAAA" | "CNAME", content
     { ...(id ? opts(`db2rqbn4p630008pv62g:${id}`) : { provider }), ...extra },
   );
 
-record("wildcard", "*.doany.io", "A", "10.0.0.2", "db2rtin4p630008pv9qg");
+record("wildcard", "*.doany.io", "A", "10.0.0.4", "db2rtin4p630008pv9qg");
 // ワイルドカードは 1 段ぶんしか拾わない (x.s.doany.io は *.doany.io に当たらない)
-record("wildcard-s", "*.s.doany.io", "A", "10.0.0.2", "db2rsg74p630008pv8ag");
+record("wildcard-s", "*.s.doany.io", "A", "10.0.0.4", "db2rsg74p630008pv8ag");
 
 // 2 段の名前に CNAME で向けると、このゾーンのワイルドカードに当たらず Cloudflare の home.doany.io(家の IP)に追従する。
 // 同じ名前に CNAME と A / AAAA は並べられない。alias は以前のキー (nb-a) を作り直さないため

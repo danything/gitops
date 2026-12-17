@@ -76,14 +76,27 @@ spec:
         - ports:
             - port: "67"
               protocol: UDP
-  # AdGuard の管理画面(サイドカーの nginx の 8082。../adguardhome/doh-proxy-config.yaml)は AdGuard の認証を切ってあるので、
-  # クラスタの中(oauth2-proxy)からだけにする。CIDR の規則はクラスタの中(Pod・Gateway)には当たらないので、LAN・NetBird・外だけが止まる。
-  # 拒否は上の許可より強い
+  # AdGuard のサイドカーの nginx(../adguardhome/doh-proxy-config.yaml)は Gateway の backend なので、クラスタの中(Gateway・oauth2-proxy)からだけにする。
+  # 8082 は管理画面(AdGuard の認証は切ってある)、8081 は DoH(LAN からは 53 番で足りる)。
+  # CIDR の規則はクラスタの中(Pod・Gateway)には当たらないので、LAN と外を CIDR で止め、NetBird の端末は routing peer の Pod
+  # (送り元を Pod の IP に masquerade するので cluster に当たる)で止める。拒否は上の許可より強い
   ingressDeny:
     - fromCIDRSet:
         - cidr: 0.0.0.0/0
         - cidr: ::/0
       toPorts:
         - ports:
+            - port: "8081"
+              protocol: TCP
+            - port: "8082"
+              protocol: TCP
+    - fromEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: netbird
+            app: netbird-routing-peer
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
             - port: "8082"
               protocol: TCP

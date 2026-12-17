@@ -7,7 +7,7 @@ metadata:
     # AdGuard 自身の認証は切ってある(`users: []`)。守っているのは前段の oauth2-proxy
     # (deploy/auth/adguard-proxy.yaml、Entra のアプリロール `admin`)。
     # Web の口(AdGuard は 127.0.0.1:3000 だけ。サイドカーの nginx が 8082 で中継)はクラスタ内からは無認証になる。
-    # LAN・NetBird からの 8082 は ../cluster/host-firewall.yaml の ingressDeny で止める。外からは Gateway 経由だけで、その手前に SSO がある。
+    # LAN と NetBird(routing peer)からの 8081・8082 は ../cluster/host-firewall.yaml の ingressDeny で止める。外からは Gateway 経由だけで、その手前に SSO がある。
     # クエリログの保持(querylog.interval)は 1d。2026-10 末に 1 日 10 GB 近く書くようになり、7d では querylog.json が
     # 68 GB に育った(バックアップにも乗る)。PVC は LVM で大きさどおりの上限があるので、ファイル 2 本(今と 1 つ前)が
     # adguardhome-work(pvc.yaml)に収まる長さにする。量が戻ったら延ばしてよい。
@@ -57,13 +57,17 @@ spec:
             #   renovate-post-upgrade.sh が新しい版に移行させ、ここを書き換えてコミットする
             # - **`$(` を書かないこと。** env の値の `$(名前)` は kubelet が別の env に展開する
             # - gitops は公開リポジトリ。クライアントの固定設定(端末名・MAC)などを足すときは公開してよいか考える
-            # - dhcp: eno1(Talos の別名は jcom0。AdGuard は別名で口を引けないのでカーネルの名前)で 10.10.0.100〜249 を配る。
-            #   リースは 7 日。DNS は 10.10.0.4 だけを配る(公開の DNS を並べると下の書き換えが効かない端末が出る)。
-            #   .2〜.99 は静的に使う(.3 は AMT、.4 はノード)。リースは PVC(work/data/leases.json)に残る
-            # - bind_hosts: 10.10.0.4(jcom0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
+            # - dhcp: eno1(Talos の別名は jcom0。AdGuard は別名で口を引けないのでカーネルの名前。機器を替えたら
+            #   `talosctl get links` で jcom0 の実体を確かめて直す)で 10.0.0.100〜249 を配る。
+            #   LAN が USB の upl0 の側にあるとき(docs/move-2026-12.md の B)は eno1 では LAN に届かないので、upl0 の実名に直すか、ルーターの DHCP を切らない。
+            #   リースは 7 日。DNS は 10.0.0.4 だけを配る(公開の DNS を並べると下の書き換えが効かない端末が出る)。
+            #   .2〜.99 は静的に使う(.4 はノード)。リースは PVC(work/data/leases.json)に残る
+            # - bind_hosts: 10.0.0.4(jcom0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
             #   無いアドレスを書くと AdGuard が起動しない。LAN の IPv6 では DNS を受けない(配るのは IPv4 の DNS だけ)
             # - user_rules の dnsrewrite: LAN の端末が doany.io と *.doany.io を Cloudflare・中継 VM を回らずノードの Gateway に引く。
-            #   A だけを 10.10.0.4 に書き換え、AAAA は空で返す(IPv6 で外へ出ないように)。MX・TXT・CNAME などは書き換えないので上流のまま。
+            #   A だけを 10.0.0.4 に書き換え、AAAA は空で返す(IPv6 で外へ出ないように)。HTTPS(type 65)も空にする: Cloudflare が
+            #   proxied の名前に出す HTTPS レコードの ECH・ipv6hint をブラウザが使うと、Gateway に来ても Cloudflare の名前で話すか v6 で外へ出る。
+            #   MX・TXT・CNAME などは書き換えないので上流のまま。
             #   @@ は公開の A / AAAA のまま引く名前: home(中継 VM)・nb と nb.origin(NetBird の管理。家の中に向けると
             #   NetBird の端末がトンネルが切れたときに戻れない。pulumi/netbird.ts)・autodiscover(Microsoft 365)。
             #   ほかの名前は公開でも Cloudflare か中継 VM の先の同じ Gateway に届くので、書き換えても行き先は変わらない(pulumi/dns.ts)。
@@ -82,13 +86,13 @@ spec:
                     whois: true
                 dhcp:
                   dhcpv4:
-                    gateway_ip: 10.10.0.1
+                    gateway_ip: 10.0.0.1
                     icmp_timeout_msec: 1000
                     lease_duration: 604800
                     options:
-                      - 6 ips 10.10.0.4
-                    range_end: 10.10.0.249
-                    range_start: 10.10.0.100
+                      - 6 ips 10.0.0.4
+                    range_end: 10.0.0.249
+                    range_start: 10.0.0.100
                     subnet_mask: 255.255.255.0
                   dhcpv6:
                     lease_duration: 86400
@@ -103,7 +107,7 @@ spec:
                   allowed_clients: []
                   anonymize_client_ip: false
                   bind_hosts:
-                    - 10.10.0.4
+                    - 10.0.0.4
                     - 198.18.0.2
                     - 2001:2::2
                   blocked_hosts:
@@ -262,8 +266,9 @@ spec:
                   server_name: d.doany.io
                   strict_sni_check: false
                 user_rules:
-                  - '||doany.io^$dnstype=A,dnsrewrite=NOERROR;A;10.10.0.4'
+                  - '||doany.io^$dnstype=A,dnsrewrite=NOERROR;A;10.0.0.4'
                   - '||doany.io^$dnstype=AAAA,dnsrewrite=NOERROR;;'
+                  - '||doany.io^$dnstype=HTTPS,dnsrewrite=NOERROR;;'
                   - '@@||home.doany.io^$dnsrewrite'
                   - '@@||nb.doany.io^$dnsrewrite'
                   - '@@||nb.origin.doany.io^$dnsrewrite'
