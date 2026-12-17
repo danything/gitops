@@ -11,8 +11,9 @@ metadata:
     # クエリログの保持(querylog.interval)は 1d。2026-10 末に 1 日 10 GB 近く書くようになり、7d では querylog.json が
     # 68 GB に育った(バックアップにも乗る)。PVC は LVM で大きさどおりの上限があるので、ファイル 2 本(今と 1 つ前)が
     # adguardhome-work(pvc.yaml)に収まる長さにする。量が戻ったら延ばしてよい。
-    # DHCP の固定の割り当て(static-leases.sops.yaml)を変えたら作り直す。auto にしないのは、証明書の更新のたびに DNS と DHCP を止めないため
-    secret.reloader.stakater.com/reload: adguard-static-leases
+    # DHCP の固定の割り当て(static-leases.sops.yaml)と DoT の証明書(certificate.yaml)が変わったら作り直す。AdGuard は証明書を起動のときにしか
+    # 読まないので、作り直さないと更新されず 853 が期限切れになる(止まるのは約 60 日に 1 回、数秒)。auto にしないのは、ほかの更新で止めないため
+    secret.reloader.stakater.com/reload: adguard-static-leases,adguard-dot-tls
 spec:
   replicas: 1
   # ノードのポート(hostNetwork)を掴むので同じポートを 2 つの Pod が同時に掴めない。RollingUpdate だと
