@@ -257,8 +257,7 @@ PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)をマー�
 - Azure Linux 4 の Azure のイメージ(arm64)で、cloud-init が今の `write_files` / `runcmd` を流すか、Run Command が効くか、eth0 の v6(DHCPv6 と RA)。手順 3 の「VM を作ったら確かめること」
 - Cilium が wg0 を device として拾うか、Host Firewall が wg0 で通信を落とさないか(上の 4)
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
-- 楽天モバイルの経路の MTU(wg の MTU を 1380 にし、VM で TCP の MSS を絞っている)
-- 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか
+- 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか (MTU は 2026-12-17 に測った: 経路は 1380 まで、家の wg0 は 1280)
 - CI の preview(サブスクリプションの Reader)と apply(`Microsoft.Authorization/*/read`)で、ロールと割り当ての import が通るか(中身が bootstrap-azure.sh と同じか)
 - Cloudflare から VM へ v4 と v6 のどちらで来ても通るか(手順 7。`ssl: strict` で `doany-wildcard` の証明書を確かめる)
 - PR 3 で tunnel.ts を消したとき、cloudflared のつなぎがまだ残っているとトンネルを消せないか(Argo CD が cloudflared を消す前に pulumi up が走る。失敗したら workflow を流し直す)

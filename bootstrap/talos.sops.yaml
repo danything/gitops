@@ -638,8 +638,9 @@ apiVersion: v1alpha1
 kind: WireguardConfig
 name: wg0
 privateKey: ENC[AES256_GCM,data:VbUJ9TNnUqbNX/bttZhO3toxuHfv+yXYIBePaHIcY7z3fQlWuLLYaQXGrXY=,iv:RDLI9DTKKPVXoOw3ZaVhONxq/tCCKhsGkcphb/5AqDk=,tag:DFOKwJVHBlkT03TjVhyyaQ==,type:str]
-# モバイルの経路は 1500 より小さいことがあるので低めに(VM と同じ)
-mtu: 1380
+# 楽天モバイルの経路は IPv4 で 1380 まで(2026-12-17 に ping -f で測った)。包むぶん (60) を足して収まるよう 1280。
+# VM 側 (azure.ts) は 1380 のままでも、家の SYN-ACK の MSS がこちらで決まるので両方向とも収まる
+mtu: 1280
 addresses:
     - address: 198.18.0.2/30
     - address: 2001:2::2/64
