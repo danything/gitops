@@ -11,7 +11,7 @@ spec:
     secretTemplates:
         - name: adguard-static-leases
           stringData:
-            leases: ENC[AES256_GCM,data:dqWmUEGk4C+xsMlYTQmjVCtEJnB7YHUWn8fadeudXwbtA+csDm1PprLrYhtARKvdPhd2n4qEwnPrWbnSyP9Ubq3ovtSVdbW08k2MPFA8Caj2/ji/y7E9qB4xWsy5wjYd7Qi2cq83rCVI5Kcwz4KpwhWqnKEJQ8UPtrr7My9h1EccEg4EVic7hTCBBbJpqLQtcJvDQszHpJ0=,iv:Ps8hx63zZUlSeM7zYKf+rOVII1Wo/6mq9qBGJGT/bOw=,tag:DhbAcglmu7PB7hn/844Wig==,type:str]
+            leases: ENC[AES256_GCM,data:UnHla/TdHG0wR+9sZYNmZnVX3AVjK4cR1v6rWqr4lVTbjqeIoSur4Stkd+DX/wQhp0Va37cPIAvDKz/2a2K0cWVewNT2exLXANxJUAw4eL7Mkk0wprS1ICppHos4ZBYUA0i7TLyAalLmiUKELAUwz9ZOuWQdulNGjZy5eEtiRHl1Hg34/MDgsT2eAmUhm/ESfXo3B5c0elvdh3TElpGSoPO9EuiUYy1uDu0j/c2U3qIkUQ7NU1GH/WL37Lw=,iv:Sopj269/TJ+XlV11v3Uy/uzUsQcOV6FOQQWY8yfeH40=,tag:CVoF/+uoU+TE0ngFPyVGTA==,type:str]
 sops:
     age:
         - enc: |
@@ -33,7 +33,7 @@ sops:
             -----END AGE ENCRYPTED FILE-----
           recipient: age1z36xmmvjmwg4sus6k8nx6wgp8qyew7tj76077rvv5sagcgudd4tszrmwml
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-12-17T00:10:09Z"
-    mac: ENC[AES256_GCM,data:Uqq/K1Z7hCQXXZOOpRguFtoT2wFdCe5UUCj8n4CRZvt78B2Zxf+1qZk/svbndNs1c9v6n5UiNZU9zjaCmD+MVzUXEsenosywEJWB0L+7vbu4gOO+rxRmk+qu34Tyr8vQyJF5k6hIXRx9/Jh2Klaukk8mgGNTRp/TG2kKaCn7Zhw=,iv:BY+ZcuZl1LK97/o4CEfNwUP1ddbDFaGPWvA3ytLM+j8=,tag:8ncWUe6/teSmbf1RNsK0JA==,type:str]
+    lastmodified: "2026-12-17T10:23:51Z"
+    mac: ENC[AES256_GCM,data:ZbOf3+rfo/a88tQR/eeYGcpS7DApbaMMstnfF0UUhSGib7aCWTQkazrfZf6iuOo86jw8ZGdDM+Jcb5bmoKbFNJVJwA3WnTPMpWCSKP9Q7B1QUkldnbfs1ryyME1TixKGBejccv93ILZkSfFGlGoANa7YstT7CL92rU0iLXGkrlQ=,iv:wtJAz7uuPfPcv2p65SYPQ5U3QFYW3TEzfxzAMq3TZCg=,tag:c1imL/jRF/H6vkZXswgReA==,type:str]
     mac_only_encrypted: true
     version: 3.13.3
