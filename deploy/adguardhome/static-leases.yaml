@@ -44,12 +44,14 @@ data:
         [0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]:[0-9a-f][0-9a-f]) ;;
         *) echo "static-leases: MAC の形が違う行を飛ばす($ip)" >&2; continue ;;
       esac
-      case "$ip" in *[!0-9.]* | "") echo "static-leases: IP の形が違う行を飛ばす" >&2; continue ;; esac
+      # 固定の範囲 .2〜.99 だけ(.3・.4 を除く。読めない IP が 1 つでもあると AdGuard が leases.json ごと読めなくなる)
+      case "$ip" in 10.0.0.2 | 10.0.0.[5-9] | 10.0.0.[1-9][0-9]) ;; *) echo "static-leases: IP は 10.0.0.2〜99 だけ(.3 は AMT、.4 はノード。$ip)" >&2; continue ;; esac
       case "$name" in *[!a-z0-9-]* | "") echo "static-leases: 名前は英小文字・数字・- だけ($ip)" >&2; continue ;; esac
       static="$static${static:+,}{\"expires\":\"\",\"ip\":\"$ip\",\"hostname\":\"$name\",\"mac\":\"$mac\",\"static\":true}"
       macs="$macs $mac"
+    # CR は落とす(Windows で sops edit すると CRLF になり、名前の末尾に付いて全部の行が飛ぶ)
     done <<EOF
-    `cat "$src"`
+    `tr -d '\r' < "$src"`
     EOF
     dyn=`printf '%s' "$body" | sed 's/},{/}\n{/g' | grep -v '"static":true' || true`
     for m in $macs; do
