@@ -21,7 +21,7 @@
 | CPU・メモリ | Xeon E5-2696 v4(22 コア)、DDR4 Registered 8GB × 4 = 32GB(Samsung M393A1G43DB1-CRC。2026-11-20 に 48GB から減った。上限の決め方は [docs/decisions.md](docs/decisions.md)「メモリを 32GB に合わせる」。Registered 専用・8 スロット。挿す順はサービスガイドの 66 ページ: CPU に近い 7・8 番を空ける) |
 | ディスク | SATA の Radeon R7 447GB(`/dev/sda`)。EPHEMERAL 64GiB と、残りを VG `data`(thin プール `data_thinpool` は VG の 90%)。[docs/decisions.md](docs/decisions.md) の「組んだ形」 |
 | GPU | **Intel Arc A310 を常設**(Xeon E5 は内蔵 GPU が無く、**Z440 は GPU が無いと POST しない**)。extension は `siderolabs/i915` と、HuC を読む `siderolabs/mei`(`xe` とは両方入れない)。QSV の ICQ は AV1・H.264 で通り、H.265 は VA-API に回る |
-| NIC | 内蔵の I218-LM(`eno1`、`48:0f:cf:67:0d:4e`)だけを使う(HP 361T は 2026-12-17 から使わない)。名前ではなく元の MAC で `LinkAliasConfig` の別名 `jcom0` を付け、DL360 の MAC と `\|\|` で並べてある。AMT もこの口に乗る |
+| NIC | 内蔵の I218-LM(`eno1`、`48:0f:cf:67:0d:4e`)だけを使う(HP 361T は 2026-12-17 から使わない)。名前ではなく元の MAC で `LinkAliasConfig` の別名 `nic0` を付け、DL360 の MAC と `\|\|` で並べてある。AMT もこの口に乗る |
 | ほか | PT3(`siderolabs/dvb-pt3`)、B-CAS のカードリーダー(GemPC Twin)。起動は UEFI・CSM 無効・セキュアブート無効、After Power Loss = On |
 
 **ファームで踏んだこと**(2026-10-31。BIOS 02.62、ME 9.1.45.3000)
@@ -39,7 +39,7 @@
 Z440 は Intel AMT 9.x(ME 9.1)を持つ。OS が止まっていても**電源の操作・シリアルコンソール(SOL)・ISO をつなぐ(IDE-R)**が使える。
 **画面(KVM)は使えない**(CPU 内蔵の GPU が前提)ので、BIOS とブートメニューは Arc につないだモニタで見る。
 
-- **場所**: AMT は内蔵の I218-LM(`eno1` = `jcom0`)にしか乗らない。10.0.0.3(2026-12-17 から。それまでは 10.10.0.3)。作業用 PC から直接届く
+- **場所**: AMT は内蔵の I218-LM(`eno1` = `nic0`)にしか乗らない。10.0.0.3(2026-12-17 から。それまでは 10.10.0.3)。作業用 PC から直接届く
 - **設定(MEBx。起動中に Ctrl+P)**: IPv4 は固定で 10.0.0.3/24・ゲートウェイ 10.0.0.1(住所を変えるときは MEBx で打ち直す)、IPv6 は無効、SOL と IDE-R は有効、Network Access は Activate、
   User Consent はなし、電源は「ON in S0, ME Wake in S3, S4-5」。パスワードは Infisical に置いていた(2026-11-02 にやめた)
 - **守り**: パスワード 1 つで電源もコンソールも握れるので**家の外に出さない**(外からの入口は中継 VM の DNAT で、ノードの決まったポートだけなので当たらない)。
@@ -49,7 +49,7 @@ Z440 は Intel AMT 9.x(ME 9.1)を持つ。OS が止まっていても**電源の
 - **SOL**: ポートは `ttyS0`(ME の KT、PCI 00:16.3)。schematic の `extraKernelArgs` に `console=tty0 console=ttyS0,115200n8`(後に書いた ttyS0 が `/dev/console`)。
   出るのはこの schematic で起動したときだけで、ISO の maintenance mode は出ない
 
-**別名(`LinkAliasConfig`)を別の NIC に付け替えると、古い NIC の住所と接続経路が残る。** `AddressSpec` の名前(`jcom0/10.10.0.4/24`)が同じなので
+**別名(`LinkAliasConfig`)を別の NIC に付け替えると、古い NIC の住所と接続経路が残る。** `AddressSpec` の名前(`nic0/10.10.0.4/24`)が同じなので
 Talos が消さない。#667 では古い経路が先に当たり、10.10 から一切届かなくなった。hostNetwork・`NET_ADMIN` の使い捨ての Pod で
 `ip addr del 10.10.0.4/24 dev ens3f1` をして直した(再起動でも直る)。付け替える前に別の道(作業用 PC を eno1 に直につなぐなど)を用意しておく
 (docs/move-2026-12.md「届かないとき」)。

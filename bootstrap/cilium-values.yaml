@@ -6,6 +6,11 @@
 
 # kube-proxy は talos.sops.yaml で止めている
 kubeProxyReplacement: true
+# BPF を付ける口。自動検出はブリッジ(lan0)を拾わず、wg0 だけになる(2026-12-18)。並べると自動検出は止まる。
+# lan0 は LAN の口(nic0 と USB の upl0 のブリッジ)、wg0 は中継 VM へのトンネル(../docs/relay.md)
+devices:
+  - lan0
+  - wg0
 # KubePrism。Talos が localhost:7445 で API サーバを負荷分散する。違うと Cilium が上がらない(render.sh の needle が見ている)。
 k8sServiceHost: localhost
 k8sServicePort: 7445

@@ -35,18 +35,15 @@
 # version: v8.7.1
 machine:
     sysctls:
-        # IPv6 は外に出る口 1 本だけで使う(2 本で RA を受けると既定経路を奪い合って非対称になる)。
-        # 外に出る口は jcom0(eno1。クレードルの有線)。USB(upl0)の側は IPv4 だけ(名前が差す口で変わるので sysctl に書けない)。
-        # アドレスは RA のプレフィックス + MAC 由来の IID(EUI-64。addr_gen_mode 0)。プレフィックスをどこにも書かずに済み、
-        # IID は MAC が変わらない限り同じ。一時アドレスではないので cloudflare-ddns(local.iface.stable)がこれを AAAA に書く。
-        # sysctl はカーネルの名前で書くので、別名(jcom0)は使えない。**無い名前の行を残さない**
+        # IPv6 は外に出る口 1 本だけで使う(2 本で RA を受けると既定経路を奪い合って非対称になる)。外に出る口はブリッジ lan0(下の BridgeConfig)。
+        # アドレスは RA のプレフィックス + MAC 由来の IID(EUI-64。addr_gen_mode 0)。プレフィックスをどこにも書かずに済む。
+        # sysctl はカーネルの名前で書く(別名は使えないが、lan0 はブリッジなので名前が決まっている)。**無い名前の行を残さない**
         # (KernelParamSpecController がそこで失敗し続け、後から足した sysctl が当たらない。DL360 の eno4 で踏んだ)
         # accept_ra は 2(Kubernetes が forwarding=1 にすると 1 は RA を無視し、IPv6 の既定経路が消える)
-        net.ipv6.conf.eno1.accept_ra: "2"
-        net.ipv6.conf.eno1.autoconf: "1"
-        net.ipv6.conf.eno1.addr_gen_mode: "0"
-        # 線の無い口(linkdown)の経路を使わない。jcom0 と upl0(USB)は同じ 10.0.0.4/24 と既定経路を持ち、つないだほうだけを使わせる
-        # (既定の 0 だと、線の無い jcom0 の経路を引いて外に出られなくなる)。all は各口の値と OR で効く
+        net.ipv6.conf.lan0.accept_ra: "2"
+        net.ipv6.conf.lan0.autoconf: "1"
+        net.ipv6.conf.lan0.addr_gen_mode: "0"
+        # 線の無い口(linkdown)の経路を使わない(住所はブリッジ lan0 だけに付くが、ほかの口で同じ住所を持たせたときの保険)
         net.ipv4.conf.all.ignore_routes_with_linkdown: "1"
         # Forgejo の Runner(dind)のファイル監視。既定の 128 では EMFILE で落ちる
         fs.inotify.max_user_instances: "8192"
@@ -212,7 +209,7 @@ sops:
 # LAN の口: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT もこの口に乗る(../ROADMAP.md「AMT」)。361T は使わない(2026-12-17)
 apiVersion: v1alpha1
 kind: LinkAliasConfig
-name: jcom0
+name: nic0
 selector:
     match: mac(link.permanent_addr) == "30:e1:71:60:fe:ab" || mac(link.permanent_addr) == "48:0f:cf:67:0d:4e"
 sops:
@@ -258,44 +255,23 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# LAN(10.0.0.0/24、ルーターは 10.0.0.1。住所の割り当ては ../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま
+# LAN(10.0.0.0/24、ルーターは 10.0.0.1。住所の割り当ては ../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま。
+# nic0 と upl0(USB の Pocket)を 1 つのブリッジにまとめ、住所はブリッジに付ける。USB で Pocket につないでいるとき、
+# nic0 に挿した PC もブリッジ越しに Pocket の LAN に入る(Wi-Fi を通らない)。クレードルの有線にしたら nic0 が上流になる。
+# 上流は 1 本だけつなぐ(両方を Pocket につなぐとループになる。STP は切っている)
 apiVersion: v1alpha1
-kind: LinkConfig
-name: jcom0
+kind: BridgeConfig
+name: lan0
+links:
+    - nic0
+    - upl0
+stp:
+    enabled: false
 addresses:
     - address: 10.0.0.4/24
 routes:
     # IPv4 の既定経路
     - gateway: 10.0.0.1
-sops:
-    age:
-        - enc: |
-            -----BEGIN AGE ENCRYPTED FILE-----
-            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
-            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
-            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
-            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
-            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
-            -----END AGE ENCRYPTED FILE-----
-          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
-    encrypted_regex: ^(password|privateKey)$
-    lastmodified: "2026-12-10T12:26:03Z"
-    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
-    mac_only_encrypted: true
-    version: 3.13.3
----
-# クレードルが無いときの外向き: Pocket を USB でつなぐ(upl0。上の LinkAliasConfig upl%d)。jcom0 と同じ 10.0.0.4/24 を付け、
-# どちらの口でつないでもノードの IP が変わらないようにする。**同時に線をつなぐのは 1 本だけ**(両方 up だと 10.0.0.0/24 の経路が
-# 2 つの口に並び、どちらへ出るか決まらない)。線の無い口の経路は消えずに linkdown で残るので、上の sysctls の
-# ignore_routes_with_linkdown で使わせない。既定経路の metric は jcom0(1024)より後ろにする
-apiVersion: v1alpha1
-kind: LinkConfig
-name: upl0
-addresses:
-    - address: 10.0.0.4/24
-routes:
-    - gateway: 10.0.0.1
-      metric: 2048
 sops:
     age:
         - enc: |
