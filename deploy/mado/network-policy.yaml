@@ -40,7 +40,7 @@ spec:
         - ports:
             - port: "443"
               protocol: TCP
-    # Talos API(このノード。ダッシュボードと電源の操作)。mado.json の node は 10.0.0.4(jcom0)。
+    # Talos API(このノード。ダッシュボードと電源の操作)。mado.json の node は 10.0.0.4(lan0)。
     # Cilium はノードの住所を reserved:host と見なす(`cilium-dbg ip get <ノードの住所>/32` で確かめた。2026-12-10)ので host で通す。
     # toCIDR は policy-cidr-match-mode が空だとノードの住所に当たらないので書かない
     - toEntities:

@@ -32,7 +32,7 @@ env:
   MAC_WAN: 52:54:00:00:00:05
   TALOSCONFIG: /tmp/out/talosconfig
   KUBECONFIG: /tmp/kubeconfig
-  # jcom0 の MAC。名前は maintenance mode で MAC から引く(VM の名前は QEMU の挿し方で変わる)。
+  # nic0(内蔵の口)の MAC。名前は maintenance mode で MAC から引く(VM の名前は QEMU の挿し方で変わる)。
   # config を当てても MAC は変わらないので、maintenance mode の DHCP で SLIRP の ARP 表に載った「$NODE = この MAC」がそのまま使える
   MAC_ENO4: 52:54:00:00:00:04
 
@@ -133,7 +133,7 @@ jobs:
       - name: VM を起動する
         run: |
           set -euo pipefail
-          # runner は 16G なので 8G(12G だと runner が苦しい)。jcom0 は本番と同じ網(10.0.0.0/24、ゲートウェイ 10.0.0.1)の SLIRP へ。
+          # runner は 16G なので 8G(12G だと runner が苦しい)。nic0 は本番と同じ網(10.0.0.0/24、ゲートウェイ 10.0.0.1)の SLIRP へ。
           # dhcpstart は maintenance mode でも hostfwd の宛先に居させるため。ipv4=on は省けない(ipv6=on だけだと IPv4 が無効)。
           # virtio-scsi は /dev/sda に見えるので diskSelector を書き換えずに済む。
           # IPv6 のプレフィックスは文書用(本物のものは変わりうるので書かない)。
@@ -158,18 +158,17 @@ jobs:
           until talosctl get links --insecure -e 127.0.0.1 -n 127.0.0.1 -o json > /tmp/links.json 2>/dev/null; do sleep 5; done
           name() { jq -rs --arg m "$1" '.[] | select(.spec.hardwareAddr == $m) | .metadata.id' /tmp/links.json; }
           N4=$(name "$MAC_ENO4")
-          echo "  jcom0 -> $N4"
+          echo "  nic0 -> $N4"
           [ -n "$N4" ] || { echo "::error::NIC の名前が引けない"; exit 1; }
-          # NIC は MAC で選ぶ(LinkAliasConfig)ので、実機の MAC を VM の MAC に差し替える。sysctl はカーネルの名前で書くので名前も
-          # (jcom0 は Z440 では内蔵の口の eno1)
-          sed -e "s/30:e1:71:60:fe:ab/$MAC_ENO4/g" \
-            -e "s/net\.ipv\([46]\)\.conf\.eno1\./net.ipv\1.conf.$N4./g" /tmp/out/controlplane.yaml > /tmp/vm/controlplane.yaml
+          # NIC は MAC で選ぶ(LinkAliasConfig)ので、実機の MAC を VM の MAC に差し替える。IPv6 の sysctl はブリッジ lan0 の名前で書いてある
+          sed -e "s/30:e1:71:60:fe:ab/$MAC_ENO4/g" /tmp/out/controlplane.yaml > /tmp/vm/controlplane.yaml
           # 無い名前の sysctl が残ると KernelParamSpecController がそこで失敗し続け、ほかの sysctl も当たらない(talos.sops.yaml)
           BAD=$(yq -r 'select(.machine.sysctls) | .machine.sysctls | keys | .[]' /tmp/vm/controlplane.yaml \
             | grep '^net\.ipv[46]\.conf\.' | cut -d. -f4 | sort -u \
-            | grep -vxF -e all -e default -e "$N4" || true)
-          [ -z "$BAD" ] || { echo "::error::VM に無い NIC の sysctl がある: $(echo $BAD)"; exit 1; }
-          echo "JCOM=$N4" >> "$GITHUB_ENV"
+            | grep -vxF -e all -e default -e lan0 || true)
+          [ -z "$BAD" ] || { echo "::error::無い口の sysctl がある: $(echo $BAD)"; exit 1; }
+          # IPv6 はブリッジ lan0(nic0 と USB の upl0。VM には upl0 が無いので nic0 だけ)で受ける
+          echo "LAN=lan0" >> "$GITHUB_ENV"
           # 2 枚目(外の代わり)に住所を付ける。本物の config には無い
           cat >> /tmp/vm/controlplane.yaml <<YAML
           ---
@@ -305,14 +304,14 @@ jobs:
         timeout-minutes: 4
         run: |
           set -euo pipefail
-          # ノードの公開 IPv6 は jcom0 の SLAAC(talos.sops.yaml の sysctls)。RA を待つ
+          # ノードの公開 IPv6 は lan0 の SLAAC(talos.sops.yaml の sysctls)。RA を待つ
           for i in $(seq 24); do
             V6=$(talosctl get addresses -o json \
-              | jq -rs --arg l "$JCOM" '.[] | select(.spec.linkName == $l and .spec.family == "inet6" and .spec.scope != "link") | .spec.address | sub("/.*"; "")' | head -1)
+              | jq -rs --arg l "$LAN" '.[] | select(.spec.linkName == $l and .spec.family == "inet6" and .spec.scope != "link") | .spec.address | sub("/.*"; "")' | head -1)
             [ -n "$V6" ] && break
             sleep 5
           done
-          [ -n "$V6" ] || { echo "::error::$JCOM に IPv6 のアドレスが付かない"; exit 1; }
+          [ -n "$V6" ] || { echo "::error::$LAN に IPv6 のアドレスが付かない"; exit 1; }
           cat > /tmp/curl.yaml <<YAML
           apiVersion: v1
           kind: Pod
@@ -351,12 +350,12 @@ jobs:
           done
 
           # 受信の防火壁は 2026-10-31 から外してある(bootstrap/talos.md)。戻したら、ingress の chain の既定が drop かの検査も戻す(#646)
-          # IPv6 は jcom0($JCOM)で使う(talos.sops.yaml の sysctls)。
+          # IPv6 は lan0 で使う(talos.sops.yaml の sysctls)。
           # 以下は forwarding=1 のあとで見ないと意味が無い(accept_ra)
-          F=$(talosctl read "/proc/sys/net/ipv6/conf/$JCOM/forwarding")
-          [ "$F" = 1 ] || fail "$JCOM の forwarding が $F。前提が成り立っていない"
-          A=$(talosctl read "/proc/sys/net/ipv6/conf/$JCOM/accept_ra")
-          [ "$A" = 2 ] || fail "$JCOM の accept_ra が $A(talos.sops.yaml は 2)。sysctl が当たっていない"
+          F=$(talosctl read "/proc/sys/net/ipv6/conf/$LAN/forwarding")
+          [ "$F" = 1 ] || fail "$LAN の forwarding が $F。前提が成り立っていない"
+          A=$(talosctl read "/proc/sys/net/ipv6/conf/$LAN/accept_ra")
+          [ "$A" = 2 ] || fail "$LAN の accept_ra が $A(talos.sops.yaml は 2)。sysctl が当たっていない"
           L=$(talosctl read /proc/sys/net/ipv4/conf/all/ignore_routes_with_linkdown)
           [ "$L" = 1 ] || fail "ignore_routes_with_linkdown が $L(talos.sops.yaml は 1)"
 
@@ -365,18 +364,18 @@ jobs:
 
           # SLIRP の RA は間隔が長いので待つ
           for i in $(seq 24); do
-            J=$(v6 "$JCOM")
+            J=$(v6 "$LAN")
             R=$(talosctl get routes -o json \
-              | jq -rs --arg l "$JCOM" '[.[] | select(.spec.family == "inet6" and .spec.outLinkName == $l and (.spec.dst // "") == "" and .spec.protocol == "ra")] | length')
+              | jq -rs --arg l "$LAN" '[.[] | select(.spec.family == "inet6" and .spec.outLinkName == $l and (.spec.dst // "") == "" and .spec.protocol == "ra")] | length')
             [ -n "$J" ] && [ "$R" -gt 0 ] && break
             sleep 5
           done
-          echo "  $JCOM の IPv6(link-local 以外): $(echo $J)"
-          [ "$R" -gt 0 ] || fail "$JCOM に RA 由来の IPv6 既定経路が無い"
+          echo "  $LAN の IPv6(link-local 以外): $(echo $J)"
+          [ "$R" -gt 0 ] || fail "$LAN に RA 由来の IPv6 既定経路が無い"
           # SLAAC のアドレスは MAC 由来(EUI-64。addr_gen_mode 0)の 1 つだけ。一時アドレスがあると cloudflare-ddns の選び方が揺れる
-          [ "$(echo "$J" | grep -c .)" = 1 ] || fail "$JCOM のグローバル IPv6 が 1 つでない"
-          echo "$J" | grep -q ':ff:fe[0-9a-f]*:[0-9a-f]*/64$' || fail "$JCOM の IPv6 が MAC 由来(EUI-64)でない"
-          echo "  IPv6 の既定経路(RA)は $JCOM"
+          [ "$(echo "$J" | grep -c .)" = 1 ] || fail "$LAN のグローバル IPv6 が 1 つでない"
+          echo "$J" | grep -q ':ff:fe[0-9a-f]*:[0-9a-f]*/64$' || fail "$LAN の IPv6 が MAC 由来(EUI-64)でない"
+          echo "  IPv6 の既定経路(RA)は $LAN"
 
       - name: PVC・スナップショット・スナップショットからの戻し
         timeout-minutes: 8

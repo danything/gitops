@@ -51,7 +51,7 @@ age 鍵と restic の資格情報はそこに残る。ノードにシェルは�
 talosconfig も管理者の kubeconfig も `bootstrap/talos-secrets.sops.yaml` の CA からその場で作る(ファイルでは持たない)
 ([../tools/README.md](../tools/README.md)「クラスタの資格情報」)。GitHub の操作(5)だけ手元の `gh`。
 
-- **作業用 PC からは LAN の 10.0.0.4(jcom0 = eno1、USB のときは upl0)に届く**。t.ps1 の行き先はそこに固定してある(`GITOPS_EP` で変えられる。../tools/README.md)
+- **作業用 PC からは LAN の 10.0.0.4(ブリッジ lan0 = nic0(eno1)+ USB の upl0)に届く**。t.ps1 の行き先はそこに固定してある(`GITOPS_EP` で変えられる。../tools/README.md)
 - AMT(10.0.0.3)で電源と SOL(Talos のカーネルのコンソール)が使える。SOL に出るのは `console=ttyS0` の入った schematic で
   起動したときだけで、ISO の maintenance mode は出ない(ISO も同じ schematic で作れば出る)。**画面(KVM)は無い**ので、
   BIOS とブートメニューは Arc にモニタとキーボードをつなぐ([../ROADMAP.md](../ROADMAP.md)「AMT」)
@@ -191,7 +191,7 @@ kubectl get httproute,grpcroute -A -o jsonpath='{range .items[*]}{range .spec.ho
 | **401** | `dp` ── **これが正しい。** 公開側から来た通信を denpa が弾いている。200 なら X-Forwarded-For が壊れていて住所判定が効いていない |
 
 - [ ] `kubectl -n argocd get applications` が全部 Synced / Healthy、`kubectl get sopssecrets -A` が全部 Healthy
-- [ ] `talosctl get addresses` で jcom0(か upl0)に `10.0.0.4`。外から `https://fj.doany.io/` が中継 VM 経由で 200([../docs/relay.md](../docs/relay.md))
+- [ ] `talosctl get addresses` で lan0 に `10.0.0.4`。外から `https://fj.doany.io/` が中継 VM 経由で 200([../docs/relay.md](../docs/relay.md))
 - [ ] (RA が来る回線のときだけ)`talosctl get routes -o yaml | grep -B10 'protocol: ra'` に `dst: ""`(IPv6 の既定経路)が残っている
 - [ ] netbird で外から VPN に入れる(ブラウザでは確かめられない)、AdGuard(`dig @10.0.0.4 example.com`)
 - [ ] **PT3**: `talosctl ls /dev/dvb` に adapter0〜3 と各 `frontend0`、`talosctl ls /dev/bus/usb` に B-CAS リーダー、録画が動く
