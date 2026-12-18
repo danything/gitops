@@ -274,15 +274,20 @@ data:
       }
       const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
       // 上流の新しい版。同じメジャーにもっと新しいタグがあれば版上げ漏れ(Renovate が追えていない所も含む)、
-      // 一番新しければ上流待ちとして数えない。自前のイメージ(直すのはこちら)と、比べられないもの・取れなかったものは数える
+      // 一番新しければ上流待ちとして数えない。自前のイメージ(直すのはこちら)と、比べられないもの・取れなかったものは数える。
+      // registry.k8s.io はときどき切れる(2026-12-18 に coredns の 12 件がこれで数えられた)ので 3 回まで試す
       for (const img of all) {
         const tag = img.rep.artifact.tag;
         img.newer = null;
         if (tag && !img.repo.startsWith("ghcr.io/danything/")) {
-          try {
-            img.newer = newerTag(tag, await tagList(img.rep.registry.server, img.rep.artifact.repository));
-          } catch (e) {
-            console.error(`${img.name}: ${e.message}`);
+          for (let i = 1; i <= 3; i++) {
+            try {
+              img.newer = newerTag(tag, await tagList(img.rep.registry.server, img.rep.artifact.repository));
+              break;
+            } catch (e) {
+              console.error(`${img.name}: ${e.message}${i < 3 ? "(試し直す)" : ""}`);
+              if (i < 3) await new Promise((ok) => setTimeout(ok, 10e3 * i));
+            }
           }
         }
       }
