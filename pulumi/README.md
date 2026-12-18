@@ -110,6 +110,7 @@ tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passph
 
 [bootstrap/](bootstrap/index.ts)(project `doany-bootstrap`)。**CI の鍵では作れない・直せないものを、持ち主が手元で自分のログインで当てる。**
 CI は流さない(pulumi.yml が当てるのは `pulumi/` の stack prod だけ。依存は `pulumi/` と同じで、型の確認は CI が見る)。
+この形にした理由と採らなかったものは [../docs/decisions.md](../docs/decisions.md)「Pulumi の土台を別の stack にする」。
 
 - R2 の `doany-pulumi`(APAC。`protect`)
 - Cloudflare のアカウントの API トークン 2 つと、それを入れる GitHub の secret(上の表の `PREVIEW_CLOUDFLARE_API_TOKEN`・`PREVIEW_AWS_*` と Environment `pulumi-apply` の 3 つ)
