@@ -23,7 +23,7 @@ ARG RESTIC_VERSION=v0.20.0
 ARG PULUMI_VERSION=v3.281.0
 # renovate: datasource=npm depName=cf
 ARG CF_VERSION=1.1.0
-# Azure CLI(中継 VM のサブスクリプションを作る最初の 1 回。pulumi/bootstrap-azure.sh)。Microsoft の apt は trixie 向けが無いので PyPI から
+# Azure CLI(pulumi/bootstrap/ のログイン)。Microsoft の apt は trixie 向けが無いので PyPI から
 # renovate: datasource=pypi depName=azure-cli
 ARG AZURE_CLI_VERSION=2.94.1
 

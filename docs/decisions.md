@@ -453,3 +453,20 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
 | adnanh/webhook(+ kubectl) | 12,247 | 2.8.3(2026-02-12)、Docker Hub `almir/webhook` 214 万 pull | MIT | Go の 1 バイナリ。Job を作るのに kubectl とシェルが要る | 無し | distroless にできない(シェルで kubectl を呼ぶ)。まとめる・待つは自分で書くことになり、結局スクリプトが要る |
 | Tekton Triggers(tektoncd/triggers) | 594 | v0.38.0(2026-11-09) | Apache-2.0 | controller・webhook・interceptors・EventListener | 無し | Tekton の CRD 一式。重複をまとめる仕組みが無い |
 | Knative Eventing(knative/eventing) | 1,565 | v1.24.1(2026-12-01) | Apache-2.0 | Knative の CRD と broker 一式 | 無し | 同上でさらに大きい |
+
+## Pulumi の土台を別の stack にする(2026-12-18)
+
+state のバケット・CI の Cloudflare のトークンと GitHub の secret・Azure のサブスクリプションと CI の RBAC は、
+**別の stack [pulumi/bootstrap/](../pulumi/bootstrap/index.ts)(TS)を持ち主が CLI のログイン(cf / az / gh)で手元から流す。**
+初回は手元の state で作り、`pulumi stack migrate` で R2 へ移す(手順は [../pulumi/README.md](../pulumi/README.md)「土台」)。
+
+採らなかったもの:
+
+- シェル(bootstrap-state.sh など): 命令的で、差分が見えない
+- Ansible: state が無く消したものが残る。Python と collection の依存。数年に 1 回なので腐る。道具が本体と 2 つになる(R2 と API トークンの collection の有無は未確認)
+- バケットを本体の stack に import: 失くしたときは本体の state も無いので、手間が減らない
+- `pulumi do`(`--input-file` / `--stateless`): 1 リソースずつの命令的な呼び出しで、揃える・消す・import が無い。research preview
+- Pulumi Cloud: バケットとパスフレーズは要らなくなるが、state を外に預ける。無料は 1 人(リソースは無制限)。ESC の OIDC に Cloudflare は無く、最初のトークンは残る。セルフホストは Enterprise だけ
+
+調べたこと: cf の OAuth の scope に `account_api_tokens:create`・`workers-r2.*`・`dns.write`・`zone-settings.write`・`notifications.write`・`argotunnel.write` がある
+(workers-sdk の `packages/workers-auth/src/cf/scopes.ts`)。wrangler のログインには無い。Pulumi の docs は DIY のバケットの作り方を書いていない。
