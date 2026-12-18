@@ -9,7 +9,7 @@
 # 秘密は secrets.sops.yaml の forgejo-runner に runner-secret で入れる。
 # 入るまで runner コンテナは「待っている」とログに出して止まっている(落ちない)。
 #
-# 設定ファイルは起動のたびに作る。Pod は状態を持たない(.runner ファイルも PVC も要らない)。
+# 設定ファイルは起動のたびに作る(.runner ファイルは要らない)。PVC はイメージとキャッシュの置き場だけ(下の forgejo-runner-data)。
 #
 # ラベル: GitHub のワークフローの `runs-on: ubuntu-latest` をそのまま拾う。
 # catthehacker/ubuntu:act-* は GitHub のランナーに近い道具入りのイメージ(docker CLI・git・node など)。
@@ -96,6 +96,22 @@ data:
     EOF
     exec forgejo-runner --config /tmp/config.yml daemon
 ---
+# dind のイメージ(/var/lib/docker)と actions/cache(/cache)の置き場。Pod が替わっても残るので、取り直しが無くなる
+# (emptyDir だった頃は替わるたびに ubuntu-latest の pull で 9 分、Playwright のイメージで 17 分待った。2026-12-18)。
+# 消えても困らないので VolSync は付けない。溜まりすぎは dind の中の掃除(下の command)が抑える
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: forgejo-runner-data
+  namespace: forgejo
+spec:
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 40Gi
+---
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -119,6 +135,19 @@ spec:
       securityContext:
         seccompProfile:
           type: RuntimeDefault
+      # PVC の直下は root の 0755。docker と cache の場所を作り、cache は runner(uid 1000)が書けるようにする
+      initContainers:
+        - name: mkdirs
+          image: docker.io/library/docker:29.10.2-dind
+          command: [/bin/sh, -c, "mkdir -p /data/docker /data/cache && chown 1000 /data/cache"]
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop: [ALL]
+              add: [CHOWN]
+          volumeMounts:
+            - name: data
+              mountPath: /data
       containers:
         - name: runner
           image: code.forgejo.org/forgejo/runner:13.3.0
@@ -161,13 +190,13 @@ spec:
               mountPath: /certs
             - name: tmp
               mountPath: /tmp
-            - name: cache
+            - name: data
               mountPath: /cache
+              subPath: cache
         - name: docker
           image: docker.io/library/docker:29.10.2-dind
-          # イメージの置き場は emptyDir なので、Pod が替わる(Renovate の版上げ・ConfigMap の変更)たびに空になる。
-          # 最初のジョブが ubuntu-latest のイメージの pull を待つと 9 分かかった(doa/tamasagashi の run 3003、2026-12-17)。
-          # dockerd が上がったら裏で先に pull しておく。PREPULL は上の labels の ubuntu-latest と同じイメージにする
+          # dockerd が上がったら裏で PREPULL を先に pull しておく(PVC が新しいときの最初のジョブ用)。PREPULL は上の labels の ubuntu-latest と同じイメージにする。
+          # 1 時間ごとに PVC の使用率を見て、75% を超えたら使っていないイメージとビルドキャッシュ、7 日触っていない cache を消す
           command:
             - /bin/sh
             - -c
@@ -176,6 +205,14 @@ spec:
                 until docker version >/dev/null 2>&1; do sleep 5; done
                 for i in $PREPULL; do
                   docker pull -q "$i" >/dev/null && echo "先に pull した: $i" || echo "先の pull に失敗(ジョブが pull する): $i"
+                done
+                while sleep 3600; do
+                  use=$(df -P /var/lib/docker | awk 'NR==2 {print $5+0}')
+                  [ "$use" -lt 75 ] && continue
+                  echo "PVC が $use% なので掃除する"
+                  docker image prune -af >/dev/null; docker builder prune -af >/dev/null
+                  find /runner-cache -type f -mtime +7 -delete
+                  for i in $PREPULL; do docker pull -q "$i" >/dev/null; done
                 done
               ) &
               exec dockerd-entrypoint.sh "$@"
@@ -207,8 +244,12 @@ spec:
           volumeMounts:
             - name: docker-certs
               mountPath: /certs
-            - name: docker-data
+            - name: data
               mountPath: /var/lib/docker
+              subPath: docker
+            - name: data
+              mountPath: /runner-cache
+              subPath: cache
       volumes:
         - name: scripts
           configMap:
@@ -217,9 +258,6 @@ spec:
           emptyDir: {}
         - name: tmp
           emptyDir: {}
-        - name: cache
-          emptyDir: {}
-        # イメージの置き場。Pod が入れ替わると消える(次の pull でまた入る)
-        - name: docker-data
-          emptyDir:
-            sizeLimit: 60Gi
+        - name: data
+          persistentVolumeClaim:
+            claimName: forgejo-runner-data

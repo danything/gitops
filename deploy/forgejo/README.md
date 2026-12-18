@@ -79,7 +79,7 @@ ApplicationSet は GitHub 側と別の `repos-forgejo`(同居させると、Forg
 ## 気をつけること
 
 - **Runner の docker は privileged**。namespace の PSA が `privileged` なのはこのため
-- dind のイメージ置き場は `emptyDir`。Pod が入れ替わると次のジョブで pull し直す
+- dind のイメージ置き場と actions/cache は PVC `forgejo-runner-data`(40Gi)。Pod が替わっても残る。75% を超えたら dind の中で掃除する
 - Cilium は vxlan なので dind の MTU を 1400 にしてある。1500 に戻すと大きい pull が途中で止まる
 
 ## 組織 doa は「ログインユーザーのみ」(limited)
