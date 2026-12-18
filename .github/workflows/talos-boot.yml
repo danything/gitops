@@ -160,8 +160,13 @@ jobs:
           N4=$(name "$MAC_ENO4")
           echo "  nic0 -> $N4"
           [ -n "$N4" ] || { echo "::error::NIC の名前が引けない"; exit 1; }
-          # NIC は MAC で選ぶ(LinkAliasConfig)ので、実機の MAC を VM の MAC に差し替える。IPv6 の sysctl はブリッジ lan0 の名前で書いてある
-          sed -e "s/30:e1:71:60:fe:ab/$MAC_ENO4/g" /tmp/out/controlplane.yaml > /tmp/vm/controlplane.yaml
+          NW=$(name "$MAC_WAN")
+          [ -n "$NW" ] || { echo "::error::2 枚目の NIC の名前が引けない"; exit 1; }
+          # NIC は MAC で選ぶ(LinkAliasConfig)ので、実機の MAC を VM の MAC に差し替える。IPv6 の sysctl はブリッジ lan0 の名前で書いてある。
+          # Cilium の devices(cilium-values.yaml)は口を並べてあるので、2 枚目(下の wan0)のカーネルの名前を足す
+          grep -q '^ *devices: "lan0 wg0"$' /tmp/out/controlplane.yaml || { echo "::error::Cilium の devices の行が見つからない"; exit 1; }
+          sed -e "s/30:e1:71:60:fe:ab/$MAC_ENO4/g" -e "s/^\( *devices: \"lan0 wg0\)\"$/\1 $NW\"/" \
+            /tmp/out/controlplane.yaml > /tmp/vm/controlplane.yaml
           # 無い名前の sysctl が残ると KernelParamSpecController がそこで失敗し続け、ほかの sysctl も当たらない(talos.sops.yaml)
           BAD=$(yq -r 'select(.machine.sysctls) | .machine.sysctls | keys | .[]' /tmp/vm/controlplane.yaml \
             | grep '^net\.ipv[46]\.conf\.' | cut -d. -f4 | sort -u \
