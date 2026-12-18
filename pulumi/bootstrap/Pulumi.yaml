@@ -1,0 +1,6 @@
+# main の Pulumi(..)が CI で動くための土台。**持ち主が手元で流すだけ**(CI は流さない)。手順は ../README.md「土台」。
+# 依存は ../package.json と ../node_modules を使う(bun が上の node_modules を探す)。
+name: doany-bootstrap
+description: main の Pulumi の土台(state のバケット・CI の鍵・Azure のサブスクリプションと CI の権限)
+runtime: bun
+main: index.ts

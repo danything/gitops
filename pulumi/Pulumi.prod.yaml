@@ -1,7 +1,7 @@
 encryptionsalt: v1:IcTUxQDr9tc=:v1:XVJkSxnZyMMU2i7m:8MGA9NLYv7OaQ+5b6VkYPy0GlZig+A==
 config:
   # 家の入口の中継 VM(azure.ts。Azure。../docs/relay.md、README.md「中継 VM」)。
-  # relaySubscription: CI への RBAC(ロールと割り当て)を import して持つ。サブスクリプションと RBAC は bootstrap-azure.sh(az)で作った
+  # relaySubscription: CI への RBAC(ロールと割り当て)を import して持つ。サブスクリプションと RBAC の持ち主は bootstrap/(README.md「土台」)
   doany-cloudflare:relaySubscription: "true"
   # Azure のサブスクリプション doa(Doa の MCA。中継以外にも使う。Alias の名前は doa-relay のまま。Doa の billing profile と invoice section の下、Production)
   doany-cloudflare:azureSubscriptionId: da9443de-6e7b-4e18-861c-404f083451f6

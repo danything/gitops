@@ -123,7 +123,7 @@ VM は客と家の間を中継するので、**家から客への分も、客か
 
 ### 1. サブスクリプションを作る
 
-**済み(2026-12-10)。** 持ち主の az のログインで [pulumi/bootstrap-azure.sh](../pulumi/bootstrap-azure.sh) を流して、サブスクリプション doa(Alias `doa-relay`)
+**済み(2026-12-10)。** 持ち主の az のログインで、当時の pulumi/bootstrap-azure.sh(今は [pulumi/bootstrap/](../pulumi/bootstrap/index.ts))を流して、サブスクリプション doa(Alias `doa-relay`)
 (Doa の billing profile と invoice section の下、Production)・CI への RBAC・リソースプロバイダーの登録まで作った
 ([pulumi/README.md](../pulumi/README.md)「サブスクリプションと CI の権限」)。Pulumi は RBAC を import して持つ。
 **作ったら予算のアラートを付ける**(月 ¥3,000 など)。
@@ -258,7 +258,7 @@ PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)をマー�
 - Cilium が wg0 を device として拾うか、Host Firewall が wg0 で通信を落とさないか(上の 4)
 - Pod(LiveKit・AdGuard)から `198.18.0.1` / `2001:2::1` への帰りが wg0 に出るか(`bpf.masquerade` で書き換えられないか)
 - 家の外向きが IPv4 の CGNAT でも keepalive 25 秒で NAT の対応が切れないか (MTU は 2026-12-17 に測った: 経路は 1380 まで、家の wg0 は 1280)
-- CI の preview(サブスクリプションの Reader)と apply(`Microsoft.Authorization/*/read`)で、ロールと割り当ての import が通るか(中身が bootstrap-azure.sh と同じか)
+- CI の preview(サブスクリプションの Reader)と apply(`Microsoft.Authorization/*/read`)で、ロールと割り当ての import が通るか(中身が pulumi/bootstrap/ と同じか)
 - Cloudflare から VM へ v4 と v6 のどちらで来ても通るか(手順 7。`ssl: strict` で `doany-wildcard` の証明書を確かめる)
 - PR 3 で tunnel.ts を消したとき、cloudflared のつなぎがまだ残っているとトンネルを消せないか(Argo CD が cloudflared を消す前に pulumi up が走る。失敗したら workflow を流し直す)
 - VM の秘密鍵は customData に入るので、VM の中からは IMDS と `/var/lib/cloud/instance/user-data.txt` で読める(22 は開けていないので許容)

@@ -17,6 +17,7 @@
     "@pulumi/azure-native": "3.32.2",
     "@pulumi/azuread": "6.11.4",
     "@pulumi/cloudflare": "6.25.0",
+    "@pulumi/github": "6.15.1",
     "@pulumi/netbird": "file:sdks/netbird",
     "@pulumi/pulumi": "3.281.0",
     "@pulumi/msgraph": "file:sdks/msgraph"

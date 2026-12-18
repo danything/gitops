@@ -11,7 +11,8 @@
 //
 // 2 段に分けて作る。どちらも既定は作らない(preview は Azure を呼ばない)。
 //   relaySubscription: CI のアプリ登録への RBAC(サブスクリプションの中のロールと割り当て)。
-//     サブスクリプション doa(Doa の MCA。中継以外にも使う汎用のもの。Alias の名前は doa-relay のまま)と RBAC は、持ち主が bootstrap-azure.sh(az)で作った。ここは import して持つだけ。
+//     サブスクリプション doa(Doa の MCA。中継以外にも使う汎用のもの。Alias の名前は doa-relay のまま)と RBAC は、持ち主が bootstrap/(手元の Pulumi)で持つ。
+//     ここの RBAC は持ち主を bootstrap/ へ移す途中(retainOnDelete を state に残してから、次の PR で消す。消しても Azure からは消えない)。
 //     CI には作る権限も直す権限も無い(apply のロールは Microsoft.Authorization を読むだけ)
 //   relay: その中の VM 一式。CI(OIDC)が当てる
 
@@ -64,11 +65,14 @@ let relayIPv4: pulumi.Output<string> | undefined;
 let relayIPv6: pulumi.Output<string> | undefined;
 
 if (subscriptionEnabled) {
-  // サブスクリプション doa(Alias doa-relay)は Pulumi の外(bootstrap-azure.sh)。Alias を CI が読めるかが分からず、
+  // サブスクリプション doa(Alias doa-relay)は Pulumi の外(bootstrap/)。Alias を CI が読めるかが分からず、
   // 作り直すと別のサブスクリプションになるので、ID だけ受け取る。解約はポータルから
   const subscriptionId = config.require("azureSubscriptionId");
   const scope = `/subscriptions/${subscriptionId}`;
-  const imp = (kind: string, name: string) => ({ import: `${scope}/providers/Microsoft.Authorization/${kind}/${name}` });
+  const imp = (kind: string, name: string) => ({
+    import: `${scope}/providers/Microsoft.Authorization/${kind}/${name}`,
+    retainOnDelete: true,
+  });
 
   // 以下は全部このサブスクリプションの中に作る(既定の provider はサブスクリプションを持たない)
   const provider = new Provider("relay", { subscriptionId });
@@ -108,7 +112,7 @@ if (subscriptionEnabled) {
         },
       ],
     },
-    // 中身は bootstrap-azure.sh が持つ(CI は書き換えられない)。import のあとに permissions の差分が出て up が落ちるので見ない
+    // 中身は bootstrap/ が持つ(CI は書き換えられない)。import のあとに permissions の差分が出て up が落ちるので見ない
     { ...opts, ...imp("roleDefinitions", RELAY_ROLE), ignoreChanges: ["permissions"] },
   );
   new authorization.RoleAssignment(

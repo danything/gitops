@@ -46,14 +46,13 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 **state に入れている秘密**は、通知の webhook の URL(notifications.ts)と、ゲストのメールアドレス・UPN(entra-guests.ts。config に入れたら)。どれもパスフレーズで暗号化される。
 中継 VM の WireGuard の秘密鍵は VM が最初の起動で作るので、state には無い(下の「鍵」)。
 アカウント ID は環境変数で渡す。パスフレーズの写しは SOPS の `pulumi/passphrase.sops.yaml` にもある(下の「パスフレーズを替える」)。それも失くしたら `pulumi stack init` からやり直す(webhook の URL とゲストの config を入れ直す)。`doany-restic` は `import` で取り込み直される。
-`doany-pulumi` 自体は Pulumi で持っていない(state の置き場を state で持つと鶏卵になる)。2026-10-05 に `cf` で手で作った。
-失くしたときは、tools のコンテナの中で `bunx wrangler r2 bucket create doany-pulumi --location apac` で作り直し、
-下の API トークン 2 つ(`gitops pulumi preview` と `apply`)の Bucket Item Write を新しいバケットに付け直してから、`pulumi stack init prod` からやり直す(上の「それも失くしたら」と同じ)。
+`doany-pulumi` と CI の鍵は、ここ(stack prod)ではなく手元で当てる別の Pulumi が持つ(下の「土台」。state の置き場を自分の state で持つと鶏卵になる)。
+失くしたときは「土台」を流し直して作り直してから、`pulumi stack init prod` からやり直す(上の「それも失くしたら」と同じ)。
 
 | どこ | 何 |
 | --- | --- |
-| Actions secrets | `PULUMI_BACKEND_URL` / `PULUMI_CONFIG_PASSPHRASE` / `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_NOTIFY_WEBHOOK_URL`(notifications.ts の送り先)/ `MATRIX_SERVER_WEBHOOK_URL`(pulumi.yml の `expiry` の送り先)/ `CLOUDFLARE_ZONE_ID`(dns.ts)/ `PREVIEW_CLOUDFLARE_API_TOKEN` / `PREVIEW_AWS_ACCESS_KEY_ID` / `PREVIEW_AWS_SECRET_ACCESS_KEY` |
-| Environment `pulumi-apply` | `CLOUDFLARE_API_TOKEN` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY` |
+| Actions secrets | `PULUMI_BACKEND_URL` / `PULUMI_CONFIG_PASSPHRASE` / `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_NOTIFY_WEBHOOK_URL`(notifications.ts の送り先)/ `MATRIX_SERVER_WEBHOOK_URL`(pulumi.yml の `expiry` の送り先)/ `CLOUDFLARE_ZONE_ID`(dns.ts)/ `PREVIEW_CLOUDFLARE_API_TOKEN` / `PREVIEW_AWS_ACCESS_KEY_ID` / `PREVIEW_AWS_SECRET_ACCESS_KEY`(最後の 3 つは「土台」が入れる) |
+| Environment `pulumi-apply` | `CLOUDFLARE_API_TOKEN` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`(「土台」が入れる) |
 | 手元 | パスフレーズの写し `~/.config/doany/pulumi-passphrase`(tools のコンテナでは `.home/.config/doany/pulumi-passphrase`) |
 | git | 同じパスフレーズを SOPS で [passphrase.sops.yaml](passphrase.sops.yaml)(キー `passphrase`。管理者の age 鍵だけで開ける) |
 
@@ -105,12 +104,58 @@ tools/t sh -c 'umask 077; mkdir -p ~/.config/doany; sops -d --extract "[\"passph
   dry_run で一覧を見てから消した(`prod.json` は対象外)。次に替えるときも同じ形で、消したあと新しいパスフレーズで `pulumi preview` が通るのを見る
 
 `AWS_*` は state の置き場(R2 の S3 API)のため。**値は同じ API トークンから作る**(R2 の仕様で、
-トークンの ID がアクセスキー、値の sha256 がシークレットになる)。
+トークンの ID がアクセスキー、値の sha256 がシークレットになる)。トークン 2 つ(preview と apply)の権限は [bootstrap/index.ts](bootstrap/index.ts)。
 
-| トークン(Cloudflare での名前) | 権限 |
-| --- | --- |
-| `gitops pulumi preview (R2 read + state)` | Workers R2 Storage Metadata Read(アカウント)+ Bucket Item Write(`doany-pulumi` だけ。state のロックに要る)+ Notifications Read + **Cloudflare Tunnel Read**(アカウント。**トンネル `doany` を消したら外す**)+ doany.io の Zone / DNS / Zone Settings の Read |
-| `gitops pulumi apply (R2 write + state)` | Workers R2 Storage Write(アカウント)+ Bucket Item Write(`doany-pulumi` だけ)+ Notifications Write + **Cloudflare Tunnel Edit**(アカウント。**トンネル `doany` を消してから外す**)+ doany.io の Zone Read / DNS Write / Zone Settings Write |
+## 土台
+
+[bootstrap/](bootstrap/index.ts)(project `doany-bootstrap`)。**CI の鍵では作れない・直せないものを、持ち主が手元で自分のログインで当てる。**
+CI は流さない(pulumi.yml が当てるのは `pulumi/` の stack prod だけ。依存は `pulumi/` と同じで、型の確認は CI が見る)。
+
+- R2 の `doany-pulumi`(APAC。`protect`)
+- Cloudflare のアカウントの API トークン 2 つと、それを入れる GitHub の secret(上の表の `PREVIEW_CLOUDFLARE_API_TOKEN`・`PREVIEW_AWS_*` と Environment `pulumi-apply` の 3 つ)
+- Azure のサブスクリプション doa(Alias)・ロール `gitops pulumi relay`・CI への割り当て 2 つ(下の「サブスクリプションと CI の権限」)
+
+**手で残るもの:** 上の表のほかの secret(パスフレーズ・バックエンドの URL・アカウントと zone の ID・webhook)、`*NB_PAT`、Entra のアプリ登録、
+Azure のリソースプロバイダーの登録(azure-native に無い。`az provider register --namespace Microsoft.Compute --subscription doa --wait` と `Microsoft.Network`)。
+
+ログインは tools のコンテナ(`tools/t.ps1` のシェル)で。
+
+- Cloudflare: `cf auth login`(デバイス認可。OAuth の scope に `account_api_tokens:create`・`workers-r2.*`・`dns.write`・`zone-settings.write`・`notifications.write`・`argotunnel.write` がある)。
+  cf にトークンを出すコマンドは無いので、保存先 `~/.config/cloudflare/config/default.json` の `oauth_token` を渡す(下)。短時間で切れるので、流す前に `cf whoami` で更新させる
+- GitHub: コンテナに gh が無いので、手元の Git Bash で `gh auth token > .home/.config/doany/gh-token`。終わったら消す
+- Azure: `az login --use-device-code`(azure-native は az のログインを使う)。終わったら `az logout`
+
+```shell
+cd pulumi/bootstrap
+cf whoami >/dev/null   # cf のトークンが切れていたら更新させる
+export CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_API_TOKEN="$(node -p 'require(process.env.HOME + "/.config/cloudflare/config/default.json").oauth_token')" GITHUB_TOKEN="$(cat ~/.config/doany/gh-token)"
+export PULUMI_CONFIG_PASSPHRASE_FILE=~/.config/doany/pulumi-passphrase   # main と同じパスフレーズ
+LOCAL="file://$HOME/.pulumi-bootstrap"   # .home の中(git の外)
+R2="s3://doany-pulumi?endpoint=https://$CLOUDFLARE_ACCOUNT_ID.r2.cloudflarestorage.com&region=auto"
+key() { PULUMI_BACKEND_URL="$LOCAL" pulumi stack output "$1" --show-secrets --stack bootstrap; }
+
+# 最初の 1 回: 手元の state で作り、R2 へ移す(stack 名は main の prod と分ける)
+pulumi login "$LOCAL"
+pulumi stack init bootstrap
+pulumi up
+export AWS_ACCESS_KEY_ID="$(key stateAccessKeyId)" AWS_SECRET_ACCESS_KEY="$(key stateSecretAccessKey)"
+pulumi login "$R2"
+pulumi stack migrate "$LOCAL" bootstrap --secrets-provider passphrase   # 手元の state は残る。書き直された Pulumi.bootstrap.yaml(encryptionsalt)をコミットする
+
+# 2 回目から: R2 の鍵は手元に残った state の出力から読む
+export AWS_ACCESS_KEY_ID="$(key stateAccessKeyId)" AWS_SECRET_ACCESS_KEY="$(key stateSecretAccessKey)"
+pulumi login "$R2" && pulumi up --stack bootstrap
+
+rm ~/.config/doany/gh-token   # 終わったら
+```
+
+- **最初の `up` は Cloudflare のトークンの入れ替えになる。** 今のトークンは値を読めず import できないので、新しく 2 つ作って secret を差し替える。
+  終わったら古い 2 つをダッシュボードで消す(名前が同じなので作った日で見分ける)。バケット・Azure のものは `import` で取り込むだけ
+- R2 には apply のトークンの鍵で入る。権限を変えるだけならトークンの値は変わらない。**トークンを作り直す(replace)ときは `$LOCAL` で流す**
+  (途中で古い鍵が消え、R2 に state を書けなくなる)。そのあと上の migrate をし直す
+- **`doany-pulumi` を失くしたら:** `$LOCAL` で `pulumi config set adopt false`(import をやめる)にして `pulumi up --refresh` で作り直し、migrate し直す。
+  **手元の state も R2 の state も無ければ** `stack init` から流し直す(最初と同じ。トークンはまた入れ替えになる)
+- main のパスフレーズを替えたら(下)、ここでも `pulumi stack change-secrets-provider passphrase` で替える
 
 ## DNS とゾーンの設定
 
@@ -220,7 +265,7 @@ Pulumi.prod.yaml の差分をコミットして PR を出すと、preview が PR
 | config(`doany-cloudflare:`) | 中身 |
 | --- | --- |
 | `relaySubscription` | `true` で CI への RBAC(ロールと割り当て)を import して持つ(下の「サブスクリプションと CI の権限」) |
-| `azureSubscriptionId` | Azure のサブスクリプション doa の ID(中継以外にも使う)(bootstrap-azure.sh で作った) |
+| `azureSubscriptionId` | Azure のサブスクリプション doa の ID(中継以外にも使う)(「土台」が持つ) |
 | `relayApplyPrincipalId` / `relayPreviewPrincipalId` | CI のアプリ登録(entra-ci.ts の 2 つ)の service principal のオブジェクト ID |
 | `relay` | `true` で VM 一式を作る(`relaySubscription` も要る)。既定 `false`(azure-native も呼ばない。preview が通る) |
 | `home` | `home.doany.io` の A / AAAA を持つもの。`ddns`(既定。cloudflare-ddns)か `relay`(VM の公開 IP を dns.ts が書く) |
@@ -243,12 +288,12 @@ Pulumi.prod.yaml の差分をコミットして PR を出すと、preview が PR
   Talos に入れるときに `tools/t.ps1 sops edit bootstrap/talos.sops.yaml` で `WireguardConfig` の `privateKey` に写し、ファイルは消す。公開鍵が `relayHomePublicKey`
 - SSH の鍵は `.home/.ssh/relay_ed25519`(git の外)。公開鍵が `relaySshPublicKey`。22 は wg の中からだけ
 
-### サブスクリプションと CI の権限(持ち主が az で作った)
+### サブスクリプションと CI の権限(「土台」が持つ)
 
 Azure のサブスクリプション **doa**(汎用。Alias の名前は `doa-relay`)(`da9443de-6e7b-4e18-861c-404f083451f6`)は、Doa の MCA の請求アカウント(`17a9c70f-…_2019-05-31`)の
 billing profile と invoice section「Doa」の下に、持ち主(info@doany.io)が Alias で作った(2026-12-10。従量課金)。
-**サブスクリプションと CI の権限は Pulumi の外**([bootstrap-azure.sh](bootstrap-azure.sh)、az だけ)。Pulumi は `azureSubscriptionId` を受け取り、
-ロールと割り当ては `import` して持つ(CI は Microsoft.Authorization を読むだけなので、書き換えられない)。
+**サブスクリプションと CI の権限は「土台」(bootstrap/。持ち主の az のログイン)が持つ。** ここは `azureSubscriptionId` を受け取るだけ
+(CI は Microsoft.Authorization を読むだけなので、書き換えられない)。azure.ts のロールと割り当ては持ち主を土台へ移す途中(`retainOnDelete` を state に残してから次の PR で消す)。
 
 | 誰に | 何を |
 | --- | --- |
@@ -258,9 +303,7 @@ billing profile と invoice section「Doa」の下に、持ち主(info@doany.io)
 
 CI に請求のロール(Azure subscription creator)は付けない。サブスクリプションを増やせるのは持ち主だけ。
 
-作り直す・権限を直すときは、tools/ のコンテナの中で `tools/t sh pulumi/bootstrap-azure.sh <apply のクライアント ID> <preview のクライアント ID>`
-(`az login --use-device-code`。コードは持ち主がブラウザで入れ、確認の画面は「続行」)。名前を決めて PUT するので、もう一度流しても同じものになる。
-ロールの中身を変えるときは azure.ts と bootstrap-azure.sh の両方を変える(違うと import が通らない)。**終わったら `tools/t az logout`。**
+`az login --use-device-code` の確認の画面(「Microsoft Azure CLI にサインインしようとしていますか?」)は「続行」(いいえだと AADSTS700171)。
 
 - **Alias を消してもサブスクリプションは消えない**(解約はポータルから)
 
