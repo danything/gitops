@@ -178,7 +178,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: dashboard
-          image: netbirdio/dashboard:v2.103.0
+          image: netbirdio/dashboard:v2.103.1
           # getting-started.sh の render_dashboard_env() のとおり。
           # 内蔵 IdP を使うので client-id / audience は固定文字列 `netbird-dashboard`、
           # client secret は無い(PKCE)。
