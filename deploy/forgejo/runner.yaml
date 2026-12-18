@@ -165,11 +165,28 @@ spec:
               mountPath: /cache
         - name: docker
           image: docker.io/library/docker:29.10.2-dind
+          # イメージの置き場は emptyDir なので、Pod が替わる(Renovate の版上げ・ConfigMap の変更)たびに空になる。
+          # 最初のジョブが ubuntu-latest のイメージの pull を待つと 9 分かかった(doa/tamasagashi の run 3003、2026-12-17)。
+          # dockerd が上がったら裏で先に pull しておく。PREPULL は上の labels の ubuntu-latest と同じイメージにする
+          command:
+            - /bin/sh
+            - -c
+            - |
+              (
+                until docker version >/dev/null 2>&1; do sleep 5; done
+                for i in $PREPULL; do
+                  docker pull -q "$i" >/dev/null && echo "先に pull した: $i" || echo "先の pull に失敗(ジョブが pull する): $i"
+                done
+              ) &
+              exec dockerd-entrypoint.sh "$@"
+            - dind
           # --mtu は docker0 だけ。Runner がジョブごとに作るネットワークは --default-network-opt で揃える
           args:
             - --mtu=1400
             - --default-network-opt=bridge=com.docker.network.driver.mtu=1400
           env:
+            - name: PREPULL
+              value: ghcr.io/catthehacker/ubuntu:act-24.04
             - name: DOCKER_TLS_CERTDIR
               value: /certs
             # ジョブは dind.docker.internal(host-gateway)で来るので、サーバー証明書の SAN に入れる。
