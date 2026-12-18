@@ -46,7 +46,9 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 **state に入れている秘密**は、通知の webhook の URL(notifications.ts)と、ゲストのメールアドレス・UPN(entra-guests.ts。config に入れたら)。どれもパスフレーズで暗号化される。
 中継 VM の WireGuard の秘密鍵は VM が最初の起動で作るので、state には無い(下の「鍵」)。
 アカウント ID は環境変数で渡す。パスフレーズの写しは SOPS の `pulumi/passphrase.sops.yaml` にもある(下の「パスフレーズを替える」)。それも失くしたら `pulumi stack init` からやり直す(webhook の URL とゲストの config を入れ直す)。`doany-restic` は `import` で取り込み直される。
-`doany-pulumi` 自体は Pulumi で持っていない(state の置き場を state で持つと鶏卵になる)。
+`doany-pulumi` 自体は Pulumi で持っていない(state の置き場を state で持つと鶏卵になる)。2026-10-05 に `cf` で手で作った。
+失くしたときは、tools のコンテナの中で `bunx wrangler r2 bucket create doany-pulumi --location apac` で作り直し、
+下の API トークン 2 つ(`gitops pulumi preview` と `apply`)の Bucket Item Write を新しいバケットに付け直してから、`pulumi stack init prod` からやり直す(上の「それも失くしたら」と同じ)。
 
 | どこ | 何 |
 | --- | --- |
