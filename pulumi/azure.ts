@@ -12,7 +12,7 @@
 // 2 段に分けて作る。どちらも既定は作らない(preview は Azure を呼ばない)。
 //   relaySubscription: CI のアプリ登録への RBAC(サブスクリプションの中のロールと割り当て)。
 //     サブスクリプション doa(Doa の MCA。中継以外にも使う汎用のもの。Alias の名前は doa-relay のまま)と RBAC は、持ち主が bootstrap/(手元の Pulumi)で持つ。
-//     ここの RBAC は持ち主を bootstrap/ へ移す途中(retainOnDelete を state に残してから、次の PR で消す。消しても Azure からは消えない)。
+//     ここの RBAC は持ち主を bootstrap/ へ移す途中(retainOnDelete を state に残し、bootstrap/ で取り込んでから次の PR で消す。順を守れば Azure からは消えない)。
 //     CI には作る権限も直す権限も無い(apply のロールは Microsoft.Authorization を読むだけ)
 //   relay: その中の VM 一式。CI(OIDC)が当てる
 

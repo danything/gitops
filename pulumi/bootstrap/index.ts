@@ -124,9 +124,9 @@ export const stateSecretAccessKey = pulumi.secret(applySecrets.AWS_SECRET_ACCESS
 // 作った人がサブスクリプションの Owner になる。**Alias を消してもサブスクリプションは消えない**(解約はポータルから)
 const SUBSCRIPTION_ID = "da9443de-6e7b-4e18-861c-404f083451f6";
 
-// Doa の MCA の請求アカウント。billing profile と invoice section は表示名「Doa」で引く(作るときだけ使う)
+// Doa の MCA の請求アカウント。billing profile と invoice section は表示名「Doa」で引く(作るときだけ。import のときは引かない)
 const BILLING_ACCOUNT = "17a9c70f-396d-5e6c-623a-bab6e90a47cf:ceb4ed9b-8ed3-4169-803a-75df8c52fcee_2019-05-31";
-const billingScope = authorization.getClientTokenOutput().token.apply(async (token) => {
+const lookupBillingScope = () => authorization.getClientTokenOutput().token.apply(async (token) => {
   const base = `/providers/Microsoft.Billing/billingAccounts/${BILLING_ACCOUNT}`;
   const doa = async (path: string) => {
     const res = await fetch(`https://management.azure.com${path}?api-version=2024-04-01`, {
@@ -144,13 +144,13 @@ const billingScope = authorization.getClientTokenOutput().token.apply(async (tok
 
 const alias = new subscription.Alias(
   "doa",
-  { aliasName: "doa-relay", properties: { displayName: "doa", workload: "Production", billingScope } },
+  { aliasName: "doa-relay", properties: { displayName: "doa", workload: "Production", billingScope: adopt ? undefined : lookupBillingScope() } },
   // properties は作るときにしか使われない(読み返すと形が違う)
   { protect: true, ignoreChanges: ["properties"], ...imp("/providers/Microsoft.Subscription/aliases/doa-relay") },
 );
 export const azureSubscriptionId = alias.properties.subscriptionId;
 
-// CI のアプリ登録(../entra-ci.ts の 2 つ)の service principal のオブジェクト ID
+// CI のアプリ登録(../entra-ci.ts の 2 つ)の service principal のオブジェクト ID。アプリを作り直したら直す
 const APPLY_PRINCIPAL = "7d33dc7d-8a60-4f90-86d8-b22405da8972";
 const PREVIEW_PRINCIPAL = "287c5bd9-d713-4221-b359-0f9e5d5d4202";
 // 組み込みの Reader と、ロール・割り当ての名前(GUID。決めておくと import できる)
