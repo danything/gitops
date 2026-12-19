@@ -91,6 +91,11 @@ spec:
             #   NetBird の端末がトンネルが切れたときに戻れない。pulumi/netbird.ts)・autodiscover(Microsoft 365)。
             #   ほかの名前は公開でも Cloudflare か中継 VM の先の同じ Gateway に届くので、書き換えても行き先は変わらない(pulumi/dns.ts)。
             #   ゾーンに名前を足すとき、Gateway で受けないもの(外のサービスへの A / CNAME)ならここに @@ を足す
+            # - ノード自身(10.0.0.4)も客(2026-12-19。bootstrap/talos.sops.yaml の ResolverConfig。Pod も CoreDNS → hostDNS → ここ)。
+            #   客は全部 10.0.0.4 に見えるので、ratelimit から外し、ブロックリストは効かせない(@@||*^$client=10.0.0.4。
+            #   dnsrewrite のほうが優先なので、Pod も LAN と同じく doany.io を家の Gateway に引く)。
+            #   cache_optimistic: 回線(楽天)の問い合わせが落ちやすいので、期限切れの答えをすぐ返して裏で引き直す。
+            #   use_private_ptr_resolvers: false: 入れたままだと、内側の逆引きがシステムの DNS(hostDNS)→ ここ と回り続ける
             - name: CONFIG
               value: |
                 auth_attempts: 5
@@ -141,7 +146,7 @@ spec:
                     - 2606:4700:4700::1001
                   bootstrap_prefer_ipv6: false
                   cache_enabled: true
-                  cache_optimistic: false
+                  cache_optimistic: true
                   cache_optimistic_answer_ttl: 30s
                   cache_optimistic_max_age: 12h
                   cache_size: 4194304
@@ -171,6 +176,7 @@ spec:
                   ratelimit_subnet_len_ipv6: 56
                   ratelimit_whitelist:
                     - 10.0.0.1
+                    - 10.0.0.4
                   refuse_any: true
                   serve_http3: false
                   serve_plain_dns: true
@@ -186,7 +192,7 @@ spec:
                   upstream_timeout: 10s
                   use_dns64: false
                   use_http3_upstreams: false
-                  use_private_ptr_resolvers: true
+                  use_private_ptr_resolvers: false
                 filtering:
                   blocked_response_ttl: 10
                   blocked_services:
@@ -293,6 +299,7 @@ spec:
                   - '@@||nb.doany.io^$dnsrewrite,client=10.42.0.0/16'
                   - '@@||nb.origin.doany.io^$dnsrewrite'
                   - '@@||autodiscover.doany.io^$dnsrewrite'
+                  - '@@||*^$client=10.0.0.4'
                 users: []
                 whitelist_filters: []
       containers:

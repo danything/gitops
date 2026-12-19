@@ -311,12 +311,16 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# ノード自身の名前解決(クラスタ内は CoreDNS、LAN 向けは AdGuard で別)
+# ノード自身の名前解決。CoreDNS も hostDNS に送るので Pod もここを通る。
+# 先頭は同じノードの AdGuard(10.0.0.4。上流は DoH でキャッシュがある。設定は deploy/adguardhome/deployment.yaml)。
+# 楽天の回線は平文の 53 番が落ちやすく、1.1.1.1 に直接だとタイムアウトの SERVFAIL が続いたため(2026-12-19)。
+# hostDNS は書いた順に聞き、エラー・タイムアウト(2 秒)・SERVFAIL・REFUSED なら次へ。失敗した先はヘルスチェックが通るまで後ろに回る。
+# 起動直後など AdGuard が居ないときは 10.0.0.4:53 がすぐ拒否されて 1.1.1.1 に落ちる(AdGuard の上流は bootstrap_dns の IP で引くので循環しない)。
+# IPv6 の公開 DNS は外した(同じ回線で同じように落ち、待ちが延びるだけ)。
 apiVersion: v1alpha1
 kind: ResolverConfig
 nameservers:
-    - address: 2606:4700:4700::1111
-    - address: 2606:4700:4700::1001
+    - address: 10.0.0.4
     - address: 1.1.1.1
     - address: 1.0.0.1
 sops:
