@@ -82,9 +82,9 @@ spec:
             seccompProfile: {type: RuntimeDefault}
           containers:
             - name: notify
-              # netbird のサイドカーと同じイメージ。kubectl も jq も要らない。
-              image: oven/bun:1.5.0-slim
-              command: [bun, /script/notify.js]
+              # ENTRYPOINT は bun(restore-check・renovate の hook と同じイメージ)。kubectl も jq も要らない
+              image: oven/bun:1.5.0-distroless
+              args: [/script/notify.js]
               securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               env:
                 - name: WEBHOOK
