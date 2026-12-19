@@ -28,7 +28,7 @@
 #
 # Gateway API の CRD(standard チャンネルで足りる)。
 # renovate: datasource=github-releases depName=kubernetes-sigs/gateway-api
-# version: v1.7.0
+# version: v1.7.1
 #
 # VolumeSnapshot の CRD と snapshot-controller(storage.yaml の VolumeSnapshotClass が使う)。
 # renovate: datasource=github-releases depName=kubernetes-csi/external-snapshotter
