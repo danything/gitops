@@ -209,7 +209,10 @@ data:
       : `[backup] OK ✅ (${total - paused.length} 本と etcd すべて ${WINDOW_H} 時間以内${pausedNote})`;
 
     console.log(text);
-    const r = await fetch(process.env.WEBHOOK, {
+    // 投稿はクラスタの中の hookshot へ直接(Service の名前は CoreDNS が答える)。m.doany.io のままだとノードの上流の DNS を引き、
+    // 外の名前解決が落ちるとバックアップの失敗を知らせる通知まで止まる(2026-12-18・19 に EAI_AGAIN で止まった)
+    const WEBHOOK = process.env.WEBHOOK.replace(/^https:\/\/m\.doany\.io(?=\/webhook\/)/, "http://hookshot.matrix.svc:9000");
+    const r = await fetch(WEBHOOK, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),

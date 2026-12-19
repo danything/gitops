@@ -306,7 +306,9 @@ data:
 
     const text = `[backup] 復元チェック ${bad ? `FAILED ❌ (${bad} 件)` : `OK ✅ (${lines.length} 件すべて戻せる)`}\n${lines.join("\n")}`;
     console.log(text);
-    const res = await fetch(process.env.WEBHOOK, {
+    // 外の DNS を通らずクラスタの中の hookshot へ(理由は notify.yaml の投稿のところ)
+    const WEBHOOK = process.env.WEBHOOK.replace(/^https:\/\/m\.doany\.io(?=\/webhook\/)/, "http://hookshot.matrix.svc:9000");
+    const res = await fetch(WEBHOOK, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
