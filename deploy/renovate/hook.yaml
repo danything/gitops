@@ -84,7 +84,7 @@ spec:
       containers:
         - name: hook
           # ENTRYPOINT は bun
-          image: oven/bun:1.4.5-distroless
+          image: oven/bun:1.5.0-distroless
           args: [/script/hook.mjs]
           ports:
             - name: http
