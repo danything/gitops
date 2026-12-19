@@ -204,17 +204,18 @@ data:
       return s;
     };
 
+    // 読み書きできない形で戻ったもの(0600 は自分のものになるので読める。0500 のディレクトリなどは消せない)を直す。
+    // distroless に chmod は無いので chmod -R u+rwX を自分で(ディレクトリは中を読む前に)
+    const own = (p) => {
+      const st = lstatSync(p);
+      if (st.isSymbolicLink()) return;
+      chmodSync(p, st.mode | (st.isDirectory() ? 0o700 : 0o600));
+      if (st.isDirectory()) for (const n of readdirSync(p)) own(`${p}/${n}`);
+    };
+
     const restore = (repo, s) => {
       rmSync(T, { recursive: true, force: true });
       restic(repo, "restore", s.short_id, "--target", T);
-      // 読み書きできない形で戻ったもの(0600 は自分のものになるので読める。0500 のディレクトリなどは消せない)を直す。
-      // distroless に chmod は無いので chmod -R u+rwX を自分で(ディレクトリは中を読む前に)
-      const own = (p) => {
-        const st = lstatSync(p);
-        if (st.isSymbolicLink()) return;
-        chmodSync(p, st.mode | (st.isDirectory() ? 0o700 : 0o600));
-        if (st.isDirectory()) for (const n of readdirSync(p)) own(`${p}/${n}`);
-      };
       own(T);
       return walk(T);
     };
