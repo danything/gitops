@@ -1,4 +1,4 @@
-# Twenty のビルド済み JS の差し替え(README.md「差し替えている JS」)。twentycrm/twenty:v2.72.0 用。
+# Twenty のビルド済み JS の差し替え(README.md「差し替えている JS」)。twentycrm/twenty:v2.74.0 用 (元のファイルは v2.72.0 から同じ。差し替える JS の中のコメントは Pod の入れ替えを避けて v2.72.0 のまま)。
 #
 # - twenty.yaml の server と worker が、ファイルごとに subPath でイメージの中の同じ場所に重ねる
 # - original.sha256 は差し替える前の元のファイルの sha256。両方の Pod の initContainer check-patches が、イメージの元のファイルと
