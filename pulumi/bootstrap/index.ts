@@ -3,7 +3,7 @@
 //
 //   - R2 の state の置き場 doany-pulumi
 //   - CI の Cloudflare の API トークン 2 つと、それを入れる GitHub の secret
-//   - UptimeFlare のデプロイのトークン・ntfy のトピック名・ステータスページのパスワードと、その secret(Environment uptimeflare)
+//   - UptimeFlare のデプロイのトークン・ステータスページのパスワードと、その secret(Environment uptimeflare)
 //   - Azure のサブスクリプション doa(Alias)と、CI のアプリ登録への RBAC
 
 import { createHash } from "node:crypto";
@@ -60,6 +60,9 @@ const tokens = {
         permissionGroups: [
           group("Workers R2 Storage Metadata Read"),
           group("Notifications Read"),
+          // dns.ts の Cloudflare から送るメール(送り元のドメインと確認済みの宛先)
+          group("Email Sending Read"),
+          group("Email Routing Addresses Read"),
           // トンネル doany を消したら外す(dns.ts が持っていた名残り)
           group("Cloudflare Tunnel Read"),
         ],
@@ -78,6 +81,8 @@ const tokens = {
         permissionGroups: [
           group("Workers R2 Storage Write"),
           group("Notifications Write"),
+          group("Email Sending Write"),
+          group("Email Routing Addresses Write"),
           // トンネル doany を消してから外す(消すのにこの権限が要る)
           group("Cloudflare Tunnel Write"),
         ],
@@ -143,14 +148,11 @@ new github.RepositoryEnvironmentDeploymentPolicy(
   { provider: gh },
 );
 
-// ntfy.sh のトピック名は推測されないこと(公開のサーバーで、名前を知っていれば誰でも読める)。
-// どちらも値はここ(state)にしかない。見るのは `pulumi stack output <名前> --show-secrets`
-const ntfyTopic = new random.RandomPassword("uptimeflare-ntfy-topic", { length: 40, special: false });
+// 値はここ(state)にしかない。見るのは `pulumi stack output uptimeflareStatusPassword --show-secrets`
 const statusPassword = new random.RandomPassword("uptimeflare-status-password", { length: 32, special: false });
 
 for (const [secretName, value] of Object.entries({
   UPTIMEFLARE_CLOUDFLARE_API_TOKEN: uptimeflareToken.value,
-  UPTIMEFLARE_NTFY_TOPIC: ntfyTopic.result,
   UPTIMEFLARE_STATUS_PASSWORD: statusPassword.result,
 })) {
   new github.ActionsEnvironmentSecret(
@@ -159,7 +161,6 @@ for (const [secretName, value] of Object.entries({
     { provider: gh },
   );
 }
-export const uptimeflareNtfyTopic = ntfyTopic.result;
 export const uptimeflareStatusPassword = statusPassword.result;
 
 // この stack 自身の state を R2 に置くときの鍵(apply のものを使う。README.md「土台」)

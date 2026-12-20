@@ -24,7 +24,7 @@ env:
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    # 秘密 (Cloudflare の鍵・ntfy のトピック・パスワード) は main だけが読める Environment に置く (pulumi/bootstrap/index.ts)
+    # 秘密 (Cloudflare の鍵・パスワード) は main だけが読める Environment に置く (pulumi/bootstrap/index.ts)
     environment: ${{ github.event_name != 'pull_request' && 'uptimeflare' || '' }}
     concurrency:
       group: uptimeflare-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
@@ -45,13 +45,12 @@ jobs:
         env:
           TOKEN: ${{ secrets.UPTIMEFLARE_CLOUDFLARE_API_TOKEN }}
           ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          NTFY: ${{ secrets.UPTIMEFLARE_NTFY_TOPIC }}
           PASSWORD: ${{ secrets.UPTIMEFLARE_STATUS_PASSWORD }}
           HOOK: ${{ secrets.UPTIMEFLARE_MATRIX_HOOK }}
         run: |
           if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
             echo deploy=false >> "$GITHUB_OUTPUT"
-          elif [[ -n "$TOKEN" && -n "$ACCOUNT" && -n "$NTFY" && -n "$PASSWORD" && -n "$HOOK" ]]; then
+          elif [[ -n "$TOKEN" && -n "$ACCOUNT" && -n "$PASSWORD" && -n "$HOOK" ]]; then
             echo deploy=true >> "$GITHUB_OUTPUT"
           else
             echo "::warning::secret が揃っていないのでビルドだけ (uptimeflare/README.md)"
@@ -73,29 +72,39 @@ jobs:
           terraform_version: ${{ steps.versions.outputs.terraform }}
           terraform_wrapper: false
 
+      # メールの binding を上流の deploy.tf に上書きで足す (uptimeflare/deploy_override.tf)。上書きは bindings を
+      # 丸ごと置き換えるので、上流の binding が写したものと違えば止める (上流を上げたら写しを直す)
+      - name: Add email binding
+        run: |
+          names=$(awk '/^  bindings = \[/{f=1} f && $1 == "name" {gsub(/"/, "", $3); print $3} f && /^  }\]/{f=0}' upstream/deploy.tf | sort | xargs)
+          if [[ "$names" != "REMOTE_CHECKER_DO UPTIMEFLARE_D1" ]]; then
+            echo "::error::上流の deploy.tf の binding が変わった ($names)。uptimeflare/deploy_override.tf を直す"
+            exit 1
+          fi
+          cp uptimeflare/deploy_override.tf upstream/
+
       # 設定を置き換え、目印を secret で埋める。PR はダミーの値 (下の漏れの確かめも同じように通す)
       - name: Render config
         env:
           DEPLOY: ${{ steps.mode.outputs.deploy }}
-          NTFY_TOPIC: ${{ secrets.UPTIMEFLARE_NTFY_TOPIC }}
           STATUS_PASSWORD: ${{ secrets.UPTIMEFLARE_STATUS_PASSWORD }}
           MATRIX_HOOK: ${{ secrets.UPTIMEFLARE_MATRIX_HOOK }}
         run: |
           if [[ "$DEPLOY" != true ]]; then
-            NTFY_TOPIC=dummy-ntfy-topic-$RANDOM$RANDOM STATUS_PASSWORD=dummy-password-$RANDOM$RANDOM MATRIX_HOOK=dummy-hook-$RANDOM$RANDOM
+            STATUS_PASSWORD=dummy-password-$RANDOM$RANDOM MATRIX_HOOK=dummy-hook-$RANDOM$RANDOM
           fi
-          for v in "$NTFY_TOPIC" "$STATUS_PASSWORD" "$MATRIX_HOOK"; do echo "::add-mask::$v"; done
+          for v in "$STATUS_PASSWORD" "$MATRIX_HOOK"; do echo "::add-mask::$v"; done
           cp uptimeflare/uptime.config.ts upstream/uptime.config.ts
-          export NTFY_TOPIC STATUS_PASSWORD MATRIX_HOOK
+          export STATUS_PASSWORD MATRIX_HOOK
           node -e '
             const fs = require("fs"), f = "upstream/uptime.config.ts";
             let s = fs.readFileSync(f, "utf8");
-            for (const k of ["NTFY_TOPIC", "STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, () => process.env[k]);
+            for (const k of ["STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, () => process.env[k]);
             if (/__[A-Z_]+__/.test(s)) { console.error("埋めていない目印がある"); process.exit(1); }
             fs.writeFileSync(f, s);
           '
           # 漏れの確かめ (下) で使う
-          printf '%s\n' "$NTFY_TOPIC" "$STATUS_PASSWORD" "$MATRIX_HOOK" > "$RUNNER_TEMP/secrets.txt"
+          printf '%s\n' "$STATUS_PASSWORD" "$MATRIX_HOOK" > "$RUNNER_TEMP/secrets.txt"
 
       # ここから上流の deploy.yml と同じ (npm install は lock どおりの npm ci にした)
       - name: Install packages
@@ -110,6 +119,13 @@ jobs:
       - name: Build page
         working-directory: upstream
         run: npx @cloudflare/next-on-pages
+
+      # 上書き (deploy_override.tf) の書き間違いを PR で見つける
+      - name: Validate Terraform
+        working-directory: upstream
+        run: |
+          terraform init -input=false > /dev/null
+          terraform validate
 
       # 配られるファイルに秘密が入っていないこと (設定はページの部品からも import される)。
       # _worker.js はサーバー側 (Pages Functions) で配られない
