@@ -28,7 +28,8 @@ sealed partial class Trivy(TrivyDeps d)
 
     public static async Task<int> RunAsync()
     {
-        var http = new HttpClient { Timeout = Timeout.InfiniteTimeSpan };
+        // JS の fetch は時間で切らなかったが、詰まると Pod が activeDeadlineSeconds まで残るので 5 分で切る (タグ一覧は 30 秒)
+        var http = new HttpClient { Timeout = TimeSpan.FromMinutes(5) };
         var key = Env.Optional("APP_PRIVATE_KEY");
         await new Trivy(new TrivyDeps
         {
@@ -113,9 +114,19 @@ sealed partial class Trivy(TrivyDeps d)
         using var r = await d.Http.SendAsync(req);
         if (r.StatusCode == HttpStatusCode.NotFound) return null;
         if (!r.IsSuccessStatusCode) throw new InvalidOperationException($".trivyignore.yaml: {(int)r.StatusCode}");
-        var content = JsonSerializer.Deserialize(await r.Content.ReadAsStringAsync(), TrivyJson.Default.Contents)!.Content;
-        // GitHub は 60 字ごとに改行を入れる。Node の Buffer.from(…, "base64") と同じく、base64 の字でないものは飛ばす
-        await File.WriteAllBytesAsync(f, Convert.FromBase64String(NotBase64().Replace(content, "")));
+        byte[] bytes;
+        try
+        {
+            var content = JsonSerializer.Deserialize(await r.Content.ReadAsStringAsync(), TrivyJson.Default.Contents)!.Content;
+            // GitHub は 60 字ごとに改行を入れる。Node の Buffer.from(…, "base64") と同じく、base64 の字でないものは飛ばす
+            bytes = Convert.FromBase64String(NotBase64().Replace(content, ""));
+        }
+        catch (Exception e) when (e is JsonException or FormatException or NullReferenceException)
+        {
+            // ディレクトリ (配列が返る) や 1MB を超えたもの (content が空) など
+            throw new InvalidOperationException($".trivyignore.yaml: 想定外の応答 ({e.Message})");
+        }
+        await File.WriteAllBytesAsync(f, bytes);
         return f;
     }
 
@@ -404,7 +415,7 @@ sealed partial class Trivy(TrivyDeps d)
             var id = $"{name}@{digest ?? tag ?? "undefined"}";
             if (!images.TryGetValue(id, out var img))
             {
-                img = new Img { Name = $"{name}:{tag ?? (digest is null ? "undefined" : digest[7..Math.Min(19, digest.Length)])}", Repo = name, Rep = rep };
+                img = new Img { Name = $"{name}:{tag ?? (digest is null ? "undefined" : Js.Head(digest.Length > 7 ? digest[7..] : "", 12))}", Repo = name, Rep = rep };
                 images[id] = img;
             }
             if (!img.Users.Contains(owner)) img.Users.Add(owner);

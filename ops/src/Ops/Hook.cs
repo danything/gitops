@@ -289,9 +289,15 @@ sealed partial class Hook(HookOptions o, Kube? kube, TextWriter output, TimeProv
             GitHubSecret = Env.Optional("GITHUB_WEBHOOK_SECRET"),
             ForgejoSecret = Env.Optional("FORGEJO_WEBHOOK_SECRET"),
             DryRun = Environment.GetEnvironmentVariable("DRY_RUN") == "1",
-            Debounce = TimeSpan.FromMilliseconds(Js.Number(Environment.GetEnvironmentVariable("DEBOUNCE_MS")) is var d && double.IsFinite(d) && Environment.GetEnvironmentVariable("DEBOUNCE_MS") is not null ? d : 5000),
-            Poll = TimeSpan.FromMilliseconds(Js.Number(Environment.GetEnvironmentVariable("POLL_MS")) is var q && double.IsFinite(q) && q > 0 && Environment.GetEnvironmentVariable("POLL_MS") is not null ? q : 10000),
+            Debounce = Ms("DEBOUNCE_MS", 5000, min: 0),
+            Poll = Ms("POLL_MS", 10000, min: 1),
         };
+        static TimeSpan Ms(string name, double fallback, double min)
+        {
+            // JS の setTimeout と同じく、数でないもの・小さすぎるものは最小に (負の値で Task.Delay が投げて owner が詰まらないように)
+            var v = Environment.GetEnvironmentVariable(name) is { } s ? Js.Number(s) : fallback;
+            return TimeSpan.FromMilliseconds(double.IsFinite(v) ? Math.Clamp(v, min, int.MaxValue) : min);
+        }
         var hook = new Hook(o, o.DryRun ? null : Kube.InCluster(), Console.Out, TimeProvider.System);
         var app = await hook.StartAsync($"http://+:{Env.Optional("PORT") ?? "8080"}");
         await app.WaitForShutdownAsync();
