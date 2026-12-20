@@ -1,0 +1,72 @@
+on:
+  pull_request_target:
+    types: [opened, synchronize]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # ruleid: actions-pull-request-target-checkout
+          ref: ${{ github.event.pull_request.head.sha }}
+      - uses: actions/checkout@v6
+        with:
+          # ruleid: actions-pull-request-target-checkout
+          ref: refs/pull/${{ github.event.number }}/merge
+      - uses: actions/checkout@v6
+        with:
+          # ok: actions-pull-request-target-checkout
+          ref: ${{ github.event.pull_request.base.sha }}
+---
+on: [push, pull_request_target]
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # ruleid: actions-pull-request-target-checkout
+          ref: ${{ github.head_ref }}
+---
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # ok: actions-pull-request-target-checkout
+          ref: ${{ github.event.pull_request.head.sha }}
+---
+on:
+  pull_request_target:
+  push:
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # ruleid: actions-pull-request-target-checkout
+          ref: ${{ github.event.pull_request.head.ref }}
+---
+on:
+  pull_request_target: {}
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          # ruleid: actions-pull-request-target-checkout
+          ref: ${{ github.event.pull_request.head.sha }}

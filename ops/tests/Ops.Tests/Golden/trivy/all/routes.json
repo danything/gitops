@@ -13,7 +13,9 @@
        "archived": false,
        "fork": false,
        "empty": false,
-       "has_issues": true
+       "has_issues": true,
+       "private": true,
+       "default_branch": "main"
       },
       {
        "full_name": "danything/quiet",
@@ -31,6 +33,13 @@
       },
       {
        "full_name": "danything/broken",
+       "archived": false,
+       "fork": false,
+       "empty": false,
+       "has_issues": true
+      },
+      {
+       "full_name": "danything/ogfail",
        "archived": false,
        "fork": false,
        "empty": false,
@@ -61,11 +70,20 @@
  },
  {
   "method": "GET",
-  "url": "https://api.github.com/repos/danything/app/contents/.trivyignore.yaml",
+  "url": "https://api.github.com/repos/danything/app/tarball",
+  "auth": "Bearer ghs_danything",
   "responses": [
    {
-    "status": 404,
-    "text": "{}"
+    "status": 200,
+    "tar": {
+     "top": "danything-app-0123456",
+     "commit": "0123456789abcdef0123456789abcdef01234567",
+     "evil": true,
+     "files": {
+      "_fake/trivy.json": "trivy/danything__app.json",
+      "_fake/opengrep.json": "opengrep/app.json"
+     }
+    }
    }
   ]
  },
@@ -118,12 +136,17 @@
  },
  {
   "method": "GET",
-  "url": "https://api.github.com/repos/danything/quiet/contents/.trivyignore.yaml",
+  "url": "https://api.github.com/repos/danything/quiet/tarball",
   "responses": [
    {
     "status": 200,
-    "json": {
-     "content": "dnVsbmVyYWJp\nbGl0aWVzOgogIC0gaWQ6IENWRS0yMDI2LTAK"
+    "tar": {
+     "top": "danything-quiet-0000000",
+     "files": {
+      ".trivyignore.yaml": "src/trivyignore.yaml",
+      "_fake/trivy.json": "trivy/danything__quiet.json",
+      "_fake/opengrep.json": "opengrep/empty.json"
+     }
     }
    }
   ]
@@ -159,21 +182,42 @@
  },
  {
   "method": "GET",
-  "url": "https://api.github.com/repos/danything/noissues/contents/.trivyignore.yaml",
+  "url": "https://api.github.com/repos/danything/noissues/tarball",
   "responses": [
    {
-    "status": 404,
-    "text": ""
+    "status": 200,
+    "tar": {
+     "top": "danything-noissues-1111111",
+     "files": {
+      "_fake/trivy.json": "trivy/danything__noissues.json",
+      "_fake/opengrep.json": "opengrep/one.json"
+     }
+    }
    }
   ]
  },
  {
   "method": "GET",
-  "url": "https://api.github.com/repos/danything/broken/contents/.trivyignore.yaml",
+  "url": "https://api.github.com/repos/danything/broken/tarball",
   "responses": [
    {
     "status": 404,
-    "text": ""
+    "text": "{\"message\":\"Not Found\"}"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/ogfail/tarball",
+  "responses": [
+   {
+    "status": 200,
+    "tar": {
+     "top": "danything-ogfail-2222222",
+     "files": {
+      "_fake/trivy.json": "trivy/danything__noissues.json"
+     }
+    }
    }
   ]
  },
@@ -189,7 +233,9 @@
       "archived": false,
       "fork": false,
       "empty": false,
-      "has_issues": true
+      "has_issues": true,
+      "private": false,
+      "default_branch": "trunk"
      },
      {
       "full_name": "doa/blank",
@@ -204,12 +250,19 @@
  },
  {
   "method": "GET",
-  "url": "https://fj.doany.io/api/v1/repos/doa/tool/contents/.trivyignore.yaml",
+  "url": "https://fj.doany.io/api/v1/repos/doa/tool/archive/trunk.tar.gz",
+  "auth": "token fjtok",
   "responses": [
    {
     "status": 200,
-    "json": {
-     "content": "dnVsbmVyYWJp\nbGl0aWVzOgogIC0gaWQ6IENWRS0yMDI2LTAK"
+    "tar": {
+     "top": "tool",
+     "commit": "fedcba9876543210fedcba9876543210fedcba98",
+     "files": {
+      ".trivyignore.yaml": "src/trivyignore.yaml",
+      "_fake/trivy.json": "trivy/doa__tool.json",
+      "_fake/opengrep.json": "opengrep/tool.json"
+     }
     }
    }
   ]

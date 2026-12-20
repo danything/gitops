@@ -1,0 +1,8 @@
+---
+rules:
+- id: "c_buffer_rule-strcpy"
+  languages:
+  - "c"
+  pattern: strcpy(...)
+  message: "Insecure strcpy"
+  severity: "ERROR"

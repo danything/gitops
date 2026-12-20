@@ -1,0 +1,31 @@
+# ops trivy の Opengrep が使う、GitHub・Forgejo Actions のワークフローのルール(書いたのは gitops。試験は同じ名前の .test.yml)
+rules:
+  - id: actions-script-injection
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      誰でも書ける値(PR のタイトルや枝の名前、コミットのメッセージなど)を run・script に `${{ }}` で直に埋め込んでいる。
+      値がそのままスクリプトになるので、env に入れてから "$VAR" で読む。
+    metadata:
+      shortDescription: run・script に誰でも書ける値を直に埋め込んでいる(スクリプトの差し込み)
+      cwe: "CWE-94"
+      category: security
+    paths:
+      include:
+        - "/.github/workflows/*.yml"
+        - "/.github/workflows/*.yaml"
+        - "/.forgejo/workflows/*.yml"
+        - "/.forgejo/workflows/*.yaml"
+        - "action.yml"
+        - "action.yaml"
+    patterns:
+      - pattern-either:
+          - pattern: "run: $SCRIPT"
+          - pattern: "script: $SCRIPT"
+      - metavariable-regex:
+          metavariable: $SCRIPT
+          # 誰でも書ける値だけ: issue・PR・discussion のタイトルと本文、コメント・レビューの本文、PR の head の枝・ラベル・既定の枝、
+          # コミットのメッセージと作者の名前・メール、Wiki のページ名、workflow_run の枝・タイトル・コミット。
+          # inputs (workflow_dispatch など) と、リリース・リポジトリの名前のように書ける人が限られる値は見ない
+          regex: >-
+            (?s).*?\$\{\{[^}]*(github\.event\.(issue|pull_request|discussion)\.(title|body)|github\.event\.(comment|review)\.body|github\.event\.pull_request\.head\.(ref|label|repo\.default_branch)|github\.head_ref|github\.event\.(head_commit|commits(\[[^\]]*\]|\.\*))\.(message|author\.(name|email))|github\.event\.pages(\[[^\]]*\]|\.\*)\.page_name|github\.event\.workflow_run\.(head_branch|display_title|head_commit\.(message|author\.(name|email))))\b

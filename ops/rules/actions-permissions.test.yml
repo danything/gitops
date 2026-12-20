@@ -1,0 +1,42 @@
+on: push
+# ruleid: actions-permissions-missing
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    # ruleid: actions-permissions-write-all
+    permissions: write-all
+    steps:
+      - run: make
+---
+on: push
+# ruleid: actions-permissions-write-all
+permissions: write-all
+# ok: actions-permissions-missing
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make
+---
+on: push
+permissions:
+  contents: read
+# ok: actions-permissions-missing
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    # ok: actions-permissions-write-all
+    permissions:
+      contents: write
+    steps:
+      - run: make
+---
+on: push
+# ok: actions-permissions-missing
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make
+permissions:
+  contents: read

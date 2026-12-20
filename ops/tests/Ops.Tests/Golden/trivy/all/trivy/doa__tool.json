@@ -1,3 +1,5 @@
-{"Metadata":{"Commit":"fedcba9876543210"},"Results":[{"Target":"packages.lock.json","Vulnerabilities":[
+{"Results":[{"Target":"packages.lock.json","Vulnerabilities":[
 {"VulnerabilityID":"CVE-2026-10","PkgName":"System.Text.Json","InstalledVersion":"8.0.0","FixedVersion":"8.0.5","Severity":"HIGH","PrimaryURL":"https://avd.aquasec.com/nvd/cve-2026-10"},
-{"VulnerabilityID":"CVE-2026-11","PkgName":"Npgsql","InstalledVersion":"8.0.0","FixedVersion":"8.0.3","Severity":"LOW"}]}]}
+{"VulnerabilityID":"CVE-2026-11","PkgName":"Npgsql","InstalledVersion":"8.0.0","FixedVersion":"8.0.3","Severity":"LOW"}]},
+{"Target":"deploy/values.yaml","Class":"secret","Secrets":[
+{"RuleID":"aws-access-key-id","Category":"AWS","Severity":"CRITICAL","Title":"AWS Access Key ID","StartLine":7,"Code":{"Lines":[{"Number":7,"Content":"key: AKIASECRETVALUE"}]},"Match":"key: AKIASECRETVALUE"}]}]}

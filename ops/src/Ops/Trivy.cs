@@ -1,4 +1,6 @@
 using System.Diagnostics;
+using System.Formats.Tar;
+using System.IO.Compression;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography;
@@ -11,20 +13,31 @@ using System.Text.RegularExpressions;
 namespace Ops;
 
 /// <summary>
-/// `ops trivy`: Trivy で全リポジトリを毎日調べ、結果をリポジトリごとの issue 1 つに書く。動いているイメージは
+/// `ops trivy`: 全リポジトリを毎日 Trivy と Opengrep で調べ、結果をリポジトリごとの issue 1 つに書く。動いているイメージは
 /// Trivy Operator の VulnerabilityReport を読んで gitops の issue に書く。何をするかは deploy/renovate/trivy.yaml の冒頭。
-/// trivy は initContainer が /tools に置く。
+/// trivy は initContainer が /tools に置き、opengrep とルールはイメージの /opt にある (ops/Dockerfile)。
 /// </summary>
 sealed partial class Trivy(TrivyDeps d)
 {
-    const string Title = "脆弱性と設定ミス (Trivy)";
+    // 前の名前の issue も探し、書き換えるときに名前を直す
+    const string Title = "脆弱性と設定ミス (Trivy・Opengrep)", OldTitle = "脆弱性と設定ミス (Trivy)";
     const string Mark = "<!-- trivy-dashboard -->";
     const string ImgTitle = "動いているイメージの脆弱性 (Trivy)", ImgMark = "<!-- trivy-images -->";
-    static readonly string[] Sev = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
+    // ERROR・WARNING は Opengrep の重さ (ERROR は HIGH の次、WARNING は MEDIUM の次に並べる)
+    static readonly string[] Sev = ["CRITICAL", "HIGH", "ERROR", "MEDIUM", "WARNING", "LOW", "UNKNOWN"];
     // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
     const int MaxRows = 100, MaxKeys = 3000;
+    // 公開リポジトリのコードの脆弱性・秘密の値の場所を Matrix に送るのは、1 回に 1 リポジトリ 30 件まで。残りは鍵に入れず次の回に送る
+    const int MaxSend = 30;
+    // tarball を展開した大きさの上限 (emptyDir はノードのディスク)
+    const long MaxSource = 4L << 30;
     const string Fj = "https://fj.doany.io";
+    const string SastRules = "https://gitlab.com/gitlab-org/security-products/sast-rules/-/blob";
+    const string OwnRules = "https://github.com/danything/gitops/blob/main/ops/rules";
     readonly List<string> news = [];
+    // 公開リポジトリのコードの脆弱性・秘密の値の鍵は issue に載るので、場所から逆算できないよう Matrix の webhook (秘密) を鍵にした HMAC にする。
+    // webhook が変わると全部を新しいものとしてもう一度送る (送り先が変わったので)。webhook が無ければ毎回違う鍵 (送る先が無い)
+    readonly byte[] hmacKey = d.MatrixWebhook is { } w ? Encoding.UTF8.GetBytes(w) : RandomNumberGenerator.GetBytes(32);
 
     public static async Task<int> RunAsync()
     {
@@ -39,6 +52,8 @@ sealed partial class Trivy(TrivyDeps d)
             ForgejoToken = Env.Optional("FORGEJO_TOKEN"),
             MatrixWebhook = Env.Optional("MATRIX_WEBHOOK"),
             TrivyPath = "/tools/trivy",
+            OpengrepPath = "/opt/opengrep/opengrep",
+            RulesDir = "/opt/rules",
             Tmp = "/tmp",
             CacheDir = "/cache/trivy",
             Time = TimeProvider.System,
@@ -103,66 +118,104 @@ sealed partial class Trivy(TrivyDeps d)
         }
     }
 
-    // リポジトリの .trivyignore.yaml。Trivy は clone した先のものを読まず、k8s のマニフェストはインラインの無視も効かないので、
-    // ここで取って --ignorefile で渡す(書き方は gitops の .trivyignore.yaml)
-    async Task<string?> IgnoreFile(string owner, string repo)
+    /// <summary>
+    /// 既定の枝の tarball を 1 回だけ取って dir に展開し (Trivy と Opengrep が同じものを読む)、commit を返す。
+    /// GitHub は codeload への転送で、HttpClient は転送先に Authorization を付けない (転送先の URL に一時の鍵が入る。ログに出さない)
+    /// </summary>
+    async Task<string?> Fetch(string owner, Repo r, string dir)
     {
         var p = PlatformOf(owner);
-        var f = Path.Join(d.Tmp, "trivyignore.yaml");
-        File.Delete(f);
-        using var req = await Req(p, HttpMethod.Get, $"/repos/{repo}/contents/.trivyignore.yaml");
-        using var r = await d.Http.SendAsync(req);
-        if (r.StatusCode == HttpStatusCode.NotFound) return null;
-        if (!r.IsSuccessStatusCode) throw new InvalidOperationException($".trivyignore.yaml: {(int)r.StatusCode}");
-        byte[] bytes;
-        try
-        {
-            var content = JsonSerializer.Deserialize(await r.Content.ReadAsStringAsync(), TrivyJson.Default.Contents)!.Content;
-            // GitHub は 60 字ごとに改行を入れる。Node の Buffer.from(…, "base64") と同じく、base64 の字でないものは飛ばす
-            bytes = Convert.FromBase64String(NotBase64().Replace(content, ""));
-        }
-        catch (Exception e) when (e is JsonException or FormatException or NullReferenceException)
-        {
-            // ディレクトリ (配列が返る) や 1MB を超えたもの (content が空) など
-            throw new InvalidOperationException($".trivyignore.yaml: 想定外の応答 ({e.Message})");
-        }
-        await File.WriteAllBytesAsync(f, bytes);
-        return f;
+        var path = p.IsForgejo
+            ? $"/repos/{r.FullName}/archive/{string.Join("/", (r.DefaultBranch ?? throw new InvalidOperationException("default_branch が無い")).Split("/").Select(Uri.EscapeDataString))}.tar.gz"
+            : $"/repos/{r.FullName}/tarball";
+        using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
+        using var req = await Req(p, HttpMethod.Get, path);
+        req.Headers.Accept.Clear();
+        req.Headers.Accept.ParseAdd("*/*");
+        using var res = await d.Http.SendAsync(req, HttpCompletionOption.ResponseHeadersRead, cts.Token);
+        if (!res.IsSuccessStatusCode) throw new InvalidOperationException($"tarball: {(int)res.StatusCode}");
+        await using var s = await res.Content.ReadAsStreamAsync(cts.Token);
+        return await Extract(s, dir, MaxSource, cts.Token);
     }
 
-    [GeneratedRegex("[^A-Za-z0-9+/=]")]
-    private static partial Regex NotBase64();
+    [GeneratedRegex("^[0-9a-f]{40}$")]
+    private static partial Regex CommitId();
 
-    async Task<Report> Scan(string owner, string repo, string? ignore)
+    /// <summary>
+    /// git archive の tar.gz を dir に展開する。先頭のディレクトリ (owner-repo-sha/・repo/) は落とし、ふつうのファイルとディレクトリだけを作る
+    /// (シンボリックリンクとハードリンクは外を指せるので作らない)。dir の外に出る名前は飛ばし、展開した大きさが max を超えたら止める。
+    /// commit は pax の global header の comment (git archive が書く)。
+    /// </summary>
+    internal static async Task<string?> Extract(Stream gz, string dir, long max, CancellationToken ct)
     {
-        var output = Path.Join(d.Tmp, "result.json");
-        File.Delete(output);
-        // 認証は URL に入れる(clone の go-git が Basic 認証に使う。Trivy は ArtifactName から消す)
-        var token = owner == "doa" ? d.ForgejoToken! : await GhToken(owner);
-        var url = owner == "doa"
-            ? $"https://renovate:{token}@fj.doany.io/{repo}.git"
-            : $"https://x-access-token:{token}@github.com/{repo}.git";
-        var psi = new ProcessStartInfo(d.TrivyPath) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false };
-        foreach (var a in (string[])["repo", "--scanners", "vuln,misconfig", "--include-dev-deps", "--format", "json", "--output", output, "--quiet", "--timeout", "15m"]) psi.ArgumentList.Add(a);
-        if (ignore is not null)
+        Directory.CreateDirectory(dir);
+        var root = Path.GetFullPath(dir).TrimEnd('/') + "/";
+        string? commit = null;
+        long total = 0;
+        await using var z = new GZipStream(gz, CompressionMode.Decompress);
+        await using var tar = new TarReader(z);
+        while (await tar.GetNextEntryAsync(copyData: false, ct) is { } e)
         {
-            psi.ArgumentList.Add("--ignorefile");
-            psi.ArgumentList.Add(ignore);
+            if (e is PaxGlobalExtendedAttributesTarEntry g)
+            {
+                if (g.GlobalExtendedAttributes.TryGetValue("comment", out var c) && CommitId().IsMatch(c)) commit = c;
+                continue;
+            }
+            var slash = e.Name.IndexOf('/', StringComparison.Ordinal);
+            var rel = slash < 0 ? "" : e.Name[(slash + 1)..];
+            if (rel.Length == 0) continue;
+            var dest = Path.GetFullPath(Path.Join(root, rel));
+            if (!dest.StartsWith(root, StringComparison.Ordinal)) continue;
+            switch (e.EntryType)
+            {
+                case TarEntryType.Directory:
+                    Directory.CreateDirectory(dest);
+                    break;
+                case TarEntryType.RegularFile or TarEntryType.V7RegularFile or TarEntryType.ContiguousFile:
+                    total += e.Length;
+                    if (total > max) throw new InvalidOperationException($"展開すると {max >> 20} MiB を超える");
+                    Directory.CreateDirectory(Path.GetDirectoryName(dest)!);
+                    await using (var f = File.Create(dest))
+                    {
+                        if (e.DataStream is { } data) await data.CopyToAsync(f, ct);
+                    }
+                    break;
+                default:
+                    break;
+            }
         }
-        psi.ArgumentList.Add(url);
+        return commit;
+    }
+
+    // 子のプロセスを動かす。env は HOME・TMPDIR と渡したものだけ (トークンを渡さない)。timeout を過ぎたら子ごと止める
+    async Task Run(string name, string exe, IEnumerable<string> args, string cwd, TimeSpan timeout, Dictionary<string, string>? env = null)
+    {
+        var psi = new ProcessStartInfo(exe) { RedirectStandardError = true, RedirectStandardOutput = true, UseShellExecute = false, WorkingDirectory = cwd };
+        foreach (var a in args) psi.ArgumentList.Add(a);
         psi.Environment.Clear();
         psi.Environment["HOME"] = d.Tmp;
         psi.Environment["TMPDIR"] = d.Tmp;
-        psi.Environment["TRIVY_CACHE_DIR"] = d.CacheDir;
+        foreach (var (k, v) in env ?? []) psi.Environment[k] = v;
         string err;
         int code;
         try
         {
             using var proc = Process.Start(psi)!;
             var stdout = proc.StandardOutput.ReadToEndAsync();
-            err = await proc.StandardError.ReadToEndAsync();
+            var stderr = proc.StandardError.ReadToEndAsync();
+            using var cts = new CancellationTokenSource(timeout);
+            try
+            {
+                await proc.WaitForExitAsync(cts.Token);
+            }
+            catch (OperationCanceledException)
+            {
+                proc.Kill(entireProcessTree: true);
+                await proc.WaitForExitAsync();
+                throw new InvalidOperationException($"{name}: {timeout.TotalMinutes} 分で終わらなかった");
+            }
+            err = await stderr;
             await stdout;
-            await proc.WaitForExitAsync();
             code = proc.ExitCode;
         }
         catch (System.ComponentModel.Win32Exception e)
@@ -170,12 +223,71 @@ sealed partial class Trivy(TrivyDeps d)
             err = e.Message;
             code = -1;
         }
-        if (code != 0)
+        if (code != 0) throw new InvalidOperationException($"{name}: {Js.Tail(err.Length > 0 ? err : $"Command failed: {exe}", 500)}");
+    }
+
+    // 脆弱性・設定ミス・秘密の値。.trivyignore.yaml は Trivy が調べる先から読まない (k8s のマニフェストはインラインの無視も効かない) ので、
+    // 展開したものを --ignorefile で渡す (書き方は gitops の .trivyignore.yaml)。結果のファイルには秘密の値が入るので読んだら消す
+    async Task<Report> TrivyScan(string src)
+    {
+        var output = Path.Join(d.Tmp, "trivy.json");
+        File.Delete(output);
+        List<string> args = ["fs", "--scanners", "vuln,misconfig,secret", "--include-dev-deps", "--format", "json", "--output", output, "--quiet", "--timeout", "15m"];
+        var ignore = Path.Join(src, ".trivyignore.yaml");
+        if (File.Exists(ignore)) args.AddRange(["--ignorefile", ignore]);
+        args.Add(src);
+        try
         {
-            var why = err.Length > 0 ? err : $"Command failed: {d.TrivyPath}";
-            throw new InvalidOperationException($"trivy: {Js.Tail(why.Replace(token, "***", StringComparison.Ordinal), 500)}");
+            await Run("trivy", d.TrivyPath, args, d.Tmp, TimeSpan.FromMinutes(20), new() { ["TRIVY_CACHE_DIR"] = d.CacheDir, ["GOMEMLIMIT"] = "2GiB" });
+            return JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), TrivyReportJson.Default.Report)!;
         }
-        return JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), TrivyReportJson.Default.Report)!;
+        finally
+        {
+            File.Delete(output);
+        }
+    }
+
+    // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules と gitops の ops/rules) の ERROR と WARNING。
+    // 並列は 1 つ、1 つのルールとファイルで 1.5 GiB まで (Pod の上限 4Gi に収める。超えるとコンテナごと止められ Pod が失敗になる。CPU の request は 250m なので並列にしても速くならない)
+    async Task<List<Finding>> OpengrepScan(string src)
+    {
+        var output = Path.Join(d.Tmp, "opengrep.json");
+        File.Delete(output);
+        try
+        {
+            await Run("opengrep", d.OpengrepPath, ["scan", "--config", d.RulesDir, "--severity", "ERROR", "--severity", "WARNING", "--no-rewrite-rule-ids", "--json", "--output", output, "--quiet",
+                "--jobs", "1", "--max-memory", "1536", "--timeout", "30", "."], src, TimeSpan.FromMinutes(30));
+            return Code(JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), OpengrepJson.Default.OgReport)!, RuleLinks());
+        }
+        finally
+        {
+            File.Delete(output);
+        }
+    }
+
+    [GeneratedRegex("""^\s*-\s*id:\s*"?([^"\s]+)"?\s*$""", RegexOptions.Multiline)]
+    private static partial Regex RuleId();
+
+    Dictionary<string, string>? links;
+
+    // ルールの ID → ルールのファイルの URL。sast-rules は COMMIT のファイルの commit で、gitops のものは main で指す
+    Dictionary<string, string> RuleLinks()
+    {
+        if (links is not null) return links;
+        links = [];
+        if (!Directory.Exists(d.RulesDir)) return links;
+        var commitFile = Path.Join(d.RulesDir, "sast-rules", "COMMIT");
+        var commit = File.Exists(commitFile) ? File.ReadAllText(commitFile).Trim() : null;
+        foreach (var f in Directory.EnumerateFiles(d.RulesDir, "*.yml", SearchOption.AllDirectories).Order(StringComparer.Ordinal))
+        {
+            var rel = Path.GetRelativePath(d.RulesDir, f).Replace('\\', '/');
+            var url = rel.StartsWith("sast-rules/", StringComparison.Ordinal)
+                ? commit is null ? null : $"{SastRules}/{commit}/{rel["sast-rules/".Length..]}"
+                : rel.StartsWith("gitops/", StringComparison.Ordinal) ? $"{OwnRules}/{rel["gitops/".Length..]}" : null;
+            if (url is null) continue;
+            foreach (Match m in RuleId().Matches(File.ReadAllText(f))) links.TryAdd(m.Groups[1].Value, url);
+        }
+        return links;
     }
 
     static string Cell(string? s) => (s ?? "").Replace("|", "\\|", StringComparison.Ordinal).Replace("\n", " ", StringComparison.Ordinal);
@@ -184,6 +296,8 @@ sealed partial class Trivy(TrivyDeps d)
 
     // 前の回と比べる鍵。本文の字数を食わないよう短いハッシュにする
     internal static string Key(string s) => Js.Head(Convert.ToHexStringLower(SHA256.HashData(Encoding.UTF8.GetBytes(s))), 10);
+
+    internal static string Hmac(byte[] key, string s) => Js.Head(Convert.ToHexStringLower(HMACSHA256.HashData(key, Encoding.UTF8.GetBytes(s))), 10);
 
     internal static (List<Finding> Vulns, List<Finding> Misconf) Findings(Report report)
     {
@@ -196,6 +310,46 @@ sealed partial class Trivy(TrivyDeps d)
                 if (m.Status == "FAIL" && m.Severity is "CRITICAL" or "HIGH") misconf.Add(m with { Target = r.Target, Key = Key($"{m.ID}:{r.Target}") });
         }
         return (BySev(vulns), BySev(misconf));
+    }
+
+    /// <summary>秘密の値。値 (Match・Code) は読まず、ルール・名前・重さ・場所だけ。鍵は <see cref="Keyed"/> で付ける。</summary>
+    internal static List<Finding> Secrets(Report report) =>
+        [.. (report.Results ?? []).SelectMany(r => (r.Secrets ?? []).Select(s => new Finding
+        {
+            Kind = FindingKind.Secret,
+            Severity = s.Severity,
+            ID = s.RuleID,
+            Title = s.Title,
+            Target = r.Target,
+            Line = s.StartLine,
+        }))];
+
+    /// <summary>Opengrep の結果。ERROR と WARNING (INFO は捨てる)。内容はルールの shortDescription (無ければ message の 1 行目)。鍵は <see cref="Keyed"/> で付ける。</summary>
+    internal static List<Finding> Code(OgReport report, IReadOnlyDictionary<string, string> links) =>
+        [.. (report.Results ?? []).Where(r => r.Extra?.Severity is "ERROR" or "WARNING").Select(r => new Finding
+        {
+            Kind = FindingKind.Code,
+            Severity = r.Extra!.Severity,
+            ID = r.CheckId,
+            Title = Js.Head(r.Extra?.Metadata?.ShortDescription ?? (r.Extra?.Message ?? "").Split('\n')[0], 100),
+            PrimaryURL = r.CheckId is { } id ? links.GetValueOrDefault(id) : null,
+            Target = r.Path,
+            Line = r.Start?.Line,
+        })];
+
+    /// <summary>
+    /// 場所で並べ、鍵を付ける。行は書き足すと動くので鍵に入れず、同じルールとファイルの何番目かを入れる。
+    /// 公開リポジトリは鍵 (issue に載る) から場所を逆算できないよう HMAC にする。
+    /// </summary>
+    internal static List<Finding> Keyed(IEnumerable<Finding> list, Func<string, string> key)
+    {
+        var seen = new Dictionary<string, int>();
+        return [.. BySev(list.OrderBy(f => f.Target, StringComparer.Ordinal).ThenBy(f => f.Line ?? 0)).Select(f =>
+        {
+            var at = $"{f.Kind}:{f.ID}:{f.Target}";
+            var n = seen[at] = seen.GetValueOrDefault(at) + 1;
+            return f with { Key = key($"{at}:{n}") };
+        })];
     }
 
     // 表を MaxRows 行まで描く(1 つの本文の表で行数を分け合う)
@@ -215,29 +369,39 @@ sealed partial class Trivy(TrivyDeps d)
     static string VulnRow(Finding v) =>
         $"| {v.Severity} | [{Cell(v.VulnerabilityID)}]({v.PrimaryURL ?? ""}) | {Cell(v.PkgName)} | {Cell(v.InstalledVersion)} | {(Cell(v.FixedVersion) is { Length: > 0 } f ? f : "なし")} | {Cell(v.Target)} |";
     static string Footer(IEnumerable<Finding> list) => $"\n<!-- trivy-keys: {string.Join(" ", list.Select(f => f.Key).Take(MaxKeys))} -->";
+    static string Where(Finding f) => $"{Cell(f.Target)}{(f.Line is > 0 and var l ? $":{l}" : "")}";
+    static string Rule(Finding f) => f.PrimaryURL is { Length: > 0 } u ? $"[{Cell(f.ID)}]({u})" : Cell(f.ID);
+    const string Hidden = "公開リポジトリなので場所は書かない。新しく見つかったものは Matrix のルーム server に知らせる。";
 
-    internal static string Render(List<Finding> vulns, List<Finding> misconf, string? commit)
+    /// <summary>
+    /// issue の本文 (鍵の行は <see cref="Publish"/> が足す)。公開リポジトリ (hide) はコードの脆弱性と秘密の値の件数だけを書く
+    /// (CodeQL のアラートや秘密の検出を見られるのはメンテナだけだったのと同じにする)。
+    /// </summary>
+    internal static string Render(List<Finding> vulns, List<Finding> misconf, List<Finding> code, List<Finding> secrets, string? commit, bool hide)
     {
         var table = new Tables();
         return string.Join("\n",
             Mark,
-            $"毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: {(commit is null ? "?" : Js.Head(commit, 7))}",
+            $"毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: {(commit is null ? "?" : Js.Head(commit, 7))}",
             $"\n## 脆弱性({vulns.Count})\n",
             table.Draw(VulnHead("ファイル"), vulns, VulnRow),
             $"\n## 設定ミス(HIGH 以上、{misconf.Count})\n",
             table.Draw("| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |", misconf, m =>
                 $"| {m.Severity} | [{Cell(m.ID)}]({m.PrimaryURL ?? ""}) | {Cell(m.Title)} | {Cell(m.Target)}{(m.CauseMetadata?.StartLine is > 0 and var l ? $":{l}" : "")} |"),
-            Footer([.. vulns, .. misconf]));
+            $"\n## コードの脆弱性(Opengrep、{code.Count})\n",
+            hide ? (code.Count > 0 ? Hidden : "") : table.Draw("| 重さ | ルール | 内容 | ファイル |\n| --- | --- | --- | --- |", code, c => $"| {c.Severity} | {Rule(c)} | {Cell(c.Title)} | {Where(c)} |"),
+            $"\n## 秘密の値({secrets.Count})\n",
+            hide ? (secrets.Count > 0 ? Hidden : "") : table.Draw("| 重さ | ルール | 内容 | ファイル |\n| --- | --- | --- | --- |", secrets, s => $"| {s.Severity} | {Cell(s.ID)} | {Cell(s.Title)} | {Where(s)} |"));
     }
 
-    async Task<Issue?> FindIssue(Platform p, string repo, string title, string mark)
+    async Task<Issue?> FindIssue(Platform p, string repo, string title, string? oldTitle, string mark)
     {
         for (var page = 1; page <= 10; page++)
         {
             // type=issues は Forgejo だけが知っている(GitHub は 422 を返す)。GitHub は PR も混ざるので下で除く
             var q = p.IsForgejo ? "limit=50&type=issues" : "per_page=100";
             var list = JsonSerializer.Deserialize((await Api(p, HttpMethod.Get, $"/repos/{repo}/issues?state=open&{q}&page={page}"))!, TrivyJson.Default.ListIssue)!;
-            var hit = list.Find(i => i.PullRequest is null && i.Title == title && (i.Body?.Contains(mark, StringComparison.Ordinal) ?? false));
+            var hit = list.Find(i => i.PullRequest is null && (i.Title == title || (oldTitle is not null && i.Title == oldTitle)) && (i.Body?.Contains(mark, StringComparison.Ordinal) ?? false));
             if (hit is not null || list.Count == 0) return hit;
         }
         return null;
@@ -246,42 +410,78 @@ sealed partial class Trivy(TrivyDeps d)
     [GeneratedRegex("<!-- trivy-keys: (.*) -->")]
     private static partial Regex KeysPattern();
 
-    // issue を書き換える(0 件なら閉じる)。前の本文の鍵に無いものを Matrix の知らせに積む
-    async Task Publish(Platform p, string repo, string title, string mark, List<Finding> list, string body)
+    /// <summary>
+    /// issue を書き換え (0 件なら閉じる)、鍵の行を足す。前の本文の鍵に無いものを Matrix の知らせに積む。
+    /// hide (公開リポジトリ) のときは、新しいコードの脆弱性・秘密の値の場所 (ルールとファイル:行。値は無い) も知らせに積む。
+    /// 積みきれなかった分は鍵に入れず、次の回にまた新しいものとして送る (webhook が無ければ送る先が無いので、どれも鍵に入れない)
+    /// </summary>
+    async Task Publish(Platform p, string repo, string title, string? oldTitle, string mark, List<Finding> list, string body, bool hide = false)
     {
-        var issue = await FindIssue(p, repo, title, mark);
+        var issue = await FindIssue(p, repo, title, oldTitle, mark);
         var m = issue?.Body is { } b ? KeysPattern().Match(b) : null;
         var prev = m is { Success: true } ? m.Groups[1].Value.Split(' ').ToHashSet() : [];
         var added = list.Where(x => !prev.Contains(x.Key!)).ToList();
+        var detail = hide ? added.Where(x => x.Kind is not null).ToList() : [];
+        var later = detail.Skip(d.MatrixWebhook is null ? 0 : MaxSend).Select(x => x.Key).ToHashSet();
+        // 公開リポジトリのコードの脆弱性・秘密の値の鍵は、並び (重さ・ファイルの順) から場所が分からないよう鍵の順に並べる
+        IEnumerable<Finding> keep = list.Where(x => !later.Contains(x.Key));
+        if (hide) keep = [.. keep.Where(x => x.Kind is null), .. keep.Where(x => x.Kind is not null).OrderBy(x => x.Key, StringComparer.Ordinal)];
+        body += "\n" + Footer(keep);
+        // 前の名前の issue は名前も直す
+        var rename = issue is not null && issue.Title != title ? title : null;
         if (list.Count == 0)
         {
-            if (issue is not null) await Api(p, HttpMethod.Patch, $"/repos/{repo}/issues/{issue.Number}", JsonSerializer.Serialize(new IssueWrite(null, body, "closed"), TrivyJson.Default.IssueWrite));
+            if (issue is not null) await Api(p, HttpMethod.Patch, $"/repos/{repo}/issues/{issue.Number}", JsonSerializer.Serialize(new IssueWrite(rename, body, "closed"), TrivyJson.Default.IssueWrite));
             await d.Out.WriteLineAsync($"{repo} {title}: 0 件{(issue is not null ? "(issue を閉じた)" : "")}");
             return;
         }
         var saved = JsonSerializer.Deserialize((issue is not null
-            ? await Api(p, HttpMethod.Patch, $"/repos/{repo}/issues/{issue.Number}", JsonSerializer.Serialize(new IssueWrite(null, body, null), TrivyJson.Default.IssueWrite))
+            ? await Api(p, HttpMethod.Patch, $"/repos/{repo}/issues/{issue.Number}", JsonSerializer.Serialize(new IssueWrite(rename, body, null), TrivyJson.Default.IssueWrite))
             : await Api(p, HttpMethod.Post, $"/repos/{repo}/issues", JsonSerializer.Serialize(new IssueWrite(title, body, null), TrivyJson.Default.IssueWrite)))!, TrivyJson.Default.Issue)!;
         await d.Out.WriteLineAsync($"{repo} {title}: {list.Count} 件、新しく {added.Count} 件");
         if (added.Count > 0)
         {
             var worst = added.Select(x => x.Severity).OrderBy(SevIndex).First();
             news.Add($"{title} {repo}: 新しく {added.Count} 件(一番重いのは {worst}) {saved.HtmlUrl}");
+            foreach (var x in detail.Take(MaxSend))
+                news.Add($"  {(x.Kind == FindingKind.Secret ? "秘密の値" : "コード")} {x.Severity} {x.ID} {x.Target}{(x.Line is > 0 and var l ? $":{l}" : "")}");
+            if (later.Count > 0) news.Add($"  …ほか {later.Count} 件は次の回に送る");
         }
     }
 
     async Task One(string owner, Repo r)
     {
         var repo = r.FullName;
-        var report = await Scan(owner, repo, await IgnoreFile(owner, repo));
-        var (vulns, misconf) = Findings(report);
-        List<Finding> list = [.. vulns, .. misconf];
-        if (!r.HasIssues)
+        var src = Path.Join(d.Tmp, "src");
+        Remove(src);
+        try
         {
-            await d.Out.WriteLineAsync($"{repo}: {list.Count} 件(issue が無効なので書かない)");
-            return;
+            var commit = await Fetch(owner, r, src);
+            var report = await TrivyScan(src);
+            var code = await OpengrepScan(src);
+            var (vulns, misconf) = Findings(report);
+            // 公開リポジトリ (private が false) は issue を誰でも読める
+            var hide = !r.Private;
+            Func<string, string> key = hide ? s => Hmac(hmacKey, s) : Key;
+            var codeList = Keyed(code, key);
+            var secrets = Keyed(Secrets(report), key);
+            List<Finding> list = [.. vulns, .. misconf, .. codeList, .. secrets];
+            if (!r.HasIssues)
+            {
+                await d.Out.WriteLineAsync($"{repo}: {list.Count} 件(issue が無効なので書かない)");
+                return;
+            }
+            await Publish(PlatformOf(owner), repo, Title, OldTitle, Mark, list, Render(vulns, misconf, codeList, secrets, commit, hide), hide);
         }
-        await Publish(PlatformOf(owner), repo, Title, Mark, list, Render(vulns, misconf, report.Metadata?.Commit));
+        finally
+        {
+            Remove(src);
+        }
+    }
+
+    static void Remove(string dir)
+    {
+        if (Directory.Exists(dir)) Directory.Delete(dir, recursive: true);
     }
 
     // タグ一覧(OCI の /v2/<repo>/tags/list)。認証は 401 の WWW-Authenticate に書かれた所から匿名のトークンを取る。1 つが詰まっても全体を止めないよう 30 秒で切る
@@ -499,13 +699,17 @@ sealed partial class Trivy(TrivyDeps d)
             .. waiting.Count > 0 ? [$"最新の版で上流待ちのもの(数えない): {string.Join("、", waiting.Select(w => $"{w.Name} {w.Count} 件"))}\n"] : Array.Empty<string>(),
             .. hidden.Count > 0 ? [$"自前のイメージで上流待ちとして外したもの {hidden.Count} 件(ops/src/Ops/ImageIgnore.cs)\n"] : Array.Empty<string>(),
             vulnPart,
-            Footer(list),
         ]);
-        await Publish(PlatformOf("danything"), "danything/gitops", ImgTitle, ImgMark, list, body);
+        await Publish(PlatformOf("danything"), "danything/gitops", ImgTitle, null, ImgMark, list, body);
     }
+
+    // Job の activeDeadlineSeconds (3 時間) より前に終える。1 リポジトリは長くて 1 時間 (取得 10 分・trivy 20 分・opengrep 30 分) なので、
+    // 1.5 時間を過ぎたら残りのリポジトリは飛ばす (issue は触らない。次の回に調べる。後に動いているイメージと Matrix が続く)
+    static readonly TimeSpan Budget = TimeSpan.FromMinutes(90);
 
     public async Task RunAllAsync()
     {
+        var start = d.Time.GetUtcNow();
         foreach (var owner in (string[])["danything", "5ym", "doa"])
         {
             if (owner == "doa" ? d.ForgejoToken is null : d.GitHubToken is null)
@@ -525,6 +729,11 @@ sealed partial class Trivy(TrivyDeps d)
             }
             foreach (var r in list)
             {
+                if (d.Time.GetUtcNow() - start > Budget)
+                {
+                    await d.Err.WriteLineAsync($"{r.FullName}: 時間が足りないので飛ばした(issue は触らない)");
+                    continue;
+                }
                 try
                 {
                     await One(owner, r);
@@ -550,16 +759,41 @@ sealed partial class Trivy(TrivyDeps d)
 
         if (news.Count > 0 && d.MatrixWebhook is not null)
         {
-            try
+            foreach (var text in Messages(news))
             {
-                using var r = await Webhook.PostAsync(d.Http, d.MatrixWebhook, $"Trivy: 新しい脆弱性・設定ミス\n{string.Join("\n", news)}");
-                if (!r.IsSuccessStatusCode) await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}");
-            }
-            catch (HttpRequestException e)
-            {
-                await d.Err.WriteLineAsync($"Matrix に送れなかった: {e.Message}");
+                try
+                {
+                    using var r = await Webhook.PostAsync(d.Http, d.MatrixWebhook, text);
+                    if (!r.IsSuccessStatusCode) await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}\n{text}");
+                }
+                catch (Exception e) when (e is not OutOfMemoryException)
+                {
+                    // 公開リポジトリの場所は鍵を issue に書いた後なので、もう送り直さない。クラスタの中のログに残す
+                    await d.Err.WriteLineAsync($"Matrix に送れなかった: {e.Message}\n{text}");
+                }
             }
         }
+    }
+
+    // Matrix の 1 通 (イベントは 64 KiB まで) に収まるよう、MaxMessage 字ごとに行で分ける
+    const int MaxMessage = 16000;
+
+    internal static List<string> Messages(IEnumerable<string> lines)
+    {
+        const string head = "Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値";
+        var output = new List<string>();
+        var cur = new StringBuilder(head);
+        foreach (var l in lines)
+        {
+            if (cur.Length > head.Length && cur.Length + 1 + l.Length > MaxMessage)
+            {
+                output.Add(cur.ToString());
+                cur.Clear().Append(head).Append("(続き)");
+            }
+            cur.Append('\n').Append(l);
+        }
+        output.Add(cur.ToString());
+        return output;
     }
 }
 
@@ -577,6 +811,8 @@ sealed class TrivyDeps
     public required string? ForgejoToken { get; init; }
     public required string? MatrixWebhook { get; init; }
     public required string TrivyPath { get; init; }
+    public required string OpengrepPath { get; init; }
+    public required string RulesDir { get; init; }
     public required string Tmp { get; init; }
     public required string CacheDir { get; init; }
     public required TimeProvider Time { get; init; }
@@ -627,10 +863,12 @@ sealed record Repo(
     bool Archived,
     bool Fork,
     bool Empty,
-    [property: JsonPropertyName("has_issues")] bool HasIssues);
+    [property: JsonPropertyName("has_issues")] bool HasIssues,
+    // GitHub・Forgejo のどちらも private と default_branch を返す
+    bool Private = false,
+    [property: JsonPropertyName("default_branch")] string? DefaultBranch = null);
 
 sealed record Installation(List<Repo> Repositories);
-sealed record Contents(string Content);
 sealed record Issue(
     long Number,
     string? Title,
@@ -641,12 +879,16 @@ sealed record IssueWrite(string? Title, string Body, string? State);
 sealed record RegistryToken(string? Token, [property: JsonPropertyName("access_token")] string? AccessToken);
 sealed record TagsList(List<string>? Tags);
 
-sealed record Report(List<ReportResult>? Results, ReportMetadata? Metadata);
-sealed record ReportMetadata(string? Commit);
-sealed record ReportResult(string? Target, List<Finding>? Vulnerabilities, List<Finding>? Misconfigurations);
+sealed record Report(List<ReportResult>? Results);
+sealed record ReportResult(string? Target, List<Finding>? Vulnerabilities, List<Finding>? Misconfigurations, List<SecretHit>? Secrets);
 sealed record CauseMetadata(int? StartLine);
 
-/// <summary>Trivy の脆弱性・設定ミスの 1 件 (と、表と比べる鍵に要る分)。</summary>
+/// <summary>Trivy の秘密の値の 1 件。値 (Match・Code) は型に持たないので読まない。</summary>
+sealed record SecretHit(string? RuleID, string? Category, string? Severity, string? Title, int? StartLine);
+
+enum FindingKind { Code, Secret }
+
+/// <summary>Trivy の脆弱性・設定ミスの 1 件 (と、表と比べる鍵に要る分)。コードの脆弱性と秘密の値もこの形にする (Kind が付く)。</summary>
 sealed record Finding
 {
     public string? Severity { get; init; }
@@ -661,12 +903,20 @@ sealed record Finding
     public CauseMetadata? CauseMetadata { get; init; }
     [JsonIgnore] public string? Target { get; init; }
     [JsonIgnore] public string? Key { get; init; }
+    [JsonIgnore] public int? Line { get; init; }
+    [JsonIgnore] public FindingKind? Kind { get; init; }
 }
+
+/// <summary>Opengrep の JSON (使う分だけ。extra.lines などのコードは読まない)。</summary>
+sealed record OgReport(List<OgResult>? Results);
+sealed record OgResult([property: JsonPropertyName("check_id")] string? CheckId, string? Path, OgPosition? Start, OgExtra? Extra);
+sealed record OgPosition(int? Line);
+sealed record OgExtra(string? Message, string? Severity, OgMetadata? Metadata);
+sealed record OgMetadata(string? ShortDescription);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.SnakeCaseLower, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(List<Repo>))]
 [JsonSerializable(typeof(Installation))]
-[JsonSerializable(typeof(Contents))]
 [JsonSerializable(typeof(List<Issue>))]
 [JsonSerializable(typeof(Issue))]
 [JsonSerializable(typeof(IssueWrite))]
@@ -677,3 +927,7 @@ partial class TrivyJson : JsonSerializerContext;
 [JsonSourceGenerationOptions(PropertyNameCaseInsensitive = false)]
 [JsonSerializable(typeof(Report))]
 partial class TrivyReportJson : JsonSerializerContext;
+
+[JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase)]
+[JsonSerializable(typeof(OgReport))]
+partial class OpengrepJson : JsonSerializerContext;

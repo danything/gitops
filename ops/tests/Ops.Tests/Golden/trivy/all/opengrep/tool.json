@@ -1,0 +1,3 @@
+{"version":"2.2.0","results":[
+{"check_id":"actions-permissions-missing","path":".forgejo/workflows/build.yml","start":{"line":5},"extra":{"message":"m","severity":"ERROR","metadata":{"shortDescription":"ワークフローの一番上に permissions が無い"},"lines":"jobs:"}}
+],"errors":[]}
