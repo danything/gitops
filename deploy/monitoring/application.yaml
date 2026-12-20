@@ -1,0 +1,146 @@
+# kube-prometheus-stack(Prometheus Operator・Prometheus・Alertmanager・kube-state-metrics・node-exporter)。
+# メトリクスとアラートの土台。**段階 1: 入れて 1 週間メモリと系列の数を測るだけ。通知は送らない**(Alertmanager の受け口は全部 null)。
+# 段階 2 で Matrix の部屋 alerts(hookshot の `&slack`、../matrix/hookshot.yaml)と healthchecks.io(Watchdog)に送る。
+#
+# - **Grafana は入れない。** 見るのは Prometheus の画面だけで、外に出さない:
+#   `tools/t kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090`
+# - **保持は 30 日(上限 32GB)、取る間隔は 30 秒。** PVC は local-path(OpenEBS LVM)の 40Gi。**VolSync で取らない**
+#   (失っても 30 日分のグラフが消えるだけ。../volsync/application.yaml の一覧に足さない)
+# - **etcd・kube-scheduler・kube-controller-manager は取らない。** Talos はどれも 127.0.0.1 で聞く(etcd の metrics は
+#   `listen-metrics-urls` を machine config で足すと 2381 で出る。docs.siderolabs.com の「etcd metrics」)。machine config は触らないと決めた。
+#   kube-proxy は無い(Cilium の kubeProxyReplacement。bootstrap/cilium-values.yaml)。chart は切った部品のルールを自分で外す
+# - kube-apiserver は取るが、SLO の記録ルールとアラート(重い。1 ノードでは意味が薄い)は切る
+# - Talos の OOM コントローラの標的から外すため、全部に requests と limits を付ける(docs/decisions.md「メモリを 32GB に合わせる」)
+# - Webhook の証明書は cert-manager に任せる(chart の既定は Helm の hook の Job で caBundle を書き込み、Argo CD と噛み合わない)
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: kube-prometheus-stack
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: monitoring
+  source:
+    repoURL: https://prometheus-community.github.io/helm-charts
+    chart: kube-prometheus-stack
+    targetRevision: 96.9.1
+    helm:
+      valuesObject:
+        defaultRules:
+          rules:
+            kubeApiserverAvailability: false
+            kubeApiserverBurnrate: false
+            kubeApiserverHistogram: false
+            kubeApiserverSlos: false
+        grafana:
+          enabled: false
+        kubeEtcd:
+          enabled: false
+        kubeScheduler:
+          enabled: false
+        kubeControllerManager:
+          enabled: false
+        kubeProxy:
+          enabled: false
+        kubelet:
+          serviceMonitor:
+            # 既定は 10 秒。ほかと揃える
+            cAdvisorInterval: 30s
+        alertmanager:
+          config:
+            # 段階 1 は全部 null。段階 2 で既定の受け口を alerts の部屋にし、Watchdog を healthchecks.io に送る。info は送らない
+            route:
+              group_by: [namespace]
+              receiver: "null"
+              routes:
+                - receiver: "null"
+                  matchers:
+                    - alertname = "Watchdog"
+                - receiver: "null"
+                  matchers:
+                    - severity = "info"
+            receivers:
+              - name: "null"
+          alertmanagerSpec:
+            resources:
+              requests:
+                cpu: 10m
+                memory: 32Mi
+              limits:
+                memory: 128Mi
+        prometheusOperator:
+          admissionWebhooks:
+            certManager:
+              enabled: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          prometheusConfigReloader:
+            resources:
+              requests:
+                cpu: 10m
+                memory: 16Mi
+              limits:
+                memory: 64Mi
+        prometheus:
+          prometheusSpec:
+            scrapeInterval: 30s
+            evaluationInterval: 30s
+            retention: 30d
+            retentionSize: 32GB
+            # chart の release のラベルが無い ServiceMonitor・PrometheusRule も拾う(段階 3 で各 namespace に足す)
+            serviceMonitorSelectorNilUsesHelmValues: false
+            podMonitorSelectorNilUsesHelmValues: false
+            probeSelectorNilUsesHelmValues: false
+            ruleSelectorNilUsesHelmValues: false
+            scrapeConfigSelectorNilUsesHelmValues: false
+            storageSpec:
+              volumeClaimTemplate:
+                spec:
+                  storageClassName: local-path
+                  accessModes: [ReadWriteOnce]
+                  resources:
+                    requests:
+                      storage: 40Gi
+            # 見積もり: 系列 10 万前後で 1GiB 前後。段階 1 の 1 週間で測って直す
+            resources:
+              requests:
+                cpu: 100m
+                memory: 1536Mi
+              limits:
+                memory: 3Gi
+        kube-state-metrics:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+        prometheus-node-exporter:
+          resources:
+            requests:
+              cpu: 10m
+              memory: 32Mi
+            limits:
+              memory: 128Mi
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    # CRD より先に同期しにいくと既定の 5 回で諦める(volsync と同じ)
+    retry:
+      limit: 10
+      backoff:
+        duration: 15s
+        factor: 2
+        maxDuration: 5m
+    syncOptions:
+      # CRD が大きく(prometheuses は約 840KiB)、client-side apply の注釈の上限を超える
+      - ServerSideApply=true
