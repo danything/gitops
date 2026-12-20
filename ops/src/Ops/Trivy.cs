@@ -704,8 +704,8 @@ sealed partial class Trivy(TrivyDeps d)
     }
 
     // Job の activeDeadlineSeconds (3 時間) より前に終える。1 リポジトリは長くて 1 時間 (取得 10 分・trivy 20 分・opengrep 30 分) なので、
-    // 2 時間を過ぎたら残りのリポジトリは飛ばす (issue は触らない。次の回に調べる)
-    static readonly TimeSpan Budget = TimeSpan.FromHours(2);
+    // 1.5 時間を過ぎたら残りのリポジトリは飛ばす (issue は触らない。次の回に調べる。後に動いているイメージと Matrix が続く)
+    static readonly TimeSpan Budget = TimeSpan.FromMinutes(90);
 
     public async Task RunAllAsync()
     {
