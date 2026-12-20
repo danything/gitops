@@ -141,7 +141,12 @@ jobs:
           client-id: ${{ vars.PREVIEW_AZURE_CLIENT_ID }}
           tenant-id: ${{ vars.AZURE_TENANT_ID }}
           allow-no-subscriptions: true
-      - run: pulumi/expiry.sh
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version-file: pulumi/.bun-version
+      # 依存は無い (fetch と az だけ) ので bun install しない
+      - run: bun test expiry.test.ts && bun expiry.ts
+        working-directory: pulumi
       # 確かめられなかったことも知らせる(鍵が切れて 401 など)
       - if: failure() && github.event_name != 'pull_request'
         env:
