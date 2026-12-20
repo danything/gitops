@@ -11,6 +11,8 @@ data:
   # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
   #   OD00: 別の場所の作業用 PC。PC の mado-agent が /agent に張りに来る(v0.20 から。key_sha256 は PC で keygen した鍵の SHA-256。README.md「つなぐ先」)
   #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(v0.19 から mado が Talos API を直接読む。talosctl は使わない)
+  #   Z440(AMT): このノードの AMT。mado はこのノード(machine main。MADO_MACHINE)で動くので、中から(../mado-agent のエージェントが ME へ中継)だけ使う。
+  #     状態・再起動・SOL・IDE-R の有効化まで。電源を切る・入れる・SOL・IDE-R は別の機械の mado から外から(host)。key_sha256 は ../mado-agent/secrets.sops.yaml の鍵
   mado.json: |
     {
       "host": "md.doany.io",
@@ -28,6 +30,13 @@ data:
       },
       "targets": [
         { "name": "OD00", "type": "agent", "key_sha256": "22e48e3d07c70035dc1727124b8338e7a5d410720353a9efd8ac384e946340df" },
+        {
+          "name": "Z440(AMT)",
+          "type": "amt",
+          "host": "10.0.0.3",
+          "machine": "main",
+          "key_sha256": "b1cddf73e24462108f6246fc713094c27443282b0680be66c0ad4a99d8e46565"
+        },
         {
           "name": "Z440(Talos)",
           "type": "talos",
@@ -67,6 +76,12 @@ spec:
           type: RuntimeDefault
       containers:
         - name: mado
+          env:
+            # mado が動いている機械の名前。同じ機械の AMT は中から扱う(mado の docs/amt-local.md「担当」)
+            - name: MADO_MACHINE
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
           # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。自動更新はしない(版はここで上げる。Renovate)
           image: ghcr.io/danything/mado:v0.22.0@sha256:23b39a275af022b16c78a57883bca1b3e355df595b2ce325f9d1878d3ccdea95
           ports:

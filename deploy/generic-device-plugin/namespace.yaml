@@ -1,0 +1,9 @@
+# PSA は privileged。理由: device plugin がノードの /dev と kubelet の device-plugins を hostPath で見る。一覧と背景は bootstrap/talos.md「PSA のラベル」。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: generic-device-plugin
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

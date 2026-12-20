@@ -1,0 +1,68 @@
+# generic-device-plugin(https://github.com/squat/generic-device-plugin、Apache-2.0)。ノードの device を Pod に渡す口(resource)を作る。
+# 特権のある Pod を増やさず、使う側は resources.limits で頼むだけにする(候補の比べは mado の docs/amt-local.md)。
+#   devic.es/mei: Intel ME の MEI(/dev/mei*)。mado のエージェント(../mado-agent)が AMT を中から扱う。
+#     Arc A310 の GSC にも MEI ができるので、mei0 がどちらかは決まらない。0〜3 を 1 つの group に並べて全部渡し(無いものは optional で飛ばす)、
+#     エージェントが LME につながるものを探す
+# upstream の manifest(manifests/generic-device-plugin.yaml)と同じく、特権ではなく hostPath だけを使う
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: generic-device-plugin
+  namespace: generic-device-plugin
+  labels:
+    app.kubernetes.io/name: generic-device-plugin
+spec:
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: generic-device-plugin
+  updateStrategy:
+    type: RollingUpdate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: generic-device-plugin
+    spec:
+      automountServiceAccountToken: false
+      priorityClassName: system-node-critical
+      containers:
+        - name: generic-device-plugin
+          image: squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
+          args:
+            - --device
+            - |
+              name: mei
+              groups:
+                - paths:
+                    - path: /dev/mei0
+                      optional: true
+                    - path: /dev/mei1
+                      optional: true
+                    - path: /dev/mei2
+                      optional: true
+                    - path: /dev/mei3
+                      optional: true
+          resources:
+            requests:
+              cpu: 10m
+              memory: 10Mi
+            limits:
+              memory: 32Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - name: device-plugin
+              mountPath: /var/lib/kubelet/device-plugins
+            - name: dev
+              mountPath: /dev
+      volumes:
+        - name: device-plugin
+          hostPath:
+            path: /var/lib/kubelet/device-plugins
+        - name: dev
+          hostPath:
+            path: /dev

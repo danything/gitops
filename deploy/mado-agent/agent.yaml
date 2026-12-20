@@ -1,0 +1,77 @@
+# mado のエージェント(mado の docs/amt-local.md「中からの道」)。このノードの Intel AMT を、OS の中から ME(/dev/mei*)を通して mado に渡す。
+# AMT は OS と NIC を共用していて、同じ機械の Pod から LAN の 10.0.0.3 には届かないので(../mado/README.md)、設定と状態は中から読む。
+# 電源・BIOS・SOL・IDE-R は中からはできない(ME が出さない)。それは別の機械の mado から外から扱う。
+# エージェントは mado の /agent に張りに来るだけで、待ち受けない。名前はノードの名前(mado.json の AMT の先の machine)。
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: mado-agent
+  namespace: mado-agent
+data:
+  # md.doany.io は Pod からは AdGuard の書き換えでノードの Gateway(10.0.0.4)に入る(外の回線は通らない)
+  agent.json: |
+    { "server": "https://md.doany.io", "key_file": "/secrets/agent.key" }
+---
+apiVersion: apps/v1
+kind: DaemonSet
+metadata:
+  name: mado-agent
+  namespace: mado-agent
+  annotations:
+    # 鍵を替えたら入れ替える
+    reloader.stakater.com/auto: "true"
+spec:
+  selector:
+    matchLabels:
+      app: mado-agent
+  template:
+    metadata:
+      labels:
+        app: mado-agent
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        # /dev/mei* は root の 0600。capabilities は全部落とすので、root でもできるのは渡された device を開くことだけ
+        runAsUser: 0
+        runAsGroup: 0
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: mado-agent
+          # mado と同じイメージ(/app/mado-agent が入った版から)。版は ../mado/mado.yaml と揃える
+          image: ghcr.io/danything/mado:v0.21.0@sha256:1cf083c13927c472782731919b2944663e660f3e4fdb12b13dec4e914ed00da0
+          command: ["/app/mado-agent", "--config", "/etc/mado-agent/agent.json", "--name", "$(NODE_NAME)"]
+          env:
+            - name: NODE_NAME
+              valueFrom:
+                fieldRef:
+                  fieldPath: spec.nodeName
+          resources:
+            requests:
+              cpu: 5m
+              memory: 24Mi
+              devic.es/mei: 1
+            limits:
+              memory: 128Mi
+              devic.es/mei: 1
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: ["ALL"]
+          volumeMounts:
+            - name: config
+              mountPath: /etc/mado-agent
+              readOnly: true
+            - name: secrets
+              mountPath: /secrets
+              readOnly: true
+      volumes:
+        - name: config
+          configMap:
+            name: mado-agent
+        # agent.key(32 バイト)。mado.json の Z440(AMT) の key_sha256 はこの SHA-256
+        - name: secrets
+          secret:
+            secretName: mado-agent
+            defaultMode: 0400
