@@ -1,0 +1,6 @@
+# イメージに入れるのは global.json・Directory.Build.props・src だけ
+/tests
+/README.md
+/Ops.slnx
+**/bin/
+**/obj/

@@ -1,0 +1,14 @@
+[backup] 復元チェック FAILED ❌ (8 件)
+- ❌ x/typo-pvc: backup.doany.io/restore-check の値 "check_only" を知らない(使えるのは check-only だけ)
+- ❌ apps/broken-db: /bad.sqlite: database disk image is malformed
+- ✅ apps/data (2026-12-19: 3 ファイル 11.0 KiB, SQLite 1 本 ok)
+- ❌ apps/postgres-bad: /PG_VERSION が変: 16beta
+- ✅ apps/postgres-data (2026-12-19: 2 ファイル 8.0 KiB, postgres 16)
+- ❌ apps/postgres-empty: PG_VERSION が見つからない
+- ✅ denpa/rec (2026-12-19: check 1% ok(取り出さない))
+- ❌ denpa/rec-bad: restic check: 1 Fatal: repository contains errors
+- ❌ x/empty: 取り出したファイルが 0
+- ❌ x/fail: restic snapshots: 1 Fatal: unable to open repository at s3:<endpoint>/bucket/volsync/x/fail: / Fatal: unable to open config file: Stat: 403 Forbidden at s3:<endpoint>/bucket
+- ❌ x/nosnap: スナップショットが無い
+- ✅ x/typo-pvc (2026-12-19: 1 ファイル 0.0 KiB)
+- ✅ etcd (2026-12-19: etcd.snapshot 0.0 KiB)

@@ -1,0 +1,15 @@
+{"items":[
+{"metadata":{"namespace":"apps","name":"data"},"spec":{"sourcePVC":"data","restic":{"repository":"volsync-data"}}},
+{"metadata":{"namespace":"apps","name":"data-2"},"spec":{"sourcePVC":"data","restic":{"repository":"volsync-data"}}},
+{"metadata":{"namespace":"apps","name":"pg"},"spec":{"sourcePVC":"postgres-data","restic":{}}},
+{"metadata":{"namespace":"apps","name":"pge"},"spec":{"sourcePVC":"postgres-empty","restic":{}}},
+{"metadata":{"namespace":"apps","name":"pgb"},"spec":{"sourcePVC":"postgres-bad","restic":{}}},
+{"metadata":{"namespace":"apps","name":"broken"},"spec":{"sourcePVC":"broken-db","restic":{}}},
+{"metadata":{"namespace":"denpa","name":"rec","annotations":{"backup.doany.io/restore-check":"check-only"}},"spec":{"sourcePVC":"rec","restic":{}}},
+{"metadata":{"namespace":"denpa","name":"rec-bad","annotations":{"backup.doany.io/restore-check":"check-only"}},"spec":{"sourcePVC":"rec-bad","restic":{}}},
+{"metadata":{"namespace":"x","name":"fail"},"spec":{"sourcePVC":"fail","restic":{}}},
+{"metadata":{"namespace":"x","name":"nosnap"},"spec":{"sourcePVC":"nosnap","restic":{}}},
+{"metadata":{"namespace":"x","name":"empty"},"spec":{"sourcePVC":"empty","restic":{}}},
+{"metadata":{"namespace":"x","name":"typo","annotations":{"backup.doany.io/restore-check":"check_only"}},"spec":{"sourcePVC":"typo-pvc","restic":{}}},
+{"metadata":{"namespace":"x","name":"rsync"},"spec":{"sourcePVC":"other","rsync":{}}}
+]}

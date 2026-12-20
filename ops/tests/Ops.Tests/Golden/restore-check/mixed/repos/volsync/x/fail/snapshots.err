@@ -1,0 +1,2 @@
+Fatal: unable to open repository at s3:https://0123abcd.r2.cloudflarestorage.com/bucket/volsync/x/fail:
+{"message_type":"exit_error","code":1,"message":"Fatal: unable to open config file: Stat: 403 Forbidden at s3:https://0123abcd.r2.cloudflarestorage.com/bucket"}
