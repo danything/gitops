@@ -30,3 +30,13 @@ jobs:
       contents: write
     steps:
       - run: make
+---
+on: push
+# ok: actions-permissions-missing
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      - run: make
+permissions:
+  contents: read

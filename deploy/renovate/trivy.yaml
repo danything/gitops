@@ -19,7 +19,8 @@
 #   DB(約 2GB)は renovate-cache の /cache/trivy に置く(新しい PVC を足さない)
 # - 前の本文に無かったものが出たら、Matrix のルーム server に知らせる(renovate-secrets の trivy-matrix-webhook。無ければ知らせない)
 # - **Pod はいつも成功で終える**(失敗で CronJob が Degraded になると、Argo CD が gitops の同期を retry に入れて deploy/ の更新が止まる)。調べられなかったリポジトリの issue は触らない(誤って閉じない)。
-#   メモリの上限(4Gi)を超えるとコンテナごと止められて Pod が失敗になるので、Opengrep は並列 2・1 つのルールとファイルで 1.5 GiB までにしている。
+#   メモリの上限(4Gi)を超えるとコンテナごと止められて Pod が失敗になるので、Opengrep は並列 1・1 つのルールとファイルで 1.5 GiB まで、Trivy は GOMEMLIMIT 2GiB にしている。
+#   2 時間を過ぎたら残りのリポジトリは飛ばす(activeDeadlineSeconds の 3 時間より前に終える)。
 #   ログ: `kubectl -n renovate logs job/<名前> --all-containers`
 apiVersion: batch/v1
 kind: CronJob

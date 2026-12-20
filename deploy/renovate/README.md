@@ -74,6 +74,7 @@ GitHub の API はインストール(danything・5ym)ごとに 5000/時(REST と
 [trivy.yaml](trivy.yaml)。毎日 06:00 JST に全リポジトリを Trivy と Opengrep で調べ、リポジトリごとの issue「脆弱性と設定ミス (Trivy・Opengrep)」に書く
 (秘密とキャッシュを Renovate と分け合うのでこの namespace に置く。中身はファイルの冒頭)。
 公開リポジトリは、コードの脆弱性と秘密の値の件数だけを issue に書き、場所は Matrix のルーム `server` に知らせる。
+非公開のリポジトリを公開にするときは、先にこの issue を消す(issue の編集の履歴に、場所の表が残っているため)。
 
 Opengrep とルール(GitLab の sast-rules の MIT の分と、Actions のワークフローの自前のルール [ops/rules/](../../ops/rules/))は ops のイメージに入っている。
 版は ops/Dockerfile の `# renovate:` の次の ARG を Renovate が上げる(Opengrep はビルドで cosign の署名と照らし、sast-rules はタグの commit と照らす)。

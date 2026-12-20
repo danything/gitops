@@ -23,3 +23,5 @@ jobs:
           TITLE: ${{ github.event.pull_request.title }}
       # ok: actions-script-injection
       - run: echo "${{ github.event.pull_request.number }} ${{ github.sha }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.workflow_run.head_branch }}"

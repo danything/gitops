@@ -1,0 +1,2 @@
+out: danything/pub 脆弱性と設定ミス (Trivy・Opengrep): 32 件、新しく 32 件
+out: danything/gitops 動いているイメージの脆弱性 (Trivy): 0 件

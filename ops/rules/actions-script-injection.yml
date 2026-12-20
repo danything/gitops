@@ -24,6 +24,6 @@ rules:
           - pattern: "script: $SCRIPT"
       - metavariable-regex:
           metavariable: $SCRIPT
-          # github.event のうち人が書ける文字列(タイトル・本文・枝・ラベル・名前・メール・メッセージ)、github.head_ref、inputs
+          # github.event のうち人が書ける文字列(タイトル・本文・枝・ラベル・名前・メール・メッセージ)、github.head_ref、inputs (workflow_dispatch・workflow_call の値も、組み込む前に env に入れる)
           regex: >-
-            (?s).*?\$\{\{[^}]*(github\.event\.[\w.\[\]'"*-]*(title|body|ref|label|name|email|message|default_branch|page_name|description)\b|github\.head_ref|inputs\.)
+            (?s).*?\$\{\{[^}]*(github\.event\.[\w.\[\]'"*-]*(title|body|ref|head_branch|label|name|email|message|default_branch|page_name|description)\b|github\.head_ref|inputs\.)

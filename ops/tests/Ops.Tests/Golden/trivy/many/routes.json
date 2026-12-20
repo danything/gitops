@@ -1,0 +1,54 @@
+[
+ {
+  "method": "GET",
+  "url": "https://api.github.com/installation/repositories?per_page=100&page=1",
+  "auth": "Bearer ghs_danything",
+  "responses": [{"status": 200, "json": {"repositories": [{"full_name": "danything/pub", "archived": false, "fork": false, "empty": false, "has_issues": true, "private": false}]}}]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/installation/repositories?per_page=100&page=1",
+  "auth": "Bearer ghs_5ym",
+  "responses": [{"status": 200, "json": {"repositories": []}}]
+ },
+ {
+  "method": "GET",
+  "url": "https://fj.doany.io/api/v1/orgs/doa/repos?limit=50&page=1",
+  "responses": [{"status": 200, "json": []}]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/pub/tarball",
+  "responses": [{"status": 200, "tar": {"top": "danything-pub-3333333", "files": {"_fake/trivy.json": "trivy/empty.json", "_fake/opengrep.json": "opengrep/many.json"}}}]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/pub/issues?state=open&per_page=100&page=1",
+  "responses": [{"status": 200, "json": []}]
+ },
+ {
+  "method": "POST",
+  "url": "https://api.github.com/repos/danything/pub/issues",
+  "responses": [{"status": 201, "json": {"number": 1, "html_url": "https://github.com/danything/pub/issues/1"}}]
+ },
+ {
+  "method": "GET",
+  "url": "https://kubernetes.default.svc/apis/apps/v1/replicasets",
+  "responses": [{"status": 200, "json": {"items": []}}]
+ },
+ {
+  "method": "GET",
+  "url": "https://kubernetes.default.svc/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports",
+  "responses": [{"status": 200, "json": {"items": []}}]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/gitops/issues?state=open&per_page=100&page=1",
+  "responses": [{"status": 200, "json": []}]
+ },
+ {
+  "method": "POST",
+  "url": "https://m.doany.io/webhook/trivy",
+  "responses": [{"status": 204, "text": ""}]
+ }
+]

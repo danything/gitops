@@ -1,0 +1,17 @@
+[
+  {
+    "method": "POST",
+    "url": "https://api.github.com/repos/danything/pub/issues",
+    "body": {
+      "title": "脆弱性と設定ミス (Trivy・Opengrep)",
+      "body": "<!-- trivy-dashboard -->\n毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ?\n\n## 脆弱性(0)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n## コードの脆弱性(Opengrep の ERROR、32)\n\n公開リポジトリなので場所は書かない。新しく見つかったものは Matrix のルーム server に知らせる。\n\n## 秘密の値(0)\n\n\n\n<!-- trivy-keys: 0df036efb2 0f785f9802 23969d4aba 34af4a3bfe 3708f80fac 4175628b1e 4961873420 5905aee0dd 5bd832d19b 5f75d77d43 647dc6965a 6bf7027e20 73d58a33cd 77607ebe3a 835d618edd 837038fb6a a296b2cc3c a821e3a02d a8902b66ac a933a7ba71 ad05809439 b61795bd02 ba2c8c6881 bcadccc37f bf66f33dac c9fc5a873f d82fa562e6 e7d7620970 eb1e87114f f722d9569c -->"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://m.doany.io/webhook/trivy",
+    "body": {
+      "text": "Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値\n脆弱性と設定ミス (Trivy・Opengrep) danything/pub: 新しく 32 件(一番重いのは ERROR) https://github.com/danything/pub/issues/1\n  コード ERROR actions-script-injection .github/workflows/ci.yml:1\n  コード ERROR actions-script-injection .github/workflows/ci.yml:2\n  コード ERROR actions-script-injection .github/workflows/ci.yml:3\n  コード ERROR actions-script-injection .github/workflows/ci.yml:4\n  コード ERROR actions-script-injection .github/workflows/ci.yml:5\n  コード ERROR actions-script-injection .github/workflows/ci.yml:6\n  コード ERROR actions-script-injection .github/workflows/ci.yml:7\n  コード ERROR actions-script-injection .github/workflows/ci.yml:8\n  コード ERROR actions-script-injection .github/workflows/ci.yml:9\n  コード ERROR actions-script-injection .github/workflows/ci.yml:10\n  コード ERROR actions-script-injection .github/workflows/ci.yml:11\n  コード ERROR actions-script-injection .github/workflows/ci.yml:12\n  コード ERROR actions-script-injection .github/workflows/ci.yml:13\n  コード ERROR actions-script-injection .github/workflows/ci.yml:14\n  コード ERROR actions-script-injection .github/workflows/ci.yml:15\n  コード ERROR actions-script-injection .github/workflows/ci.yml:16\n  コード ERROR actions-script-injection .github/workflows/ci.yml:17\n  コード ERROR actions-script-injection .github/workflows/ci.yml:18\n  コード ERROR actions-script-injection .github/workflows/ci.yml:19\n  コード ERROR actions-script-injection .github/workflows/ci.yml:20\n  コード ERROR actions-script-injection .github/workflows/ci.yml:21\n  コード ERROR actions-script-injection .github/workflows/ci.yml:22\n  コード ERROR actions-script-injection .github/workflows/ci.yml:23\n  コード ERROR actions-script-injection .github/workflows/ci.yml:24\n  コード ERROR actions-script-injection .github/workflows/ci.yml:25\n  コード ERROR actions-script-injection .github/workflows/ci.yml:26\n  コード ERROR actions-script-injection .github/workflows/ci.yml:27\n  コード ERROR actions-script-injection .github/workflows/ci.yml:28\n  コード ERROR actions-script-injection .github/workflows/ci.yml:29\n  コード ERROR actions-script-injection .github/workflows/ci.yml:30\n  …ほか 2 件は次の回に送る"
+    }
+  }
+]

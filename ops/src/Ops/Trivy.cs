@@ -126,7 +126,7 @@ sealed partial class Trivy(TrivyDeps d)
     {
         var p = PlatformOf(owner);
         var path = p.IsForgejo
-            ? $"/repos/{r.FullName}/archive/{Uri.EscapeDataString(r.DefaultBranch ?? throw new InvalidOperationException("default_branch が無い"))}.tar.gz"
+            ? $"/repos/{r.FullName}/archive/{string.Join("/", (r.DefaultBranch ?? throw new InvalidOperationException("default_branch が無い")).Split("/").Select(Uri.EscapeDataString))}.tar.gz"
             : $"/repos/{r.FullName}/tarball";
         using var cts = new CancellationTokenSource(TimeSpan.FromMinutes(10));
         using var req = await Req(p, HttpMethod.Get, path);
@@ -238,7 +238,7 @@ sealed partial class Trivy(TrivyDeps d)
         args.Add(src);
         try
         {
-            await Run("trivy", d.TrivyPath, args, d.Tmp, TimeSpan.FromMinutes(20), new() { ["TRIVY_CACHE_DIR"] = d.CacheDir });
+            await Run("trivy", d.TrivyPath, args, d.Tmp, TimeSpan.FromMinutes(20), new() { ["TRIVY_CACHE_DIR"] = d.CacheDir, ["GOMEMLIMIT"] = "2GiB" });
             return JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), TrivyReportJson.Default.Report)!;
         }
         finally
@@ -248,7 +248,7 @@ sealed partial class Trivy(TrivyDeps d)
     }
 
     // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules と gitops の ops/rules) の ERROR だけ。
-    // 並列は 2 つ、1 つのルールとファイルで 1.5 GiB まで (Pod の上限 4Gi に収める。超えるとコンテナごと止められ Pod が失敗になる)
+    // 並列は 1 つ、1 つのルールとファイルで 1.5 GiB まで (Pod の上限 4Gi に収める。超えるとコンテナごと止められ Pod が失敗になる。CPU の request は 250m なので並列にしても速くならない)
     async Task<List<Finding>> OpengrepScan(string src)
     {
         var output = Path.Join(d.Tmp, "opengrep.json");
@@ -256,7 +256,7 @@ sealed partial class Trivy(TrivyDeps d)
         try
         {
             await Run("opengrep", d.OpengrepPath, ["scan", "--config", d.RulesDir, "--severity", "ERROR", "--no-rewrite-rule-ids", "--json", "--output", output, "--quiet",
-                "--jobs", "2", "--max-memory", "1536", "--timeout", "30", "."], src, TimeSpan.FromMinutes(30));
+                "--jobs", "1", "--max-memory", "1536", "--timeout", "30", "."], src, TimeSpan.FromMinutes(30));
             return Code(JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), OpengrepJson.Default.OgReport)!, RuleLinks());
         }
         finally
@@ -413,7 +413,7 @@ sealed partial class Trivy(TrivyDeps d)
     /// <summary>
     /// issue を書き換え (0 件なら閉じる)、鍵の行を足す。前の本文の鍵に無いものを Matrix の知らせに積む。
     /// hide (公開リポジトリ) のときは、新しいコードの脆弱性・秘密の値の場所 (ルールとファイル:行。値は無い) も知らせに積む。
-    /// 積みきれなかった分は鍵に入れず、次の回にまた新しいものとして送る
+    /// 積みきれなかった分は鍵に入れず、次の回にまた新しいものとして送る (webhook が無ければ送る先が無いので、どれも鍵に入れない)
     /// </summary>
     async Task Publish(Platform p, string repo, string title, string? oldTitle, string mark, List<Finding> list, string body, bool hide = false)
     {
@@ -422,8 +422,11 @@ sealed partial class Trivy(TrivyDeps d)
         var prev = m is { Success: true } ? m.Groups[1].Value.Split(' ').ToHashSet() : [];
         var added = list.Where(x => !prev.Contains(x.Key!)).ToList();
         var detail = hide ? added.Where(x => x.Kind is not null).ToList() : [];
-        var later = detail.Skip(MaxSend).Select(x => x.Key).ToHashSet();
-        body += "\n" + Footer(list.Where(x => !later.Contains(x.Key)));
+        var later = detail.Skip(d.MatrixWebhook is null ? 0 : MaxSend).Select(x => x.Key).ToHashSet();
+        // 公開リポジトリのコードの脆弱性・秘密の値の鍵は、並び (重さ・ファイルの順) から場所が分からないよう鍵の順に並べる
+        IEnumerable<Finding> keep = list.Where(x => !later.Contains(x.Key));
+        if (hide) keep = [.. keep.Where(x => x.Kind is null), .. keep.Where(x => x.Kind is not null).OrderBy(x => x.Key, StringComparer.Ordinal)];
+        body += "\n" + Footer(keep);
         // 前の名前の issue は名前も直す
         var rename = issue is not null && issue.Title != title ? title : null;
         if (list.Count == 0)
@@ -700,8 +703,13 @@ sealed partial class Trivy(TrivyDeps d)
         await Publish(PlatformOf("danything"), "danything/gitops", ImgTitle, null, ImgMark, list, body);
     }
 
+    // Job の activeDeadlineSeconds (3 時間) より前に終える。1 リポジトリは長くて 1 時間 (取得 10 分・trivy 20 分・opengrep 30 分) なので、
+    // 2 時間を過ぎたら残りのリポジトリは飛ばす (issue は触らない。次の回に調べる)
+    static readonly TimeSpan Budget = TimeSpan.FromHours(2);
+
     public async Task RunAllAsync()
     {
+        var start = d.Time.GetUtcNow();
         foreach (var owner in (string[])["danything", "5ym", "doa"])
         {
             if (owner == "doa" ? d.ForgejoToken is null : d.GitHubToken is null)
@@ -721,6 +729,11 @@ sealed partial class Trivy(TrivyDeps d)
             }
             foreach (var r in list)
             {
+                if (d.Time.GetUtcNow() - start > Budget)
+                {
+                    await d.Err.WriteLineAsync($"{r.FullName}: 時間が足りないので飛ばした(issue は触らない)");
+                    continue;
+                }
                 try
                 {
                     await One(owner, r);
@@ -751,11 +764,12 @@ sealed partial class Trivy(TrivyDeps d)
                 try
                 {
                     using var r = await Webhook.PostAsync(d.Http, d.MatrixWebhook, text);
-                    if (!r.IsSuccessStatusCode) await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}");
+                    if (!r.IsSuccessStatusCode) await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}\n{text}");
                 }
-                catch (HttpRequestException e)
+                catch (Exception e) when (e is not OutOfMemoryException)
                 {
-                    await d.Err.WriteLineAsync($"Matrix に送れなかった: {e.Message}");
+                    // 公開リポジトリの場所は鍵を issue に書いた後なので、もう送り直さない。クラスタの中のログに残す
+                    await d.Err.WriteLineAsync($"Matrix に送れなかった: {e.Message}\n{text}");
                 }
             }
         }

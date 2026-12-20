@@ -12,14 +12,12 @@ ARG COSIGN_IMAGE=ghcr.io/sigstore/cosign/cosign:v3.1.7@sha256:14c59b6bf8c81a9255
 FROM ${COSIGN_IMAGE} AS cosign
 
 # Opengrep (LGPL-2.1。コードの検査、deploy/renovate/trivy.yaml)。公式のイメージが無いので、リリースのバイナリ (静的リンク) を入れる。
-# チェックサムの代わりにリリースの cosign の署名 (GitHub Actions の keyless) と照らすので、版を上げるのは Renovate の PR の ARG だけで済む。
-# 自前のルール (rules/) の試験もここで流す (落ちるとビルドが落ちる)
+# チェックサムの代わりにリリースの cosign の署名 (GitHub Actions の keyless) と照らすので、版を上げるのは Renovate の PR の ARG だけで済む
 FROM ${SDK_IMAGE} AS opengrep
 # renovate: datasource=github-releases depName=opengrep/opengrep
 ARG OPENGREP_VERSION=v2.2.0
 ARG TARGETARCH
 COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
-COPY rules/ /rules/
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
 RUN case "$TARGETARCH" in amd64|"") a=x86 ;; arm64) a=aarch64 ;; *) echo "対応していない TARGETARCH: $TARGETARCH" >&2; exit 1 ;; esac; \
     u="https://github.com/opengrep/opengrep/releases/download/$OPENGREP_VERSION/opengrep_linux_$a"; \
@@ -29,9 +27,7 @@ RUN case "$TARGETARCH" in amd64|"") a=x86 ;; arm64) a=aarch64 ;; *) echo "対応
       --certificate-identity-regexp '^https://github\.com/opengrep/opengrep/\.github/workflows/[^@]+@refs/(heads/main|tags/v[^@]+)$' \
       --certificate-oidc-issuer https://token.actions.githubusercontent.com opengrep; \
     install -D -m 755 opengrep /out/opengrep/opengrep; \
-    HOME=/tmp /out/opengrep/opengrep test /rules; \
-    mkdir -p /out/rules/gitops /out/licenses/opengrep; \
-    find /rules -maxdepth 1 -name '*.yml' ! -name '*.test.yml' -exec cp -t /out/rules/gitops {} +; \
+    mkdir -p /out/licenses/opengrep; \
     curl -fsSLo /out/licenses/opengrep/LICENSE "https://raw.githubusercontent.com/opengrep/opengrep/$OPENGREP_VERSION/LICENSE"; \
     echo "手を入れていない Opengrep $OPENGREP_VERSION のリリースのバイナリ。ソース: https://github.com/opengrep/opengrep/tree/$OPENGREP_VERSION" > /out/licenses/opengrep/SOURCE
 
@@ -49,6 +45,27 @@ RUN git clone -q --depth 1 --branch "$SAST_RULES_VERSION" https://gitlab.com/git
     for l in c csharp go java javascript python scala; do find "$l" -name '*.yml' -exec cp --parents -t /out/rules/sast-rules {} +; done; \
     echo "$SAST_RULES_COMMIT" > /out/rules/sast-rules/COMMIT; \
     cp LICENSE /out/licenses/sast-rules/
+
+# 入れるルールを確かめる (落ちるとビルドが落ちる。Renovate の PR も)。自前のルール (rules/) の opengrep test と、
+# ルール全部を ops trivy と同じ引数で読み、.github・.forgejo のワークフローと action.yml に自前のルールが当たること
+FROM ${SDK_IMAGE} AS rules
+COPY --from=opengrep /out/opengrep/opengrep /usr/local/bin/opengrep
+COPY --from=sast-rules /out/rules /out/rules
+COPY rules/ /src/
+SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
+RUN export HOME=/tmp; \
+    opengrep test /src; \
+    mkdir -p /out/rules/gitops; \
+    find /src -maxdepth 1 -name '*.yml' ! -name '*.test.yml' -exec cp -t /out/rules/gitops {} +; \
+    t=/tmp/repo; mkdir -p "$t/.github/workflows" "$t/.forgejo/workflows"; \
+    printf 'on: issues\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: echo "${{ github.event.issue.title }}"\n' > "$t/.github/workflows/a.yml"; \
+    printf 'on:\n  pull_request_target:\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v6\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n' > "$t/.forgejo/workflows/b.yml"; \
+    printf 'runs:\n  using: composite\n  steps:\n    - run: echo ${{ github.head_ref }}\n      shell: bash\n' > "$t/action.yml"; \
+    cd "$t"; \
+    opengrep scan --config /out/rules --severity ERROR --no-rewrite-rule-ids --json --output /tmp/o.json --quiet --jobs 1 --timeout 30 .; \
+    got=$(grep -o '"check_id":"[^"]*","path":"[^"]*"' /tmp/o.json | sort | tr '\n' ' '); \
+    want='"check_id":"actions-permissions-missing","path":".github/workflows/a.yml" "check_id":"actions-pull-request-target-checkout","path":".forgejo/workflows/b.yml" "check_id":"actions-script-injection","path":".github/workflows/a.yml" "check_id":"actions-script-injection","path":"action.yml" '; \
+    [ "$got" = "$want" ] || { echo "ルールの当たり方が違う: $got" >&2; exit 1; }
 
 # AOT は動かす CPU と同じ CPU で組む。CI は amd64 だけ
 FROM ${SDK_IMAGE} AS build
@@ -77,8 +94,7 @@ ADD --chmod=644 --checksum=sha256:5a1ab2f670f86dd2f8d42e40a8459cc278ca6d5225a7e2
 # restic と trivy は initContainer が /tools に写す (マニフェスト)。Opengrep は大きく (約 160 MB) 変わりにくいので、ノードのキャッシュに残るよう先の層に置く
 FROM ${RUNTIME_IMAGE}
 COPY --from=opengrep /out/opengrep /opt/opengrep
-COPY --from=opengrep /out/rules /opt/rules
-COPY --from=sast-rules /out/rules /opt/rules
+COPY --from=rules /out/rules /opt/rules
 COPY --from=build /out/app /app
 COPY --from=build /out/licenses /app/licenses
 COPY --from=opengrep /out/licenses /app/licenses
