@@ -13,8 +13,8 @@
 - [ ] **32GB に合わせた bootstrap の値と kubelet の予約・追い出しを当てる**(`bootstrap/apply.sh --mode=no-reboot` → `talosctl upgrade-k8s`。[docs/decisions.md](docs/decisions.md)「メモリを 32GB に合わせる」)。
   そのあと、まだ BestEffort のアプリ(adguardhome・auth・netbird など)にも requests と limits を足す
 - [ ] **メトリクスとアラート**(kube-prometheus-stack、[deploy/monitoring/](deploy/monitoring/application.yaml))。
-  段階 1(2026-12-20): 入れて 1 週間、メモリと系列の数を測る。通知は送らない。
-  段階 2: Alertmanager を Matrix の部屋 alerts(hookshot の `&slack`)へ、Watchdog を healthchecks.io へ、毎日の「無事」の 1 通。
+  段階 1(2026-12-20): 入れて 1 週間、メモリと系列の数を測る。
+  段階 2(2026-12-20): Alertmanager を Matrix の部屋 alerts(hookshot の `&slack`)へ。Watchdog で毎日の「無事」の 1 通。外からの監視は UptimeFlare(別)。
   段階 3: cert-manager・VolSync・lvm-localpv の ServiceMonitor、自作のルール(VG の空き・PSI・OOMKilled・CronJob・VolSync の最終成功)、blackbox。
   段階 4: ops の notify を消す
 - [ ] (いつか)小さいサーバ(Talos)に NetBird の入口を任せる。ノードが止まっていても外から AMT に届くようになる
