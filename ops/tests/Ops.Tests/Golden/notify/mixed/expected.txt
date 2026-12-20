@@ -1,0 +1,15 @@
+[backup] FAILED ❌
+**1 件に trigger.manual が残っていて、schedule が効かない**(kubectl patch で /spec/trigger/manual を消す)
+- apps/manual (backup-all-1)
+**一度も取れていない ReplicationSource**
+- apps/never
+**3 件が 26 時間 (注釈があればその時間) 以上取れていない**
+- denpa/rec2 (193 時間前)
+- apps/stale (51 時間前)
+- x/bad-ann (27 時間前)
+**最後の回が失敗した ReplicationSource**
+- x/failed: Failed Fatal: unable to open config file: Stat: 403 Forbidden <url> and more text after the url that goes on and on and on to e
+- x/failed-nolog: ?
+**etcd-snapshot が 26 時間以上成功していない** (最後の成功: 27 時間前)
+**最後の回が成功していない CronJob**
+- restore-check (2026-12-01T06:00:00Z の回)

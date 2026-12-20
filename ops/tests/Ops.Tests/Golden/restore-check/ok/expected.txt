@@ -1,0 +1,3 @@
+[backup] 復元チェック OK ✅ (2 件すべて戻せる)
+- ✅ apps/one (2026-12-19: 1 ファイル 2.0 KiB)
+- ✅ etcd (2026-12-19: etcd.snapshot 0.0 KiB)

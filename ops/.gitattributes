@@ -1,0 +1,3 @@
+# golden はバイトのまま比べる (改行を変えない)
+tests/Ops.Tests/Golden/** -text
+tests/golden-gen/*.sh text eol=lf

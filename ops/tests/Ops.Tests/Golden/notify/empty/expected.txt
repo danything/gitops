@@ -1,0 +1,3 @@
+[backup] FAILED ❌
+**ReplicationSource が 1 つも無い**
+**CronJob etcd-snapshot が無い**

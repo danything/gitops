@@ -1,0 +1,15 @@
+<Project Sdk="MSTest.Sdk">
+  <!-- MSTest.Sdk の版は global.json の msbuild-sdks。dotnet run で動かす -->
+  <PropertyGroup>
+    <IsPackable>false</IsPackable>
+    <RootNamespace>Ops.Tests</RootNamespace>
+    <MSTestAnalysisMode>All</MSTestAnalysisMode>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../../src/Ops/Ops.csproj" />
+  </ItemGroup>
+  <ItemGroup>
+    <None Include="Golden/**" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../golden-gen/fake-restic.sh" Link="Golden/fake-restic.sh" CopyToOutputDirectory="PreserveNewest" />
+  </ItemGroup>
+</Project>

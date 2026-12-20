@@ -1,0 +1,2 @@
+[backup] 復元チェック FAILED ❌ (1 件)
+- ❌ 途中で止まった: replicationsources: 403 forbidden

@@ -1,0 +1,69 @@
+# ops/(運用の道具、.NET)。PR では整形・ビルド・テストとイメージのビルド、main に入ったらイメージを
+# ghcr.io/danything/gitops-ops に置く(タグは latest とコミットの sha。マニフェストは latest の digest で固定し Renovate が上げる)
+name: ops
+
+on:
+  pull_request:
+    paths: &paths
+      - ops/**
+      - .github/workflows/ops.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: ops
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: ops/global.json
+      - run: dotnet restore Ops.slnx
+      - run: dotnet format Ops.slnx --verify-no-changes --no-restore
+      # 警告もエラー (Directory.Build.props)
+      - run: dotnet build Ops.slnx --no-restore
+      - run: dotnet run --project tests/Ops.Tests --no-build
+
+  # PR はビルドだけ (Native AOT の publish。トリムと AOT の警告もエラー)、main は置く
+  image:
+    runs-on: ubuntu-latest
+    # 手で回すのは main だけ (レビューしていないコードのイメージを置かない)
+    if: github.event_name == 'pull_request' || github.ref == 'refs/heads/main'
+    permissions:
+      contents: read
+      packages: write
+    concurrency:
+      group: ops-image-${{ github.event_name }}-${{ github.ref }}
+      cancel-in-progress: true
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: docker/setup-buildx-action@v4
+      - if: github.event_name != 'pull_request'
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+      - uses: docker/build-push-action@v7
+        with:
+          context: ops
+          push: ${{ github.event_name != 'pull_request' }}
+          tags: |
+            ghcr.io/danything/gitops-ops:latest
+            ghcr.io/danything/gitops-ops:${{ github.sha }}
+          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
+          cache-from: type=gha,scope=ops
+          cache-to: type=gha,scope=ops,mode=max

@@ -1,0 +1,5 @@
+{"items":[
+{"metadata":{"name":"etcd-snapshot"},"status":{"lastScheduleTime":"2026-12-20T17:30:00Z","lastSuccessfulTime":"2026-12-19T17:43:00Z"}},
+{"metadata":{"name":"restore-check"},"status":{"lastScheduleTime":"2026-12-01T06:00:00Z","lastSuccessfulTime":"2026-11-01T06:03:00Z"}},
+{"metadata":{"name":"notify"},"status":{"lastScheduleTime":"2026-12-20T21:00:00Z","lastSuccessfulTime":"2026-12-19T21:00:05Z","active":[{"name":"notify-1"}]}}
+]}

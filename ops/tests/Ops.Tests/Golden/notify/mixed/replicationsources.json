@@ -1,0 +1,12 @@
+{"items":[
+{"metadata":{"namespace":"apps","name":"ok"},"spec":{},"status":{"lastSyncTime":"2026-12-20T18:10:00Z","latestMoverStatus":{"result":"Successful","logs":"done"}}},
+{"metadata":{"namespace":"apps","name":"paused"},"spec":{"paused":true},"status":{"lastSyncTime":"2026-11-01T18:10:00Z"}},
+{"metadata":{"namespace":"apps","name":"manual"},"spec":{"trigger":{"manual":"backup-all-1"}},"status":{"lastSyncTime":"2026-12-20T18:20:00Z","latestMoverStatus":{"result":"Successful"}}},
+{"metadata":{"namespace":"apps","name":"never"},"spec":{}},
+{"metadata":{"namespace":"apps","name":"stale"},"spec":{},"status":{"lastSyncTime":"2026-12-18T18:00:00Z","latestMoverStatus":{"result":"Successful"}}},
+{"metadata":{"namespace":"denpa","name":"rec","annotations":{"backup.doany.io/max-age-hours":"192"}},"spec":{},"status":{"lastSyncTime":"2026-12-14T19:00:00Z"}},
+{"metadata":{"namespace":"denpa","name":"rec2","annotations":{"backup.doany.io/max-age-hours":"168"}},"spec":{},"status":{"lastSyncTime":"2026-12-12T20:30:00Z"}},
+{"metadata":{"namespace":"x","name":"bad-ann","annotations":{"backup.doany.io/max-age-hours":"abc"}},"spec":{},"status":{"lastSyncTime":"2026-12-19T18:00:00Z"}},
+{"metadata":{"namespace":"x","name":"failed"},"spec":{},"status":{"lastSyncTime":"2026-12-20T18:30:00Z","latestMoverStatus":{"result":"Failed","logs":"open repository\nFatal: unable to open config file: Stat: 403 Forbidden s3:https://0123abcd.r2.cloudflarestorage.com/bucket/volsync/x/failed and more text after the url that goes on and on and on to exceed the limit of one hundred twenty characters for sure\n"}}},
+{"metadata":{"namespace":"x","name":"failed-nolog"},"spec":{},"status":{"lastSyncTime":"2026-12-20T18:40:00Z","latestMoverStatus":{"logs":""}}}
+]}

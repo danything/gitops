@@ -1,0 +1,2 @@
+[backup] FAILED ❌
+**途中で止まった**: /apis/volsync.backube/v1alpha1/replicationsources: 403 replicationsources.volsync.backube is forbidden: User "system:serviceaccount:backup:backup-reader" cannot list resource; see <url> for details
