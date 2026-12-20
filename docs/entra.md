@@ -15,7 +15,8 @@
 | --- | --- |
 | oauth2-proxy(`auth` / `auth-sub`) | `OAUTH2_PROXY_OIDC_GROUPS_CLAIM=roles`、`ALLOWED_GROUPS=admin`(ロールも `groups` として扱う) |
 | Argo CD | `scopes: '[roles, email]'`、`policy.csv` に `g, admin, role:admin` |
-| denpa・yosegaki | `roles`(`src/lib/server/oidc.ts`) |
+| denpa | `roles`(`src/lib/server/oidc.ts`) |
+| ブログのコメント(danything/site) | `roles`(`OIDC_ADMIN_GROUPS=admin`。`src/Doany/Comments/Oidc.cs`) |
 
 ## 共用のシークレットを替える
 
@@ -41,7 +42,7 @@
 
 | 種類 | ゲスト | 決めているところ |
 | --- | --- | --- |
-| Matrix・Element、Forgejo(チーム members)、denpa・ashi・yosegaki など | 入れる・使える | 割り当て必須が `false`。初回のログインでアカウントが自動で作られる |
+| Matrix・Element、Forgejo(チーム members)、denpa・ashi・ブログのコメントなど | 入れる・使える | 割り当て必須が `false`。初回のログインでアカウントが自動で作られる |
 | NetBird(VPN) | 入れる・家の LAN に届く | 方針が All の組(pulumi/netbird.ts) |
 | Argo CD・Kubernetes(Headlamp)・Hubble | 見るだけ | Argo CD は `policy.default: role:readonly`、Kubernetes は `entra:viewer`、Hubble は前段でロールを見ない |
 | AdGuard Home・`*.s.doany.io` | 入れない | 前段(oauth2-proxy)やアプリが `admin` のロールを求める |

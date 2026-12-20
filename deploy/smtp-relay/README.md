@@ -28,10 +28,10 @@ SMTP AUTH をやめて **Graph の `sendMail`** で送る。OAuth を話せな�
 | ホスト・ポート | `smtp-relay.smtp-relay.svc` / `587` |
 | TLS | なし(STARTTLS もしない。todoroku は `SMTP_STARTTLS=false`) |
 | ユーザー名 | `22ac977d-b140-4dc8-8150-90d645d3475b@fd45a316-97cc-4480-8da8-487109403520` |
-| パスワード | 送る側のリポジトリの `deploy/secrets.sops.yaml`(todoroku は `todoroku-smtp` の `SMTP_PASSWORD`、yosegaki は `yosegaki-secrets` の `smtp-password`) |
+| パスワード | 送る側のリポジトリの `deploy/secrets.sops.yaml`(todoroku は `todoroku-smtp` の `SMTP_PASSWORD`、ブログのコメント (danything/site) は `corp-secrets` の `smtp-password`。yosegaki は `yosegaki-secrets` の `smtp-password` だった) |
 | 差出人 | `info@doany.io`(ほかのアドレスは Exchange が拒む) |
 
-使っているのは yosegaki(blog のリポジトリ)と todoroku(Forgejo の doa/todoroku)と Twenty(deploy/twenty。`twenty` の `smtp-password`)と Rallly(deploy/rallly。`rallly` の `smtp-password`)。Infisical も使っていた(2026-11-02 にやめた)。
+使っているのはブログのコメント(danything/site の corp。2026-12-20 に yosegaki(blog のリポジトリ)から移った。blog は yosegaki を外すまで残す)と todoroku(Forgejo の doa/todoroku)と Twenty(deploy/twenty。`twenty` の `smtp-password`)と Rallly(deploy/rallly。`rallly` の `smtp-password`)。Infisical も使っていた(2026-11-02 にやめた)。
 **送る側を足すときは network-policy.yaml にその namespace を足す。**
 
 ## Entra のアプリと Exchange の絞り込み(1 回だけ。済み)
