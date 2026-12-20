@@ -4,6 +4,10 @@ Renovate を CronJob で回す(GitHub Actions の schedule は遅れ、飛ばさ
 GitHub の `danything` と `5ym`、Forgejo(fj.doany.io)の `doa` の全リポジトリ。
 設定は各リポジトリの `renovate.json`(共通は `github>5ym/repo-config`)。
 
+> **移行中 (2026-12-20)**: 定期の回は operator ([application.yaml](application.yaml)・[operator.yaml](operator.yaml)) に移し、
+> CronJob `renovate` は止めてある。webhook はまだ下の `renovate-hook`。operator で回るのを確かめたら、CronJob と hook を消し、
+> `rv.doany.io` を operator に向ける。operator の Job は `tools/t kubectl -n renovate get renovatejobs,jobs`。
+
 回し方は 2 つ:
 
 - **定期**: CronJob `renovate` が 5 分おき(毎時 2・7・12…分。前の回が終わっていなければ飛ばす)に Job を 1 つ作り、
@@ -62,6 +66,7 @@ GitHub の API はインストール(danything・5ym)ごとに 5000/時(REST と
 | キー | 中身 | 使う Pod |
 | --- | --- | --- |
 | `github-app-private-key` | GitHub App `doa-renovate` の秘密鍵(PEM をそのまま)。App の設定画面の Private keys で作る | danything・5ym・trivy |
+| `github-app-id` | GitHub App `doa-renovate` の client ID(秘密ではない。operator の GitHubAppInstallationSet が鍵と同じ Secret から読む) | operator |
 | `forgejo-token` | Forgejo のユーザー `renovate` のトークン(チーム `bots` = 全リポジトリに書き込み) | forgejo・trivy |
 | `github-com-token` | 任意。権限なしの GitHub のトークン。github.com のリリースノートやタグを読むときの回数制限(匿名 60 回/時)よけ | forgejo |
 | `github-webhook-secret` | GitHub App の webhook の secret(`openssl rand -hex 32`) | renovate-hook |
