@@ -12,6 +12,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["ac.doany.io", "/auth/callback", "Argo CD"],
   ["ah.doany.io", "/oauth2/callback", "AdGuard Home の前段(oauth2-proxy)"],
   ["as.doany.io", "/auth/callback", "ashi"],
+  ["doany.io", "/blog/comments/callback", "ブログのコメントの管理者 (danything/site)"],
   ["dp.doany.io", "/login/callback", "denpa"],
   ["fj.doany.io", "/user/oauth2/entra/callback", "Forgejo"],
   ["h.doany.io", "/oidc-callback", "Headlamp"],
@@ -22,7 +23,6 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["nb.doany.io", "/oauth2/logout/callback", "NetBird(ログアウト)"],
   ["ry.doany.io", "/api/auth/callback/microsoft-entra-id", "Rallly(deploy/rallly/)"],
   ["s.doany.io", "/auth/callback", "sonae(地震情報。danything/sonae)"],
-  ["yk.doany.io", "/admin/callback", "yosegaki の管理画面"],
 ];
 
 new azuread.ApplicationRedirectUris(
