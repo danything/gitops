@@ -1,0 +1,458 @@
+[
+ {
+  "method": "GET",
+  "url": "https://api.github.com/installation/repositories?per_page=100&page=1",
+  "auth": "Bearer ghs_danything",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "repositories": [
+      {
+       "full_name": "danything/app",
+       "archived": false,
+       "fork": false,
+       "empty": false,
+       "has_issues": true
+      },
+      {
+       "full_name": "danything/quiet",
+       "archived": false,
+       "fork": false,
+       "empty": false,
+       "has_issues": true
+      },
+      {
+       "full_name": "danything/noissues",
+       "archived": false,
+       "fork": false,
+       "empty": false,
+       "has_issues": false
+      },
+      {
+       "full_name": "danything/broken",
+       "archived": false,
+       "fork": false,
+       "empty": false,
+       "has_issues": true
+      },
+      {
+       "full_name": "danything/old",
+       "archived": true,
+       "fork": false,
+       "empty": false,
+       "has_issues": true
+      }
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/installation/repositories?per_page=100&page=1",
+  "auth": "Bearer ghs_5ym",
+  "responses": [
+   {
+    "status": 500,
+    "text": "boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom "
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/app/contents/.trivyignore.yaml",
+  "responses": [
+   {
+    "status": 404,
+    "text": "{}"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/app/issues?state=open&per_page=100&page=1",
+  "responses": [
+   {
+    "status": 200,
+    "json": [
+     {
+      "number": 7,
+      "title": "脆弱性と設定ミス (Trivy)",
+      "body": "<!-- trivy-dashboard -->",
+      "pull_request": {
+       "url": "x"
+      }
+     },
+     {
+      "number": 8,
+      "title": "other",
+      "body": null
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/app/issues?state=open&per_page=100&page=2",
+  "responses": [
+   {
+    "status": 200,
+    "json": []
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "url": "https://api.github.com/repos/danything/app/issues",
+  "responses": [
+   {
+    "status": 201,
+    "json": {
+     "number": 9,
+     "html_url": "https://github.com/danything/app/issues/9"
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/quiet/contents/.trivyignore.yaml",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "content": "dnVsbmVyYWJp\nbGl0aWVzOgogIC0gaWQ6IENWRS0yMDI2LTAK"
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/quiet/issues?state=open&per_page=100&page=1",
+  "responses": [
+   {
+    "status": 200,
+    "json": [
+     {
+      "number": 3,
+      "title": "脆弱性と設定ミス (Trivy)",
+      "body": "<!-- trivy-dashboard -->\n<!-- trivy-keys: aaa -->",
+      "html_url": "https://github.com/danything/quiet/issues/3"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "url": "https://api.github.com/repos/danything/quiet/issues/3",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "number": 3
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/noissues/contents/.trivyignore.yaml",
+  "responses": [
+   {
+    "status": 404,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/broken/contents/.trivyignore.yaml",
+  "responses": [
+   {
+    "status": 404,
+    "text": ""
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://fj.doany.io/api/v1/orgs/doa/repos?limit=50&page=1",
+  "responses": [
+   {
+    "status": 200,
+    "json": [
+     {
+      "full_name": "doa/tool",
+      "archived": false,
+      "fork": false,
+      "empty": false,
+      "has_issues": true
+     },
+     {
+      "full_name": "doa/blank",
+      "archived": false,
+      "fork": false,
+      "empty": true,
+      "has_issues": true
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://fj.doany.io/api/v1/repos/doa/tool/contents/.trivyignore.yaml",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "content": "dnVsbmVyYWJp\nbGl0aWVzOgogIC0gaWQ6IENWRS0yMDI2LTAK"
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://fj.doany.io/api/v1/repos/doa/tool/issues?state=open&limit=50&type=issues&page=1",
+  "responses": [
+   {
+    "status": 200,
+    "json": [
+     {
+      "number": 2,
+      "title": "脆弱性と設定ミス (Trivy)",
+      "body": "<!-- trivy-dashboard -->\nold\n<!-- trivy-keys: 00a09e7de2 zzz -->",
+      "html_url": "https://fj.doany.io/doa/tool/issues/2"
+     }
+    ]
+   }
+  ]
+ },
+ {
+  "method": "PATCH",
+  "url": "https://fj.doany.io/api/v1/repos/doa/tool/issues/2",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "number": 2,
+     "html_url": "https://fj.doany.io/doa/tool/issues/2"
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://kubernetes.default.svc/apis/apps/v1/replicasets",
+  "responses": [
+   {
+    "status": 200,
+    "file": "replicasets.json"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://kubernetes.default.svc/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports",
+  "responses": [
+   {
+    "status": 200,
+    "file": "vulnerabilityreports.json"
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://registry-1.docker.io/v2/library/nginx/tags/list?n=1000",
+  "responses": [
+   {
+    "status": 401,
+    "text": "",
+    "headers": {
+     "www-authenticate": "Bearer realm=\"https://auth.docker.io/token\",service=\"registry.docker.io\",scope=\"repository:library/nginx:pull\""
+    }
+   },
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "1.27.3",
+      "1.27.4"
+     ]
+    },
+    "headers": {
+     "link": "</v2/library/nginx/tags/list?last=1.27.4&n=1000>; rel=\"next\""
+    }
+   },
+   {
+    "status": 401,
+    "text": "",
+    "headers": {
+     "www-authenticate": "Bearer realm=\"https://auth.docker.io/token\",service=\"registry.docker.io\",scope=\"repository:library/nginx:pull\""
+    }
+   },
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "1.27.3",
+      "1.27.4"
+     ]
+    },
+    "headers": {
+     "link": "</v2/library/nginx/tags/list?last=1.27.4&n=1000>; rel=\"next\""
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://auth.docker.io/token?service=registry.docker.io&scope=repository%3Alibrary%2Fnginx%3Apull",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "token": "t1"
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://registry-1.docker.io/v2/library/nginx/tags/list?last=1.27.4&n=1000",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "1.28.0",
+      "2.0.0",
+      "1.27.3-alpine",
+      "latest"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://quay.io/v2/cilium/cilium-envoy/tags/list?n=1000",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359",
+      "v1.40.0-1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://registry.k8s.io/v2/coredns/coredns/tags/list?n=1000",
+  "responses": [
+   {
+    "status": 503,
+    "text": "busy"
+   },
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "v1.12.0",
+      "v1.12.1"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://registry-1.docker.io/v2/library/redis/tags/list?n=1000",
+  "responses": [
+   {
+    "status": 401,
+    "text": "",
+    "headers": {
+     "www-authenticate": "Bearer realm=\"https://auth.docker.io/token\",service=\"registry.docker.io\""
+    }
+   },
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "7.4.1",
+      "7.4.0",
+      "8.0.0"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://auth.docker.io/token?service=registry.docker.io&scope=repository%3Alibrary%2Fredis%3Apull",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "access_token": "t2"
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://docker.io/v2/library/alpine/tags/list?n=1000",
+  "responses": [
+   {
+    "status": 200,
+    "json": {
+     "tags": [
+      "3.20",
+      "3.21",
+      "3.22"
+     ]
+    }
+   }
+  ]
+ },
+ {
+  "method": "GET",
+  "url": "https://api.github.com/repos/danything/gitops/issues?state=open&per_page=100&page=1",
+  "responses": [
+   {
+    "status": 200,
+    "json": []
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "url": "https://api.github.com/repos/danything/gitops/issues",
+  "responses": [
+   {
+    "status": 201,
+    "json": {
+     "number": 100,
+     "html_url": "https://github.com/danything/gitops/issues/100"
+    }
+   }
+  ]
+ },
+ {
+  "method": "POST",
+  "url": "https://m.doany.io/webhook/trivy",
+  "responses": [
+   {
+    "status": 200,
+    "text": "ok"
+   }
+  ]
+ }
+]

@@ -1,0 +1,25 @@
+github 署名が合わない
+github push  danything/app 5ym → push
+github push  danything/app 5ym → 拾わない
+github push  danything/app doa-renovate[bot] → 拾わない
+github pull_request closed 5ym/x 5ym → merged
+github pull_request closed 5ym/y  → 拾わない
+github pull_request edited DANYTHING/app2  → pr-checkbox
+github pull_request edited danything/app3  → 拾わない
+github pull_request opened danything/app  → 拾わない
+github issues edited danything/app  → dashboard
+github issues edited danything/app  → 拾わない
+github push  other/x  → 拾わない
+github push    → 拾わない
+forgejo push  doa/tool doa-user → push
+forgejo issues edited doa/tool  → dashboard
+forgejo 署名が合わない
+forgejo null  doa/tool  → 拾わない
+forgejo push  doa/tool renovate → 拾わない
+--- まとめた後 (並びは問わない) ---
+DRY_RUN: Job を作るところ 5ym 5ym/x
+DRY_RUN: Job を作るところ danything danything/app,DANYTHING/app2
+DRY_RUN: Job を作るところ doa doa/tool
+Job dry-5ym を作った: 5ym/x
+Job dry-danything を作った: danything/app,DANYTHING/app2
+Job dry-doa を作った: doa/tool

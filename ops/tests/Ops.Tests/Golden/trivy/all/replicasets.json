@@ -1,0 +1,1 @@
+{"items":[{"metadata":{"namespace":"web","name":"web-1"},"spec":{"replicas":1}},{"metadata":{"namespace":"web","name":"web-old"},"spec":{"replicas":0}},{"metadata":{"namespace":"web","name":"web-2"},"spec":{"replicas":2}}]}

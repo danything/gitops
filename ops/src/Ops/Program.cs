@@ -5,12 +5,14 @@ return args.FirstOrDefault() switch
 {
     "notify" => await Notify.RunAsync(),
     "restore-check" => await RestoreCheck.RunAsync(),
+    "trivy" => await Trivy.RunAsync(),
+    "hook" => await Hook.RunAsync(),
     _ => Usage(),
 };
 
 static int Usage()
 {
-    Console.Error.WriteLine("使い方: ops <notify|restore-check>");
+    Console.Error.WriteLine("使い方: ops <notify|restore-check|trivy|hook>");
     return 2;
 }
 

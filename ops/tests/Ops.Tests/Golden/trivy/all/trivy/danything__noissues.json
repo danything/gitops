@@ -1,0 +1,1 @@
+{"Results":[{"Target":"go.sum","Vulnerabilities":[{"VulnerabilityID":"CVE-2026-9","PkgName":"x/net","InstalledVersion":"0.1","FixedVersion":"0.2","Severity":"HIGH"}]}]}
