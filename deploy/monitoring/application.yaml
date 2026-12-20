@@ -89,7 +89,7 @@ spec:
                       text: |-
                         {{ if eq .Status "firing" }}🔥{{ else }}✅ 直った:{{ end }} **{{ .CommonLabels.alertname }}**{{ with .CommonLabels.namespace }} ({{ . }}){{ end }}
                         {{ range .Alerts }}
-                        - {{ or .Annotations.summary .Annotations.description }}{{ with .Labels.pod }} `{{ . }}`{{ end }}{{ with .Labels.job_name }} `{{ . }}`{{ end }}
+                        - {{ if eq .Status "resolved" }}✅ {{ end }}{{ or .Annotations.summary .Annotations.description }}{{ with .Labels.pod }} `{{ . }}`{{ end }}{{ with .Labels.job_name }} `{{ . }}`{{ end }}
                         {{- end }}
               - name: watchdog
                 webhook_configs:
