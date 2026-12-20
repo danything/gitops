@@ -26,7 +26,6 @@ const workerConfig: WorkerConfig = {
     // 公開のサイト
     http('site', 'doany.io', 'https://doany.io/healthz', 'ok'),
     http('blog', 'doany.io/blog/', 'https://doany.io/blog/'),
-    http('yk', 'yosegaki (yk)', 'https://yk.doany.io/'),
     http('mta-sts', 'MTA-STS', 'https://mta-sts.doany.io/.well-known/mta-sts.txt', 'STSv1'),
     // 入口と SSO
     http('a', 'auth (a)', 'https://a.doany.io/ping', 'OK'),
