@@ -2,8 +2,8 @@
 # メトリクスとアラートの土台。通知は Matrix の部屋 alerts(hookshot の `&slack`、../matrix/hookshot.yaml)へ。
 # 外からの監視(クラスタごと止まったとき)は別に UptimeFlare で見る。
 #
-# - **Grafana は入れない。** 見るのは Prometheus の画面だけで、外に出さない:
-#   `tools/t --admin kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090`。
+# - **Grafana は入れない。** 見るのは Prometheus と Alertmanager の画面だけ。`ps.doany.io`・`am.doany.io` で、
+#   SSO(oauth2-proxy、Entra のロール admin だけ)の後ろに置く(../auth/prometheus-proxy.yaml・alertmanager-proxy.yaml)。
 #   読みだけの tools/t からは API を apiserver の proxy で読む(readonly-proxy.yaml)
 # - **保持は 30 日(上限 34GB = PVC の約 8 割)、取る間隔は 30 秒。** PVC は local-path(OpenEBS LVM)の 40Gi。**VolSync で取らない**
 #   (失っても 30 日分のグラフが消えるだけ。../volsync/application.yaml の一覧に足さない)
@@ -98,6 +98,8 @@ spec:
                     payload:
                       text: "✅ 監視は動いている(Watchdog。24 時間ごとの 1 通)"
           alertmanagerSpec:
+            # 画面や通知のリンクの URL(既定はクラスタ内の名前)
+            externalUrl: https://am.doany.io
             secrets:
               - alertmanager-hook
             resources:
@@ -125,6 +127,8 @@ spec:
                 memory: 64Mi
         prometheus:
           prometheusSpec:
+            # アラートの generatorURL などのリンクの URL(既定はクラスタ内の名前)
+            externalUrl: https://ps.doany.io
             scrapeInterval: 30s
             evaluationInterval: 30s
             retention: 30d

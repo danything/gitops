@@ -1,5 +1,6 @@
-# 手元の読みだけの kubectl(tools/t。証明書の CN が tools-readonly、tools/creds.sh)から Prometheus と Alertmanager の画面を
+# 手元の読みだけの kubectl(tools/t。証明書の CN が tools-readonly、tools/creds.sh)から Prometheus と Alertmanager の API を
 # apiserver の proxy で読む。GET だけ(Prometheus の admin API は切ってあり、Alertmanager の silence を作るのは POST なので通らない)。
+# ブラウザで見る画面は別に ps.doany.io・am.doany.io(SSO の後ろ。application.yaml)。silence はそちらで作る。
 #   tools/t kubectl get --raw '/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy/api/v1/targets'
 # resourceNames は proxy の URL の名前の部分そのもの(書き方ごとに要る)。
 apiVersion: rbac.authorization.k8s.io/v1

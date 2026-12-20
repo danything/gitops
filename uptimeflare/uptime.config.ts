@@ -71,6 +71,8 @@ const workerConfig: WorkerConfig = {
     http('a', 'auth (a)', 'https://a.doany.io/ping', 'OK'),
     http('ah', 'AdGuard Home (ah)', 'https://ah.doany.io/ping', 'OK'),
     http('hl', 'Hubble (hl)', 'https://hl.doany.io/ping', 'OK'),
+    http('ps', 'Prometheus (ps)', 'https://ps.doany.io/ping', 'OK'),
+    http('am', 'Alertmanager (am)', 'https://am.doany.io/ping', 'OK'),
     http('nb', 'NetBird (nb)', 'https://nb.doany.io/'),
     // gitops のアプリ
     http('ac', 'Argo CD (ac)', 'https://ac.doany.io/healthz', 'ok'),
