@@ -59,6 +59,10 @@ spec:
       value: required
     - name: RENOVATE_ONBOARDING_CONFIG
       value: '{"$schema":"https://docs.renovatebot.com/renovate-schema.json","extends":["github>5ym/repo-config"]}'
+    # フォークは扱わない (持ち主の決定 2026-12-20)。operator はリポジトリを 1 つずつ渡すので、既定の auto だとフォークも onboarding される。
+    # フォークの renovate.json に forkProcessing: enabled があれば、そのフォークだけは扱う
+    - name: RENOVATE_FORK_PROCESSING
+      value: disabled
     # postUpgradeTasks で流してよいコマンド。pulumi/ の bun.lock (pulumi/README.md)、AdGuard Home の設定の移行
     # (deploy/adguardhome/renovate-post-upgrade.sh)、5ym/noren の npm の tarball の integrity (scripts/renovate-post-upgrade.mjs)
     - name: RENOVATE_ALLOWED_COMMANDS
