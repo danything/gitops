@@ -1,5 +1,5 @@
 // UptimeFlare (lyc8503/UptimeFlare) の設定。上流の木の uptime.config.ts をこれで置き換えてデプロイする (README.md)。
-// 公開のリポジトリなので秘密は書かない。__NAME__ の目印をワークフローが Actions の secret で置き換える。
+// 公開のリポジトリなので秘密は書かない。__NTFY_TOPIC__ などの目印をワークフローが Actions の secret で置き換える。
 // 型は上流の木に置いたときに通る (このリポジトリの中では解決しない)。
 
 // Don't edit this line
