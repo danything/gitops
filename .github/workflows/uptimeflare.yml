@@ -19,7 +19,7 @@ permissions:
 
 env:
   # renovate: datasource=git-refs depName=https://github.com/lyc8503/UptimeFlare branch=main
-  UPTIMEFLARE_REF: c4712733d7f19961bc0c128b76a66f2f7cac00d3
+  UPTIMEFLARE_REF: 16041ac0bd56e3c0099add3832369bb9796fc438
 
 jobs:
   deploy:
@@ -30,10 +30,10 @@ jobs:
       group: uptimeflare-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
       cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           sparse-checkout: uptimeflare
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           repository: lyc8503/UptimeFlare
           ref: ${{ env.UPTIMEFLARE_REF }}
@@ -64,10 +64,10 @@ jobs:
           steps='.jobs["build-and-deploy"].steps[]'
           echo "node=$(yq "$steps | select(.uses | test(\"setup-node\")) | .with[\"node-version\"]" .github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
           echo "terraform=$(yq "$steps | select(.uses | test(\"setup-terraform\")) | .with.terraform_version" .github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
-      - uses: actions/setup-node@v7
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7
         with:
           node-version: ${{ steps.versions.outputs.node }}
-      - uses: hashicorp/setup-terraform@v4
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4
         with:
           terraform_version: ${{ steps.versions.outputs.terraform }}
           terraform_wrapper: false

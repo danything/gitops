@@ -20,7 +20,7 @@ ARG SOPS_VERSION=v3.13.3
 # renovate: datasource=github-releases depName=restic/restic
 ARG RESTIC_VERSION=v0.20.0
 # renovate: datasource=github-releases depName=pulumi/pulumi
-ARG PULUMI_VERSION=v3.281.0
+ARG PULUMI_VERSION=v3.282.0
 # renovate: datasource=npm depName=cf
 ARG CF_VERSION=1.2.0
 # Azure CLI(pulumi/bootstrap/ のログイン)。Microsoft の apt は trixie 向けが無いので PyPI から

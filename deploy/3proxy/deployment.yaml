@@ -52,7 +52,7 @@ spec:
             - name: run
               mountPath: /run
         - name: 3proxy
-          image: ghcr.io/3proxy/3proxy:1.0.5
+          image: ghcr.io/3proxy/3proxy:1.0.6
           env:
             - name: TZ
               value: Asia/Tokyo
