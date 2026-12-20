@@ -58,7 +58,7 @@ metadata:
   name: renovate-hook
   namespace: renovate
   annotations:
-    # hook.mjs(ConfigMap)と webhook の秘密が変わったら入れ替える
+    # webhook の秘密が変わったら入れ替える
     reloader.stakater.com/auto: "true"
 spec:
   replicas: 1
@@ -83,9 +83,9 @@ spec:
           type: RuntimeDefault
       containers:
         - name: hook
-          # ENTRYPOINT は bun
-          image: oven/bun:1.5.0-distroless
-          args: [/script/hook.mjs]
+          # 運用の道具 ops の hook(ops/src/Ops/Hook.cs。ASP.NET Core の Minimal API)
+          image: ghcr.io/danything/gitops-ops:latest@sha256:72a62dea1b18da95bf6af6004b88a63df3e8d8875db5bc948d4b606a12b9eaa3
+          args: [hook]
           ports:
             - name: http
               containerPort: 8080
@@ -104,23 +104,18 @@ spec:
           resources:
             requests:
               cpu: 5m
-              memory: 32Mi
+              memory: 16Mi
             limits:
-              memory: 256Mi
+              memory: 128Mi
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
           volumeMounts:
-            - name: script
-              mountPath: /script
             - name: tmp
               mountPath: /tmp
       volumes:
-        - name: script
-          configMap:
-            name: renovate-hook
         - name: tmp
           emptyDir:
             sizeLimit: 64Mi
@@ -156,217 +151,3 @@ spec:
       backendRefs:
         - name: renovate-hook
           port: 8080
----
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: renovate-hook
-  namespace: renovate
-data:
-  hook.mjs: |
-    // webhook を受けて、そのリポジトリだけを回す Renovate の Job を作る(何をするかは hook.yaml の冒頭)。
-    // 依存は無い(Bun の組み込みだけ)。DRY_RUN=1 で Kubernetes に触らずにログだけ出す(手元で試すとき)。
-    import { createHmac, timingSafeEqual } from "node:crypto";
-
-    const NS = "renovate";
-    const API = "https://kubernetes.default.svc";
-    const SA = "/var/run/secrets/kubernetes.io/serviceaccount";
-    const DRY = process.env.DRY_RUN === "1";
-    const DEBOUNCE_MS = Number(process.env.DEBOUNCE_MS ?? 5000);
-    const POLL_MS = Number(process.env.POLL_MS ?? 10000);
-    const LABEL = "renovate.doany.io/hook";
-
-    // owner は run.sh の case と揃える。bot は Renovate のアカウント(これが起こしたイベントは拾わない)
-    const PLATFORMS = {
-      github: {
-        owners: ["danything", "5ym"],
-        bot: "doa-renovate[bot]",
-        secret: process.env.GITHUB_WEBHOOK_SECRET,
-        event: (h) => h.get("x-github-event"),
-        sig: (h) => h.get("x-hub-signature-256")?.replace(/^sha256=/, ""),
-      },
-      forgejo: {
-        owners: ["doa"],
-        bot: "renovate",
-        secret: process.env.FORGEJO_WEBHOOK_SECRET,
-        event: (h) => h.get("x-forgejo-event") ?? h.get("x-gitea-event"),
-        sig: (h) => h.get("x-forgejo-signature") ?? h.get("x-gitea-signature"),
-      },
-    };
-
-    const log = (...a) => console.log(new Date().toISOString(), ...a);
-
-    const verify = (secret, body, sig) => {
-      if (!secret || !sig) return false;
-      const want = createHmac("sha256", secret).update(body).digest();
-      const got = Buffer.from(sig, "hex");
-      return got.length === want.length && timingSafeEqual(got, want);
-    };
-
-    // 回す理由(拾わないなら null)。GitHub と Forgejo(Gitea の形)で同じ形の本文
-    const reason = (event, p, bot) => {
-      if (p.sender?.login === bot) return null;
-      const repo = p.repository;
-      if (!repo?.full_name) return null;
-      switch (event) {
-        case "push":
-          return p.ref === `refs/heads/${repo.default_branch}` ? "push" : null;
-        case "pull_request": {
-          const pr = p.pull_request;
-          if (p.action === "closed" && pr?.merged) return "merged";
-          if (p.action === "edited" && p.changes?.body && pr?.head?.ref?.startsWith("renovate/")) return "pr-checkbox";
-          return null;
-        }
-        case "issues":
-          return p.action === "edited" && p.changes?.body && /Dependency Dashboard/i.test(p.issue?.title ?? "")
-            ? "dashboard"
-            : null;
-        default:
-          return null;
-      }
-    };
-
-    // --- Kubernetes ---
-    const k8s = async (method, path, body) => {
-      const token = (await Bun.file(`${SA}/token`).text()).trim();
-      const r = await fetch(`${API}${path}`, {
-        method,
-        headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
-        body: body ? JSON.stringify(body) : undefined,
-        tls: { ca: await Bun.file(`${SA}/ca.crt`).text() },
-      });
-      if (r.status === 404) return null;
-      if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${await r.text()}`);
-      return r.json();
-    };
-
-    const createJob = async (owner, repos) => {
-      if (DRY) {
-        log("DRY_RUN: Job を作るところ", owner, repos.join(","));
-        return `dry-${owner}`;
-      }
-      const cj = await k8s("GET", `/apis/batch/v1/namespaces/${NS}/cronjobs/renovate`);
-      const spec = structuredClone(cj.spec.jobTemplate.spec);
-      // 1 本だけの Job にする(CronJob は owner ごとの Indexed Job)
-      delete spec.completionMode;
-      delete spec.completions;
-      delete spec.parallelism;
-      delete spec.backoffLimitPerIndex;
-      spec.backoffLimit = 0;
-      spec.ttlSecondsAfterFinished = 3600;
-      const labels = { [LABEL]: "true", "renovate.doany.io/owner": owner };
-      spec.template.metadata = { ...spec.template.metadata, labels: { ...spec.template.metadata?.labels, ...labels } };
-      const c = spec.template.spec.containers.find((x) => x.name === "renovate");
-      c.env = [
-        ...(c.env ?? []),
-        { name: "HOOK_OWNER", value: owner },
-        { name: "HOOK_REPOSITORIES", value: repos.join(",") },
-      ];
-      const job = await k8s("POST", `/apis/batch/v1/namespaces/${NS}/jobs`, {
-        apiVersion: "batch/v1",
-        kind: "Job",
-        metadata: {
-          generateName: `renovate-hook-${owner.toLowerCase()}-`,
-          labels,
-          annotations: { "renovate.doany.io/repositories": repos.join(",") },
-        },
-        spec,
-      });
-      return job.metadata.name;
-    };
-
-    const finished = (job) =>
-      !job || (job.status?.conditions ?? []).some((c) => ["Complete", "Failed"].includes(c.type) && c.status === "True");
-
-    // --- 順番待ち ---
-    const pending = new Map(); // owner -> Set(owner/repo)
-    const running = new Map(); // owner -> Job の名前
-    const timers = new Map(); // owner -> まとめ待ちのタイマー
-
-    const kick = async (owner) => {
-      timers.delete(owner);
-      const repos = pending.get(owner);
-      if (running.has(owner) || !repos?.size) return;
-      pending.delete(owner);
-      const list = [...repos];
-      // await の間に次のタイマーが来ても 2 本目を作らないよう、先に印を付ける(終わったかを見る側は名前で GET するので
-      // 印のままのものは飛ばす)
-      running.set(owner, "");
-      try {
-        const name = await createJob(owner, list);
-        running.set(owner, name);
-        log("Job", name, "を作った:", list.join(","));
-      } catch (e) {
-        // 定期の回が拾うので、貯め直さない
-        running.delete(owner);
-        log("Job を作れなかった:", owner, list.join(","), String(e));
-      }
-    };
-
-    const enqueue = (owner, repo) => {
-      if (!pending.has(owner)) pending.set(owner, new Set());
-      pending.get(owner).add(repo);
-      if (!timers.has(owner)) timers.set(owner, setTimeout(() => kick(owner), DEBOUNCE_MS));
-    };
-
-    // 走っている Job が終わったら、その間に貯まったものを回す
-    setInterval(async () => {
-      for (const [owner, name] of running) {
-        if (!name) continue;
-        try {
-          const done = DRY || finished(await k8s("GET", `/apis/batch/v1/namespaces/${NS}/jobs/${name}`));
-          if (!done) continue;
-          running.delete(owner);
-          log("Job", name, "が終わった");
-          if (pending.get(owner)?.size && !timers.has(owner)) kick(owner);
-        } catch (e) {
-          log("Job", name, "を読めなかった:", String(e));
-        }
-      }
-    }, POLL_MS);
-
-    // 入れ替わる前に作った Job がまだ走っていれば、それを待つ
-    if (!DRY) {
-      const jobs = await k8s("GET", `/apis/batch/v1/namespaces/${NS}/jobs?labelSelector=${encodeURIComponent(`${LABEL}=true`)}`);
-      for (const j of jobs.items) {
-        const owner = j.metadata.labels?.["renovate.doany.io/owner"];
-        if (owner && !finished(j)) running.set(owner, j.metadata.name);
-      }
-      if (running.size) log("走っている Job:", [...running.values()].join(","));
-    }
-
-    Bun.serve({
-      port: 8080,
-      // GitHub の本文の上限は 25MB だが、拾うイベント(push は 20 コミットまで、PR・issue の本文)は数百 KB に収まる。
-      // 直接公開なので、署名を確かめる前に読む量を絞る(大きいものを並べて送られると limits に届く)
-      maxRequestBodySize: 4 * 1024 * 1024,
-      async fetch(req) {
-        const url = new URL(req.url);
-        if (url.pathname === "/healthz") return new Response("ok");
-        const platform = url.pathname.slice(1);
-        const P = Object.hasOwn(PLATFORMS, platform) ? PLATFORMS[platform] : null;
-        if (!P || req.method !== "POST") return new Response("not found", { status: 404 });
-        // 署名の無いものは本文を読まずに断る
-        if (!P.secret || !P.sig(req.headers)) return new Response("bad signature", { status: 401 });
-        const body = Buffer.from(await req.arrayBuffer());
-        if (!verify(P.secret, body, P.sig(req.headers))) {
-          log(platform, "署名が合わない");
-          return new Response("bad signature", { status: 401 });
-        }
-        const event = P.event(req.headers);
-        let p;
-        try {
-          p = JSON.parse(body.toString("utf8"));
-        } catch {
-          return new Response("bad json", { status: 400 });
-        }
-        const repo = p.repository?.full_name ?? "";
-        const owner = P.owners.find((o) => o.toLowerCase() === repo.split("/")[0].toLowerCase());
-        const why = owner ? reason(event, p, P.bot) : null;
-        log(platform, event, p.action ?? "", repo, p.sender?.login ?? "", why ? `→ ${why}` : "→ 拾わない");
-        if (!why) return new Response("ignored", { status: 202 });
-        enqueue(owner, repo);
-        return new Response("queued", { status: 202 });
-      },
-    });
-    log("待ち受け: 8080", DRY ? "(DRY_RUN)" : "");

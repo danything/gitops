@@ -6,369 +6,13 @@
 # - 調べるもの: ロックファイルの脆弱性(dev の依存も。SvelteKit はほぼ全部が devDependencies で、それがビルドに入る)と、
 #   Dockerfile・k8s のマニフェストの設定ミス(HIGH 以上だけ書く。LOW・MEDIUM は HEALTHCHECK や CPU の上限などで数が多い)。
 #   秘密の値は GitHub のシークレットの検出があるので見ない。.NET は packages.lock.json か Directory.Packages.props が無いと見えない
-# - **renovate の namespace に置く。** 使う秘密(GitHub App doa-renovate の鍵・Forgejo の renovate のトークン)とトークンを作るスクリプト
-#   (renovate-scripts の github-app-token.mjs)が同じで、別の namespace だと秘密を 2 か所で持つことになるため。
+# - 中身は運用の道具 ops の `trivy`(ops/src/Ops/Trivy.cs。外すものの一覧は ImageIgnore.cs)。GitHub のトークンは App の鍵から ops が作る
+# - **renovate の namespace に置く。** 使う秘密(GitHub App doa-renovate の鍵・Forgejo の renovate のトークン)が同じで、
+#   別の namespace だと秘密を 2 か所で持つことになるため。
 #   DB(約 2GB)は renovate-cache の /cache/trivy に置く(新しい PVC を足さない)
 # - 前の本文に無かった脆弱性・設定ミスが出たら、Matrix のルーム server に知らせる(renovate-secrets の trivy-matrix-webhook。無ければ知らせない)
 # - **Pod はいつも成功で終える**(renovate.yaml の冒頭と同じ理由)。調べられなかったリポジトリの issue は触らない(誤って閉じない)。
 #   ログ: `kubectl -n renovate logs job/<名前> --all-containers`
-apiVersion: v1
-kind: ConfigMap
-metadata:
-  name: trivy-scripts
-  namespace: renovate
-data:
-  # 動いているイメージの issue から外すもの。image はタグ抜き(issue の表のイメージ名)
-  image-ignore.mjs: |
-    // 上流待ちで外すもの。第三者のイメージは、一番新しい版かどうかを scan.mjs が見て自動で外すので、ここには
-    // 比べられないもの(自前のイメージと、タグにコミットの入ったもの)だけを書く。tags を書くとそのタグのときだけ外す
-    const GLIBC = "CVE-2026-136270";
-    export default [
-      {
-        image: "ghcr.io/danything/blog",
-        ids: ["CVE-2026-116591"],
-        why: "中の Caddy v2.11.9 の klauspost/compress 1.20.1。上流の master で直った(caddyserver/caddy#8368)。次のリリースで Renovate が digest を上げる",
-      },
-      {
-        image: "quay.io/cilium/cilium-envoy",
-        tags: ["v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359"],
-        ids: [GLIBC],
-        why: "glibc(Ubuntu 24.04)。版は cilium v1.20.5 が決める(cilium は最新)",
-      },
-    ];
-  scan.mjs: |
-    import { execFileSync } from "node:child_process";
-    import { readFileSync, rmSync, writeFileSync } from "node:fs";
-    import { createHash } from "node:crypto";
-    import IMAGE_IGNORE from "./image-ignore.mjs";
-
-    const TITLE = "脆弱性と設定ミス (Trivy)";
-    const MARK = "<!-- trivy-dashboard -->";
-    const IMG_TITLE = "動いているイメージの脆弱性 (Trivy)", IMG_MARK = "<!-- trivy-images -->";
-    const SEV = ["CRITICAL", "HIGH", "MEDIUM", "LOW", "UNKNOWN"];
-    // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
-    const MAX_ROWS = 100, MAX_KEYS = 3000;
-    const FJ = "https://fj.doany.io";
-    const { APP_PRIVATE_KEY, FORGEJO_TOKEN, MATRIX_WEBHOOK } = process.env;
-    const news = [];
-
-    // GitHub App のトークンは 1 時間で切れるので、50 分で作り直す
-    const tokens = {};
-    function ghToken(owner) {
-      const t = tokens[owner];
-      if (t && Date.now() - t.at < 50 * 60e3) return t.value;
-      const value = execFileSync(process.execPath, ["/scripts/github-app-token.mjs"], {
-        env: { APP_CLIENT_ID: "Iv23liZjExRcK6lxJueN", APP_PRIVATE_KEY, OWNER: owner },
-      }).toString();
-      tokens[owner] = { value, at: Date.now() };
-      return value;
-    }
-
-    // GitHub と Forgejo は issue の API の形が同じ(一覧・作成・PATCH の body と state)
-    function platform(owner) {
-      return owner === "doa"
-        ? { base: `${FJ}/api/v1`, auth: () => `token ${FORGEJO_TOKEN}` }
-        : { base: "https://api.github.com", auth: () => `Bearer ${ghToken(owner)}` };
-    }
-    async function api(p, method, path, body) {
-      const r = await fetch(p.base + path, {
-        method,
-        headers: { Authorization: p.auth(), Accept: "application/json", "Content-Type": "application/json" },
-        body: body && JSON.stringify(body),
-      });
-      if (!r.ok) throw new Error(`${method} ${path}: ${r.status} ${(await r.text()).slice(0, 200)}`);
-      return r.status === 204 ? null : r.json();
-    }
-
-    async function repos(owner) {
-      const p = platform(owner);
-      const out = [];
-      for (let page = 1; ; page++) {
-        const list =
-          owner === "doa"
-            ? await api(p, "GET", `/orgs/doa/repos?limit=50&page=${page}`)
-            : (await api(p, "GET", `/installation/repositories?per_page=100&page=${page}`)).repositories;
-        out.push(...list.filter((r) => !r.archived && !r.fork && !r.empty));
-        if (list.length < (owner === "doa" ? 50 : 100)) return out;
-      }
-    }
-
-    // リポジトリの .trivyignore.yaml。Trivy は clone した先のものを読まず、k8s のマニフェストはインラインの無視も効かないので、
-    // ここで取って --ignorefile で渡す(書き方は gitops の .trivyignore.yaml)
-    async function ignoreFile(owner, repo) {
-      const p = platform(owner);
-      const f = "/tmp/trivyignore.yaml";
-      rmSync(f, { force: true });
-      const r = await fetch(`${p.base}/repos/${repo}/contents/.trivyignore.yaml`, {
-        headers: { Authorization: p.auth(), Accept: "application/json" },
-      });
-      if (r.status === 404) return null;
-      if (!r.ok) throw new Error(`.trivyignore.yaml: ${r.status}`);
-      writeFileSync(f, Buffer.from((await r.json()).content, "base64"));
-      return f;
-    }
-
-    function scan(owner, repo, ignore) {
-      const out = "/tmp/result.json";
-      rmSync(out, { force: true });
-      // 認証は URL に入れる(clone の go-git が Basic 認証に使う。Trivy は ArtifactName から消す)
-      const token = owner === "doa" ? FORGEJO_TOKEN : ghToken(owner);
-      const url = owner === "doa"
-        ? `https://renovate:${token}@fj.doany.io/${repo}.git`
-        : `https://x-access-token:${token}@github.com/${repo}.git`;
-      try {
-        execFileSync("/tools/trivy", ["repo", "--scanners", "vuln,misconfig", "--include-dev-deps",
-          "--format", "json", "--output", out, "--quiet", "--timeout", "15m", ...(ignore ? ["--ignorefile", ignore] : []), url], {
-          env: { HOME: "/tmp", TMPDIR: "/tmp", TRIVY_CACHE_DIR: "/cache/trivy" },
-          stdio: ["ignore", "ignore", "pipe"],
-        });
-      } catch (e) {
-        throw new Error(`trivy: ${String(e.stderr || e.message).replaceAll(token, "***").slice(-500)}`);
-      }
-      return JSON.parse(readFileSync(out, "utf8"));
-    }
-
-    const cell = (s) => String(s ?? "").replaceAll("|", "\\|").replaceAll("\n", " ");
-    const bySev = (a, b) => SEV.indexOf(a.Severity) - SEV.indexOf(b.Severity);
-    // 前の回と比べる鍵。本文の字数を食わないよう短いハッシュにする
-    const key = (s) => createHash("sha256").update(s).digest("hex").slice(0, 10);
-
-    function findings(report) {
-      const vulns = [], misconf = [];
-      for (const r of report.Results ?? []) {
-        for (const v of r.Vulnerabilities ?? []) vulns.push({ ...v, Target: r.Target, key: key(`${v.VulnerabilityID}:${v.PkgName}:${r.Target}`) });
-        for (const m of r.Misconfigurations ?? []) {
-          if (m.Status === "FAIL" && ["CRITICAL", "HIGH"].includes(m.Severity)) misconf.push({ ...m, Target: r.Target, key: key(`${m.ID}:${r.Target}`) });
-        }
-      }
-      return { vulns: vulns.sort(bySev), misconf: misconf.sort(bySev) };
-    }
-
-    // 表を MAX_ROWS 行まで描く(1 つの本文の表で行数を分け合う)
-    function tables() {
-      let rows = 0;
-      return (head, list, row) => {
-        const shown = list.slice(0, Math.max(0, MAX_ROWS - rows));
-        rows += shown.length;
-        const rest = list.length - shown.length;
-        return [head, ...shown.map(row), ...(rest ? [`\n…ほか ${rest} 件`] : [])].join("\n");
-      };
-    }
-    const VULN_HEAD = (where) => `| 重さ | ID | パッケージ | 今の版 | 直る版 | ${where} |\n| --- | --- | --- | --- | --- | --- |`;
-    const vulnRow = (v) =>
-      `| ${v.Severity} | [${cell(v.VulnerabilityID)}](${v.PrimaryURL ?? ""}) | ${cell(v.PkgName)} | ${cell(v.InstalledVersion)} | ${cell(v.FixedVersion) || "なし"} | ${cell(v.Target)} |`;
-    const footer = (list) => `\n<!-- trivy-keys: ${list.map((f) => f.key).slice(0, MAX_KEYS).join(" ")} -->`;
-
-    function render({ vulns, misconf }, commit) {
-      const table = tables();
-      return [
-        MARK,
-        `毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ${commit?.slice(0, 7) ?? "?"}`,
-        `\n## 脆弱性(${vulns.length})\n`,
-        table(VULN_HEAD("ファイル"), vulns, vulnRow),
-        `\n## 設定ミス(HIGH 以上、${misconf.length})\n`,
-        table("| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |", misconf, (m) =>
-          `| ${m.Severity} | [${cell(m.ID)}](${m.PrimaryURL ?? ""}) | ${cell(m.Title)} | ${cell(m.Target)}${m.CauseMetadata?.StartLine ? `:${m.CauseMetadata.StartLine}` : ""} |`),
-        footer([...vulns, ...misconf]),
-      ].join("\n");
-    }
-
-    async function findIssue(p, repo, title, mark) {
-      for (let page = 1; page <= 10; page++) {
-        // type=issues は Forgejo だけが知っている(GitHub は 422 を返す)。GitHub は PR も混ざるので下で除く
-        const q = p.base === `${FJ}/api/v1` ? "limit=50&type=issues" : "per_page=100";
-        const list = await api(p, "GET", `/repos/${repo}/issues?state=open&${q}&page=${page}`);
-        const hit = list.find((i) => !i.pull_request && i.title === title && i.body?.includes(mark));
-        if (hit || list.length === 0) return hit;
-      }
-    }
-
-    // issue を書き換える(0 件なら閉じる)。前の本文の鍵に無いものを Matrix の知らせに積む
-    async function publish(p, repo, { title, mark, list, body }) {
-      const issue = await findIssue(p, repo, title, mark);
-      const prev = new Set(issue?.body?.match(/<!-- trivy-keys: (.*) -->/)?.[1].split(" ") ?? []);
-      const added = list.filter((x) => !prev.has(x.key));
-      if (list.length === 0) {
-        if (issue) await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body, state: "closed" });
-        return console.log(`${repo} ${title}: 0 件${issue ? "(issue を閉じた)" : ""}`);
-      }
-      const saved = issue
-        ? await api(p, "PATCH", `/repos/${repo}/issues/${issue.number}`, { body })
-        : await api(p, "POST", `/repos/${repo}/issues`, { title, body });
-      console.log(`${repo} ${title}: ${list.length} 件、新しく ${added.length} 件`);
-      if (added.length) {
-        const worst = added.map((x) => x.Severity).sort((a, b) => SEV.indexOf(a) - SEV.indexOf(b))[0];
-        news.push(`${title} ${repo}: 新しく ${added.length} 件(一番重いのは ${worst}) ${saved.html_url}`);
-      }
-    }
-
-    async function one(owner, r) {
-      const repo = r.full_name;
-      const report = scan(owner, repo, await ignoreFile(owner, repo));
-      const f = findings(report);
-      const list = [...f.vulns, ...f.misconf];
-      if (!r.has_issues) return console.log(`${repo}: ${list.length} 件(issue が無効なので書かない)`);
-      await publish(platform(owner), repo, { title: TITLE, mark: MARK, list, body: render(f, report.Metadata?.Commit) });
-    }
-
-    // 動いているイメージ: Trivy Operator の VulnerabilityReport(コンテナごと)を読み、イメージごとにまとめて gitops の issue に書く。
-    // 数が多い(OS のパッケージの MEDIUM 以下が数千件)ので、表と知らせは HIGH 以上で直った版があるものだけ。全部の件数はイメージの表に出す
-    const K8S = "/var/run/secrets/kubernetes.io/serviceaccount";
-
-    // タグ一覧(OCI の /v2/<repo>/tags/list)。認証は 401 の WWW-Authenticate に書かれた所から匿名のトークンを取る。1 つが詰まっても全体を止めないよう 30 秒で切る
-    const REGISTRY = { "index.docker.io": "registry-1.docker.io", "mirror.gcr.io": "registry-1.docker.io" };
-    async function tagList(server, repo) {
-      const host = REGISTRY[server] ?? server;
-      let url = `https://${host}/v2/${repo}/tags/list?n=1000`, auth;
-      const tags = [];
-      for (let i = 0; url && i < 50; i++) {
-        let r = await fetch(url, { headers: auth ? { Authorization: auth } : {}, signal: AbortSignal.timeout(30e3) });
-        const www = r.status === 401 && r.headers.get("www-authenticate");
-        if (www) {
-          const p = Object.fromEntries([...www.matchAll(/(\w+)="([^"]*)"/g)].map((m) => [m[1], m[2]]));
-          const q = new URLSearchParams({ service: p.service ?? "", scope: p.scope ?? `repository:${repo}:pull` });
-          const t = await (await fetch(`${p.realm}?${q}`, { signal: AbortSignal.timeout(30e3) })).json();
-          auth = `Bearer ${t.token ?? t.access_token}`;
-          r = await fetch(url, { headers: { Authorization: auth }, signal: AbortSignal.timeout(30e3) });
-        }
-        if (!r.ok) throw new Error(`${host}/${repo} のタグ: ${r.status}`);
-        tags.push(...((await r.json()).tags ?? []));
-        const next = r.headers.get("link")?.match(/<([^>]+)>/)?.[1];
-        url = next && new URL(next, `https://${host}`).href;
-      }
-      return tags;
-    }
-    // 版の形(数字以外の部分。v1.2.3-alpine なら v#.#.#-alpine)が同じで、メジャーが同じタグのうち一番新しいもの。
-    // 数字の無いタグ(自前のイメージのコミット SHA など)と、一覧に今のタグが無いときは比べられないので null
-    const nums = (t) => t.match(/\d+/g)?.map(Number);
-    const shape = (t) => t.replace(/\d+/g, "#");
-    function newerTag(tag, tags) {
-      const a = nums(tag);
-      if (!a || /[0-9a-f]{12}/.test(tag) || !tags.includes(tag)) return null;
-      const cmp = (x, y) => x.map((n, i) => n - y[i]).find((d) => d) ?? 0;
-      return tags.filter((t) => shape(t) === shape(tag) && nums(t)[0] === a[0] && cmp(nums(t), a) > 0)
-        .sort((x, y) => cmp(nums(y), nums(x)))[0] ?? false;
-    }
-
-    async function k8s(path, what) {
-      const r = await fetch(`https://kubernetes.default.svc${path}`, {
-        headers: { Authorization: `Bearer ${readFileSync(`${K8S}/token`, "utf8")}` },
-      });
-      if (!r.ok) throw new Error(`${what}を読めなかった: ${r.status} ${(await r.text()).slice(0, 200)}`);
-      return (await r.json()).items;
-    }
-
-    async function runningImages() {
-      // 版を上げた後の古い ReplicaSet(Pod 0)のレポートは、ReplicaSet が消えるまで残るので数えない
-      const idle = new Set((await k8s("/apis/apps/v1/replicasets", "ReplicaSet "))
-        .filter((rs) => !rs.spec.replicas).map((rs) => `${rs.metadata.namespace}/${rs.metadata.name}`));
-      const images = new Map();
-      for (const { metadata: m, report: rep } of await k8s("/apis/aquasecurity.github.io/v1alpha1/vulnerabilityreports", "VulnerabilityReport ")) {
-        const owner = `${m.labels["trivy-operator.resource.namespace"]}/${m.labels["trivy-operator.resource.name"]}`;
-        if (m.labels["trivy-operator.resource.kind"] === "ReplicaSet" && idle.has(owner)) continue;
-        const name = `${rep.registry.server}/${rep.artifact.repository}`;
-        const id = `${name}@${rep.artifact.digest ?? rep.artifact.tag}`;
-        const img = images.get(id) ?? { name: `${name}:${rep.artifact.tag ?? rep.artifact.digest?.slice(7, 19)}`, repo: name, rep, users: new Set() };
-        img.users.add(owner);
-        images.set(id, img);
-      }
-      const all = [...images.values()].sort((a, b) => a.name.localeCompare(b.name));
-      // 上流の新しい版。同じメジャーにもっと新しいタグがあれば版上げ漏れ(Renovate が追えていない所も含む)、
-      // 一番新しければ上流待ちとして数えない。自前のイメージ(直すのはこちら)と、比べられないもの・取れなかったものは数える。
-      // registry.k8s.io はときどき切れる(2026-12-18 に coredns の 12 件がこれで数えられた)ので 3 回まで試す
-      for (const img of all) {
-        const tag = img.rep.artifact.tag;
-        img.newer = null;
-        if (tag && !img.repo.startsWith("ghcr.io/danything/")) {
-          for (let i = 1; i <= 3; i++) {
-            try {
-              img.newer = newerTag(tag, await tagList(img.rep.registry.server, img.rep.artifact.repository));
-              break;
-            } catch (e) {
-              console.error(`${img.name}: ${e.message}${i < 3 ? "(試し直す)" : ""}`);
-              if (i < 3) await new Promise((ok) => setTimeout(ok, 10e3 * i));
-            }
-          }
-        }
-      }
-      // 自前のイメージの上流待ち(image-ignore.mjs)。tags を書いたものはそのタグのときだけ外す
-      const ignored = (img, id) =>
-        IMAGE_IGNORE.some((e) => e.image === img.repo && (!e.tags || e.tags.includes(img.rep.artifact.tag)) && e.ids.includes(id));
-      const hidden = new Set(), waiting = new Map();
-      const vulns = all.flatMap((img) =>
-        img.rep.vulnerabilities
-          // 直った版が無いものは除く。Operator も ignoreUnfixed で載せないが、それより前のレポートは作り直されるまで残る
-          .filter((v) => ["CRITICAL", "HIGH"].includes(v.severity) && v.fixedVersion)
-          .filter((v) => {
-            if (img.newer === false) {
-              waiting.set(img.name, (waiting.get(img.name) ?? 0) + 1);
-              return false;
-            }
-            if (!ignored(img, v.vulnerabilityID)) return true;
-            hidden.add(`${img.repo}:${v.vulnerabilityID}`);
-            return false;
-          })
-          .map((v) => ({ Severity: v.severity, VulnerabilityID: v.vulnerabilityID, PrimaryURL: v.primaryLink, PkgName: v.resource,
-            InstalledVersion: v.installedVersion, FixedVersion: v.fixedVersion, Target: img.name,
-            // イメージの版が上がっても残っているものは新しく数えない(鍵にタグを入れない)
-            key: key(`${v.vulnerabilityID}:${v.resource}:${img.repo}`) })),
-      ).sort(bySev);
-      const list = [...new Map(vulns.map((v) => [v.key, v])).values()];
-      const table = tables();
-      const s = (img) => img.rep.summary;
-      const body = [
-        IMG_MARK,
-        `毎日 Trivy が書き換える(deploy/renovate/trivy.yaml)。元は Trivy Operator の VulnerabilityReport(../trivy-operator/)。HIGH 以上が 0 件になると閉じる。`,
-        `\n## イメージ(${all.length})\n`,
-        table("| イメージ | 使っているところ | 新しい版 | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- | --- |", all, (img) =>
-          `| ${cell(img.name)} | ${cell([...img.users].join(", "))} | ${img.newer === false ? "最新" : img.newer ? `**${cell(img.newer)}**` : "-"} | ${s(img).criticalCount} | ${s(img).highCount} | ${s(img).mediumCount} | ${s(img).lowCount} |`),
-        `\n## HIGH 以上の脆弱性(${list.length})\n`,
-        ...(waiting.size ? [`最新の版で上流待ちのもの(数えない): ${[...waiting].map(([n, c]) => `${n} ${c} 件`).join("、")}\n`] : []),
-        ...(hidden.size ? [`自前のイメージで上流待ちとして外したもの ${hidden.size} 件(deploy/renovate/trivy.yaml の image-ignore.mjs)\n`] : []),
-        table(VULN_HEAD("イメージ"), list, vulnRow),
-        footer(list),
-      ].join("\n");
-      await publish(platform("danything"), "danything/gitops", { title: IMG_TITLE, mark: IMG_MARK, list, body });
-    }
-
-    for (const owner of ["danything", "5ym", "doa"]) {
-      if (owner === "doa" ? !FORGEJO_TOKEN : !APP_PRIVATE_KEY) {
-        console.error(`${owner}: 秘密が無いので飛ばす`);
-        continue;
-      }
-      let list;
-      try {
-        list = await repos(owner);
-      } catch (e) {
-        console.error(`${owner}: リポジトリの一覧を取れなかった: ${e.message}`);
-        continue;
-      }
-      for (const r of list) {
-        try {
-          await one(owner, r);
-        } catch (e) {
-          console.error(`${r.full_name}: 飛ばした(issue は触らない): ${e.message}`);
-        }
-      }
-    }
-
-    if (APP_PRIVATE_KEY) {
-      try {
-        await runningImages();
-      } catch (e) {
-        console.error(`動いているイメージ: 飛ばした(issue は触らない): ${e.message}`);
-      }
-    }
-
-    if (news.length && MATRIX_WEBHOOK) {
-      const r = await fetch(MATRIX_WEBHOOK, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ text: `Trivy: 新しい脆弱性・設定ミス\n${news.join("\n")}` }),
-      }).catch((e) => e);
-      if (!r.ok) console.error(`Matrix に送れなかった: ${r.status ?? r.message}`);
-    }
----
 apiVersion: batch/v1
 kind: CronJob
 metadata:
@@ -398,7 +42,7 @@ spec:
             fsGroupChangePolicy: OnRootMismatch
             seccompProfile:
               type: RuntimeDefault
-          # Trivy のイメージには node が無いので、バイナリ(静的リンク)だけを Renovate のイメージに写して動かす
+          # バイナリ(静的リンク)だけを ops のイメージに写して動かす
           initContainers:
             - name: trivy
               image: mirror.gcr.io/aquasec/trivy:0.77.0
@@ -413,8 +57,8 @@ spec:
                   mountPath: /tools
           containers:
             - name: scan
-              image: ghcr.io/renovatebot/renovate:45.44.4
-              args: [node, /trivy/scan.mjs]
+              image: ghcr.io/danything/gitops-ops:latest@sha256:72a62dea1b18da95bf6af6004b88a63df3e8d8875db5bc948d4b606a12b9eaa3
+              args: [trivy]
               env:
                 - name: APP_PRIVATE_KEY
                   valueFrom:
@@ -425,9 +69,6 @@ spec:
                 - name: MATRIX_WEBHOOK
                   valueFrom:
                     secretKeyRef: {name: renovate-secrets, key: trivy-matrix-webhook, optional: true}
-                # API サーバの証明書(kubernetes.default.svc)を信じる
-                - name: NODE_EXTRA_CA_CERTS
-                  value: /var/run/secrets/kubernetes.io/serviceaccount/ca.crt
               resources:
                 requests:
                   cpu: 250m
@@ -440,10 +81,6 @@ spec:
                 capabilities:
                   drop: [ALL]
               volumeMounts:
-                - name: trivy-scripts
-                  mountPath: /trivy
-                - name: renovate-scripts
-                  mountPath: /scripts
                 - name: tools
                   mountPath: /tools
                 - name: tmp
@@ -451,15 +88,6 @@ spec:
                 - name: cache
                   mountPath: /cache
           volumes:
-            - name: trivy-scripts
-              configMap:
-                name: trivy-scripts
-            - name: renovate-scripts
-              configMap:
-                name: renovate-scripts
-                items:
-                  - key: github-app-token.mjs
-                    path: github-app-token.mjs
             - name: tools
               emptyDir: {}
             # Trivy が clone する場所(1 つずつ消える)
