@@ -3,6 +3,7 @@
 //
 //   - R2 の state の置き場 doany-pulumi
 //   - CI の Cloudflare の API トークン 2 つと、それを入れる GitHub の secret
+//   - UptimeFlare のデプロイのトークン・ntfy のトピック名・ステータスページのパスワードと、その secret(Environment uptimeflare)
 //   - Azure のサブスクリプション doa(Alias)と、CI のアプリ登録への RBAC
 
 import { createHash } from "node:crypto";
@@ -12,6 +13,7 @@ import * as subscription from "@pulumi/azure-native/subscription";
 import * as cloudflare from "@pulumi/cloudflare";
 import * as github from "@pulumi/github";
 import * as pulumi from "@pulumi/pulumi";
+import * as random from "@pulumi/random";
 
 // 今あるものは import で取り込む。失くして作り直すときは `pulumi config set adopt false` にして `pulumi up --refresh`
 const adopt = new pulumi.Config().getBoolean("adopt") ?? true;
@@ -112,6 +114,53 @@ for (const [name, value] of Object.entries(secrets(tokens.apply))) {
     { provider: gh },
   );
 }
+
+// ---- UptimeFlare(外形監視。../../uptimeflare/ と .github/workflows/uptimeflare.yml)
+// デプロイの鍵は上流の wiki(Quickstart)の「Edit Cloudflare Workers」+ D1 Edit から要るものだけ。
+// Workers Scripts はスクリプト単位に絞れないので、Environment `uptimeflare`(main だけ)に置く
+
+const uptimeflareToken = new cloudflare.AccountToken("uptimeflare", {
+  accountId,
+  name: "gitops uptimeflare deploy",
+  policies: [
+    {
+      effect: "allow",
+      resources: JSON.stringify(account),
+      permissionGroups: [group("Workers Scripts Write"), group("D1 Write"), group("Pages Write")],
+    },
+  ],
+});
+
+const environment = "uptimeflare";
+const uptimeflareEnv = new github.RepositoryEnvironment(
+  environment,
+  { repository, environment, deploymentBranchPolicy: { protectedBranches: false, customBranchPolicies: true } },
+  { provider: gh },
+);
+new github.RepositoryEnvironmentDeploymentPolicy(
+  environment,
+  { repository, environment: uptimeflareEnv.environment, branchPattern: "main" },
+  { provider: gh },
+);
+
+// ntfy.sh のトピック名は推測されないこと(公開のサーバーで、名前を知っていれば誰でも読める)。
+// どちらも値はここ(state)にしかない。見るのは `pulumi stack output <名前> --show-secrets`
+const ntfyTopic = new random.RandomPassword("uptimeflare-ntfy-topic", { length: 40, special: false });
+const statusPassword = new random.RandomPassword("uptimeflare-status-password", { length: 32, special: false });
+
+for (const [secretName, value] of Object.entries({
+  UPTIMEFLARE_CLOUDFLARE_API_TOKEN: uptimeflareToken.value,
+  UPTIMEFLARE_NTFY_TOPIC: ntfyTopic.result,
+  UPTIMEFLARE_STATUS_PASSWORD: statusPassword.result,
+})) {
+  new github.ActionsEnvironmentSecret(
+    secretName,
+    { repository, environment: uptimeflareEnv.environment, secretName, plaintextValue: pulumi.secret(value) },
+    { provider: gh },
+  );
+}
+export const uptimeflareNtfyTopic = ntfyTopic.result;
+export const uptimeflareStatusPassword = statusPassword.result;
 
 // この stack 自身の state を R2 に置くときの鍵(apply のものを使う。README.md「土台」)
 const applySecrets = secrets(tokens.apply);
