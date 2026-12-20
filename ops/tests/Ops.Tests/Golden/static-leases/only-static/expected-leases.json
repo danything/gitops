@@ -1,0 +1,1 @@
+{"version":1,"leases":[{"expires":"","ip":"10.0.0.10","hostname":"printer","mac":"02:00:00:00:00:10","static":true},{"expires":"","ip":"10.0.0.2","hostname":"nas","mac":"02:00:00:00:00:ab","static":true},{"expires":"","ip":"10.0.0.99","hostname":"tv","mac":"02:00:00:00:00:11","static":true},{"expires":"","ip":"10.0.0.5","hostname":"five","mac":"02:00:00:00:00:18","static":true}]}

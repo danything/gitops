@@ -1,0 +1,8 @@
+static-leases: MAC の形が違う行を飛ばす(10.0.0.12)
+static-leases: IP は 10.0.0.2〜99 だけ(.3 は AMT、.4 はノード。10.0.0.3)
+static-leases: IP は 10.0.0.2〜99 だけ(.3 は AMT、.4 はノード。10.0.0.100)
+static-leases: IP は 10.0.0.2〜99 だけ(.3 は AMT、.4 はノード。10.0.0.1)
+static-leases: 名前は英小文字・数字・- だけ(10.0.0.16)
+static-leases: 名前は英小文字・数字・- だけ(10.0.0.17)
+static-leases: MAC の形が違う行を飛ばす(10.0.0.18)
+static-leases: 固定の割り当てを書いた(4 件)
