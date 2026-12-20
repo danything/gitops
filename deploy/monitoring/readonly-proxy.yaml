@@ -1,0 +1,34 @@
+# 手元の読みだけの kubectl(tools/t。証明書の CN が tools-readonly、tools/creds.sh)から Prometheus と Alertmanager の画面を
+# apiserver の proxy で読む。GET だけ(Prometheus の admin API は切ってあり、Alertmanager の silence を作るのは POST なので通らない)。
+#   tools/t kubectl get --raw '/api/v1/namespaces/monitoring/services/http:kube-prometheus-stack-prometheus:9090/proxy/api/v1/targets'
+# resourceNames は proxy の URL の名前の部分そのもの(書き方ごとに要る)。
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: readonly-proxy
+  namespace: monitoring
+rules:
+  - apiGroups: [""]
+    resources: [services/proxy]
+    verbs: [get]
+    resourceNames:
+      - kube-prometheus-stack-prometheus
+      - kube-prometheus-stack-prometheus:9090
+      - http:kube-prometheus-stack-prometheus:9090
+      - kube-prometheus-stack-alertmanager
+      - kube-prometheus-stack-alertmanager:9093
+      - http:kube-prometheus-stack-alertmanager:9093
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: readonly-proxy
+  namespace: monitoring
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: readonly-proxy
+subjects:
+  - apiGroup: rbac.authorization.k8s.io
+    kind: User
+    name: tools-readonly
