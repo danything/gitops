@@ -79,7 +79,8 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`external-dns/`](deploy/external-dns/) | ExternalDNS。**Cloudflare を通すアプリの DNS を、アプリの HTTPRoute の注釈から作る**(gitops には書かない)。直接つなぐアプリはワイルドカードで引ける |
 | [`mta-sts/`](deploy/mta-sts/) | MTA-STS の方針ファイル(`mta-sts.doany.io`)。DANE・TLS-RPT と合わせて、doany.io 宛てのメールのサーバー間の TLS を守る |
 | [`matrix/`](deploy/matrix/) | Matrix のサーバー一式(`m.doany.io`。Web 版の Element は `e.doany.io`、スマホと PC は公式のアプリ)。Tuwunel + hookshot(通知の受け口)+ LiveKit(通話。`lk.doany.io`、hostPort 8443 をルーターで転送)。**使い始めは [deploy/matrix/README.md](deploy/matrix/README.md)** |
-| [`mado/`](deploy/mado/) | mado(`md.doany.io`。ブラウザから OD00 の RDP(エージェント経由)・Z440 の Talos のダッシュボードを開く。[danything/mado](https://github.com/danything/mado))。`main` の上で動くので、`main` が落ちたときは使えない。**talosconfig の作り直しは [deploy/mado/README.md](deploy/mado/README.md)** |
+| [`mado/`](deploy/mado/) | mado(`md.doany.io`。ブラウザから OD00 の RDP(エージェント経由)・Z440 の Talos のダッシュボード・Z440 の AMT(中からの道。[`mado-agent/`](deploy/mado-agent/) の DaemonSet が ME へ中継)を開く。[danything/mado](https://github.com/danything/mado))。`main` の上で動くので、`main` が落ちたときは使えない。**talosconfig の作り直しは [deploy/mado/README.md](deploy/mado/README.md)** |
+| [`mado-agent/`](deploy/mado-agent/)・[`generic-device-plugin/`](deploy/generic-device-plugin/) | mado のエージェント(Z440 の中で ME の WS-Man へ中継。`/dev/mei*` だけを渡す)と、その `/dev/mei*` を Pod に渡す device plugin |
 | [`forgejo/`](deploy/forgejo/) | Forgejo(`fj.doany.io`、git + Actions)+ PostgreSQL + Runner(dind)。GitHub Actions の課金を避けて CI をここで回すため。**使い始めの手順は [deploy/forgejo/README.md](deploy/forgejo/README.md)** |
 | [`netbird/`](deploy/netbird/) | NetBird (VPN。combined コンテナ + 内蔵 IdP) |
 | [`3proxy/`](deploy/3proxy/) | 3proxy (国内IP経由の HTTPS フォワードプロキシ) |
