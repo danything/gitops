@@ -1,4 +1,3 @@
-using System.Net;
 using System.Net.Http.Headers;
 using System.Security.Cryptography.X509Certificates;
 using System.Text;
@@ -8,7 +7,7 @@ namespace Ops;
 
 /// <summary>
 /// Kubernetes の API を ServiceAccount のトークンで直接叩く (KubernetesClient を使わない理由は ops/README.md)。
-/// 中身は形の決まらない k8s のオブジェクトなので JsonNode で扱う (Job は CronJob の雛形をそのまま写す)。
+/// 中身は形の決まらない k8s のオブジェクトなので JsonNode で扱う。
 /// </summary>
 sealed class Kube(HttpClient http, Func<string> token)
 {
@@ -45,23 +44,15 @@ sealed class Kube(HttpClient http, Func<string> token)
     }
 
     /// <summary>失敗 (404 も) は <see cref="KubeException"/>。</summary>
-    public async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body = null, CancellationToken ct = default) =>
-        await TrySendAsync(method, path, body, notFoundIsNull: false, ct) ?? throw new InvalidOperationException();
-
-    /// <summary>404 は null。ほかの失敗は <see cref="KubeException"/>。</summary>
-    public Task<JsonNode?> GetOrNullAsync(string path, CancellationToken ct = default) =>
-        TrySendAsync(HttpMethod.Get, path, null, notFoundIsNull: true, ct);
-
-    async Task<JsonNode?> TrySendAsync(HttpMethod method, string path, JsonNode? body, bool notFoundIsNull, CancellationToken ct)
+    public async Task<JsonNode> SendAsync(HttpMethod method, string path, JsonNode? body = null, CancellationToken ct = default)
     {
         using var req = new HttpRequestMessage(method, path);
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", token());
         if (body is not null) req.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
         using var res = await http.SendAsync(req, ct);
         var text = await res.Content.ReadAsStringAsync(ct);
-        if (notFoundIsNull && res.StatusCode == HttpStatusCode.NotFound) return null;
         if (!res.IsSuccessStatusCode) throw new KubeException((int)res.StatusCode, text);
-        return JsonNode.Parse(text);
+        return JsonNode.Parse(text) ?? throw new InvalidOperationException();
     }
 
     /// <summary>一覧の items (無ければ空)。</summary>

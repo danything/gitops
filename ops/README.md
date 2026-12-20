@@ -9,7 +9,6 @@
 | `restore-check` | [deploy/backup/restore-check.yaml](../deploy/backup/restore-check.yaml) | 最新のバックアップを月 1 回取り出して開く(restic は initContainer が `/tools` に置く) |
 | `trivy` | [deploy/renovate/trivy.yaml](../deploy/renovate/trivy.yaml) | 全リポジトリと動いているイメージの脆弱性を毎日 issue に書く(trivy は initContainer が `/tools` に置く。外すものは `src/Ops/ImageIgnore.cs`) |
 | `static-leases` | [deploy/adguardhome/deployment.yaml](../deploy/adguardhome/deployment.yaml) | AdGuard の initContainer。DHCP の固定の割り当てを leases.json に書く |
-| `hook` | [deploy/renovate/hook.yaml](../deploy/renovate/hook.yaml) | Renovate の webhook の受け口(ASP.NET Core の Minimal API)。来たリポジトリだけ回す Job を作る |
 
 中身の説明は各ファイル(`src/Ops/<名前>.cs`)の冒頭。
 
@@ -50,6 +49,6 @@ docker build -t ops .
 
 ## golden
 
-`tests/Ops.Tests/Golden/<サブコマンド>/<場合>/` に入力(k8s の一覧・restic の答え)と `expected*`(移す前の JS が webhook・GitHub・Forgejo に送ったもの、ログ、hook の答え)を置き、
-C# の結果と比べる。`expected.txt` は移す前のマニフェストの ConfigMap から JS を取り出し、[tests/golden-gen/gen.sh](tests/golden-gen/gen.sh) ・gen-trivy.sh・gen-hook.mjs・gen-static-leases.sh で
+`tests/Ops.Tests/Golden/<サブコマンド>/<場合>/` に入力(k8s の一覧・restic の答え)と `expected*`(移す前の JS が webhook・GitHub・Forgejo に送ったもの、ログ)を置き、
+C# の結果と比べる。`expected.txt` は移す前のマニフェストの ConfigMap から JS を取り出し、[tests/golden-gen/gen.sh](tests/golden-gen/gen.sh) ・gen-trivy.sh・gen-static-leases.sh で
 `oven/bun:1.5` (static-leases は busybox) の中で動かして作った(fetch と時刻を差し替える preload は同じ場所の mock*.mjs、restic と trivy の偽物は fake-*.sh で C# の試験も使う)。JS を消した後は作り直さない。

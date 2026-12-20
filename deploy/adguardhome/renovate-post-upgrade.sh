@@ -6,9 +6,9 @@
 # 新しい版に `--check-config` させる。これは移行が要るときだけ設定ファイルを書き直し(要らなければ一切書かない)、
 # 読めない設定なら失敗する(= PR の postUpgradeTasks が落ちて気づける)。書き直したら deployment.yaml に戻す。
 #
-# 動くのは Renovate のコンテナ(ghcr.io/renovatebot/renovate、deploy/renovate/renovate.yaml の CronJob)の中、リポジトリの直下。
+# 動くのは Renovate のコンテナ(ghcr.io/renovatebot/renovate、deploy/renovate/operator.yaml の Job)の中、リポジトリの直下。
 # AdGuard の版は deployment.yaml のイメージのタグ(Renovate が上げた後の値)から取り、公式のチェックサムと照らしてから使う。
-# 許可は deploy/renovate/renovate.yaml の RENOVATE_ALLOWED_COMMANDS
+# 許可は deploy/renovate/operator.yaml の RENOVATE_ALLOWED_COMMANDS
 set -euo pipefail
 cd "$(dirname "$0")"
 

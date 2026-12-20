@@ -126,3 +126,64 @@ spec:
     authentication:
       enabled: true
       secretRef: {name: renovate-secrets, key: forgejo-webhook-secret}
+---
+# Renovate のキャッシュ (RENOVATE_CACHE_DIR = /cache/operator/<RenovateJob>) と Trivy の DB (/cache/trivy。trivy.yaml)。
+# **VolSync で守らない。** 消えても次の回が作り直すだけ。消したいときは PVC を消せば Argo CD が空で作り直す
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: renovate-cache
+  namespace: renovate
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 30Gi
+---
+# webhook の受け口 (rv.doany.io)。前の自作の受け口の URL (/github・/forgejo) をそのまま operator の受け口に渡すので、
+# GitHub App と Forgejo の webhook の設定は変えない。署名は operator が secret で確かめる (README.md「webhook」)。
+# 外へは Cloudflare を通す (GitHub の webhook は IPv6 に送れない。2026-12-04 に試して `failed to connect to host`)
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: renovate-webhook
+  namespace: renovate
+spec:
+  parentRefs:
+    - name: doany
+      namespace: kube-system
+      sectionName: https
+  hostnames: ["rv.doany.io"]
+  rules:
+    - matches:
+        - path: {type: Exact, value: /github}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: {type: ReplaceFullPath, replaceFullPath: /webhook/v1/github}
+      backendRefs:
+        - name: renovate-operator
+          port: 8082
+    - matches:
+        - path: {type: Exact, value: /forgejo}
+      filters:
+        - type: URLRewrite
+          urlRewrite:
+            path: {type: ReplaceFullPath, replaceFullPath: /webhook/v1/forgejo}
+      backendRefs:
+        - name: renovate-operator
+          port: 8082
+---
+# operator の CR を Headlamp の viewer と tools/t の読みだけの kubectl でも読めるように (view に集める)。
+# chart の aggregateToView は rbac.ownNamespaceOnly では作られない
+apiVersion: rbac.authorization.k8s.io/v1
+kind: ClusterRole
+metadata:
+  name: renovate-operator-view
+  labels:
+    rbac.authorization.k8s.io/aggregate-to-view: "true"
+rules:
+  - apiGroups: [renovate-operator.mogenius.com]
+    resources: [renovatejobs, renovatejobtemplates, githubappinstallationsets, renovateprojects]
+    verbs: [get, list, watch]

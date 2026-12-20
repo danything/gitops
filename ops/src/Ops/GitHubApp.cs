@@ -7,7 +7,7 @@ using System.Text.Json.Serialization;
 namespace Ops;
 
 /// <summary>
-/// GitHub App doa-renovate のインストールトークン (deploy/renovate/renovate.yaml の github-app-token.mjs と同じ手順)。
+/// GitHub App doa-renovate のインストールトークン。
 /// App の JWT (RS256、iss は client ID) で owner のインストールを探し、トークンと交換する。トークンは 1 時間で切れる。
 /// </summary>
 sealed class GitHubApp(HttpClient http, string clientId, string privateKeyPem, TimeProvider time)

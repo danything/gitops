@@ -11,7 +11,7 @@
 #   別の namespace だと秘密を 2 か所で持つことになるため。
 #   DB(約 2GB)は renovate-cache の /cache/trivy に置く(新しい PVC を足さない)
 # - 前の本文に無かった脆弱性・設定ミスが出たら、Matrix のルーム server に知らせる(renovate-secrets の trivy-matrix-webhook。無ければ知らせない)
-# - **Pod はいつも成功で終える**(renovate.yaml の冒頭と同じ理由)。調べられなかったリポジトリの issue は触らない(誤って閉じない)。
+# - **Pod はいつも成功で終える**(失敗で CronJob が Degraded になると、Argo CD が gitops の同期を retry に入れて deploy/ の更新が止まる)。調べられなかったリポジトリの issue は触らない(誤って閉じない)。
 #   ログ: `kubectl -n renovate logs job/<名前> --all-containers`
 apiVersion: batch/v1
 kind: CronJob
@@ -36,7 +36,7 @@ spec:
           enableServiceLinks: false
           securityContext:
             runAsNonRoot: true
-            # renovate.yaml と同じ(renovate-cache の持ち主に合わせる)
+            # Renovate の Pod(operator の既定の 12021)と同じ(renovate-cache の持ち主に合わせる)
             runAsUser: 12021
             fsGroup: 12021
             fsGroupChangePolicy: OnRootMismatch
