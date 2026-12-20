@@ -190,8 +190,10 @@ export async function expiry(env: Env, deps: Deps): Promise<void> {
 }
 
 if (import.meta.main) {
-  for (const k of ["KEY", "NB_PAT", "CF_TOKEN", "CF_ACCOUNT", "WARN_DAYS"])
-    if (!process.env[k]) throw new Error(`${k} が要る`);
+  const need = ["KEY", "NB_PAT", "CF_TOKEN", "CF_ACCOUNT", "WARN_DAYS"];
+  // 投稿するときだけ
+  if (process.env.DRY_RUN !== "true") need.push("WEBHOOK");
+  for (const k of need) if (!process.env[k]) throw new Error(`${k} が要る`);
   await expiry(process.env, {
     fetch,
     graphToken: async () => {
