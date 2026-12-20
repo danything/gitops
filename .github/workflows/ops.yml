@@ -45,7 +45,8 @@ jobs:
       packages: write
     concurrency:
       group: ops-image-${{ github.event_name }}-${{ github.ref }}
-      cancel-in-progress: true
+      # main は取り消さない (続けて入ったときも、それぞれの sha のタグを残す)
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
     steps:
       - uses: actions/checkout@v7
         with:
