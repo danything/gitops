@@ -157,15 +157,21 @@ export async function render(
 ): Promise<void> {
   const work = mkdtempSync(join(tmpdir(), "render."));
   const cleanup = (): void => rmSync(work, { recursive: true, force: true });
-  const onSignal = (): never => {
+  // 止められたら復号したものを消して 128+シグナルで終わる。走っている helm・talosctl は同じプロセスグループなので
+  // 端末の Ctrl-C とコンテナの停止で一緒に止まる
+  const onInt = (): never => {
     cleanup();
     process.exit(130);
   };
-  process.once("SIGINT", onSignal).once("SIGTERM", onSignal);
+  const onTerm = (): never => {
+    cleanup();
+    process.exit(143);
+  };
+  process.once("SIGINT", onInt).once("SIGTERM", onTerm);
   try {
     await renderIn(work, outDir, env);
   } finally {
-    process.off("SIGINT", onSignal).off("SIGTERM", onSignal);
+    process.off("SIGINT", onInt).off("SIGTERM", onTerm);
     cleanup();
   }
 }
