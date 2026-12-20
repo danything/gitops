@@ -52,6 +52,8 @@ export function sortItems(items: Item[]): Item[] {
 export function message(items: Item[], env: Env): string | undefined {
   const all = env.REPORT_ALL === "true";
   const warn = Number(env.WARN_DAYS);
+  if (!all && !Number.isFinite(warn))
+    throw new Error(`WARN_DAYS が数でない: ${env.WARN_DAYS}`);
   const due = all ? items : items.filter((i) => i.days <= warn);
   if (!due.length) return undefined;
   const lines = due

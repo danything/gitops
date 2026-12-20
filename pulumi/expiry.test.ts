@@ -141,3 +141,9 @@ test("残り日数は負の側も切り捨てる", () => {
   expect(item("a", "2026-12-21T08:59:59Z", NOW).days).toBe(0);
   expect(item("a", "2026-12-21T09:00:00Z", NOW).days).toBe(1);
 });
+
+test("WARN_DAYS が数でなければ落ちる (黙って「無い」と言わない)", async () => {
+  await expect(run({ WARN_DAYS: "30日" })).rejects.toThrow(
+    "WARN_DAYS が数でない",
+  );
+});
