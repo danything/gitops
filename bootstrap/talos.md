@@ -22,9 +22,9 @@ SSH もシェルも無く gRPC API だけなので、**障害時は「直さず�
 
 ## 組み立て
 
-**組み立ては [render.sh](render.sh) が全部やる。** 手で書くのは [talos.sops.yaml](talos.sops.yaml) の 1 本だけで、ほかから描いてくる部分
+**組み立ては [render.ts](render.ts) が全部やる。** 手で書くのは [talos.sops.yaml](talos.sops.yaml) の 1 本だけで、ほかから描いてくる部分
 (Cilium・cert-manager・argocd・lvm-localpv は `<name>-values(.sops).yaml` から、StorageClass と thin プールは [storage.yaml](storage.yaml) から)と
-1 か所で組む。**値をどこにも二度書かない**のが目的。CI([talos-boot](../.github/workflows/talos-boot.yml))も同じ `render.sh` を使う。
+1 か所で組む。**値をどこにも二度書かない**のが目的。CI([talos-boot](../.github/workflows/talos-boot.yml))も同じ `render.ts` を使う。
 
 **描いたものは秘密を平文で含むので、手元に置かない。** [apply.sh](apply.sh) がコンテナの `/dev/shm` に描いて当て、終わったら消す。
 引数は `talosctl apply-config` に渡る(`--dry-run` で差分だけ見られる。何も変えていなければ差分は出ない。描くたびに変わる値は潰してある)。
@@ -35,9 +35,10 @@ SSH もシェルも無く gRPC API だけなので、**障害時は「直さず�
 (`apiserver-ca.crt` も替わる)ので触らない。まっさらから組むときだけ
 `talosctl gen secrets -o bootstrap/talos-secrets.sops.yaml && sops -e -i bootstrap/talos-secrets.sops.yaml`。
 
-**CI は PR ごとに使い捨ての秘密で `render.sh` を通し、QEMU で起動する**(talos-boot。`ENC[…]` は `ci-dummy` に置き換える)。
-`render.sh` は `talosctl validate --mode metal` に加えて、生成物に想定の設定が入っているかまで見る
-(**`gen config` は知らないキーを警告なく捨てることがある**。needle は `render.sh` の末尾の 1 か所)。
+**CI は PR ごとに使い捨ての秘密で `render.ts` を通し、QEMU で起動する**(talos-boot。描くのは手元の `tools/t` と同じ gitops-tools のイメージの中。`ENC[…]` は `ci-dummy` に置き換える)。
+試験は [render.test.ts](render.test.ts)(`bun test bootstrap`)。書き換える前の版と出力が同じかの golden もそこ(本物の秘密を使うので手元だけ)。
+`render.ts` は `talosctl validate --mode metal` に加えて、生成物に想定の設定が入っているかまで見る
+(**`gen config` は知らないキーを警告なく捨てることがある**。needle は `render.ts` の `check` の 1 か所)。
 VM で確かめられないのは PT3 と bond の復旧方向。所要は apply → apid 75 秒 → Ready 200 秒 → bootstrap 層 120 秒。
 
 ### machine config の書き方(v1.14 以降)

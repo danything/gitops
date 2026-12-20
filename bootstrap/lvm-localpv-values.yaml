@@ -1,9 +1,9 @@
-# chart と版。Renovate が上げ、render.sh が読む(README.md「Helm で入れるもの」)。
+# chart と版。Renovate が上げ、render.ts が読む(README.md「Helm で入れるもの」)。
 # renovate: datasource=helm depName=lvm-localpv registryUrl=https://openebs.github.io/lvm-localpv
 # version: 1.10.1
 # OpenEBS LVM LocalPV の chart の値。PVC を talos.sops.yaml の VG `data` の thin プールの LV にする。
 # StorageClass・VolumeSnapshotClass・thin プールを作る DaemonSet は storage.yaml、
-# snapshot-controller と VolumeSnapshot の CRD は render.sh が入れる(版は talos.sops.yaml の先頭)。
+# snapshot-controller と VolumeSnapshot の CRD は render.ts が入れる(版は talos.sops.yaml の先頭)。
 #
 # 容量で Pod の置き場を絞らせない。thin なので PVC の大きさは上限でしかなく、合計がプールを超えても作れる。
 # true だと kube-scheduler が「プールの空き < PVC」のものを置けずに Pending にする。
@@ -16,7 +16,7 @@ storageCapacity: false
 analytics:
   enabled: false
 crds:
-  # LVMVolume などの CRD は小さいので inline に入れる。VolumeSnapshot の CRD は render.sh が external-snapshotter から入れる
+  # LVMVolume などの CRD は小さいので inline に入れる。VolumeSnapshot の CRD は render.ts が external-snapshotter から入れる
   csi:
     volumeSnapshots:
       enabled: false
@@ -35,7 +35,7 @@ lvmController:
     image: {registry: registry.k8s.io, repository: sig-storage/csi-snapshotter, tag: v8.7.1}
   provisioner:
     image: {registry: registry.k8s.io, repository: sig-storage/csi-provisioner, tag: v6.4.1}
-  # snapshot-controller はクラスタに 1 つ(VolSync も使う)なので、chart の同梱ではなく render.sh が入れる
+  # snapshot-controller はクラスタに 1 つ(VolSync も使う)なので、chart の同梱ではなく render.ts が入れる
   snapshotController:
     enabled: false
 lvmNode:

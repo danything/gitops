@@ -1,4 +1,4 @@
-# bootstrap/render.sh の machine config を runner の QEMU(KVM)で起動し、クラスタが立つところまで見る。
+# bootstrap/render.ts の machine config を runner の QEMU(KVM)で起動し、クラスタが立つところまで見る。
 # 秘密はゼロ(使い捨てとダミー)。外に副作用を出さない: ArgoCD の extraObjects と通知先、
 # 本物の ClusterIssuer(自己署名に差し替え)を抜く。手順の元は bootstrap/talos.md。
 name: talos boot
@@ -48,7 +48,7 @@ jobs:
         id: v
         run: |
           set -euo pipefail
-          # render.sh の tver と同じ読み方(`# renovate:` の depName の次の `# version:`)
+          # render.ts の renovateVersion と同じ読み方(`# renovate:` の depName の次の `# version:`)
           tver() { awk -v dep="depName=$1" 'f {if (sub(/^# version: */, "")) print; exit} /^# renovate: / && $NF == dep {f=1}' bootstrap/talos.sops.yaml; }
           VER=$(tver siderolabs/talos)
           SCH=$(sed -n '/^# schematic: /{s/^# schematic: *//p;q;}' bootstrap/talos.sops.yaml)
@@ -99,6 +99,22 @@ jobs:
           truncate -s 140G /tmp/vm/disk.raw
           cp /usr/share/OVMF/OVMF_VARS_4M.fd /tmp/vm/OVMF_VARS.fd
 
+      # render.ts は手元と同じ gitops-tools のイメージで流す(tools/Dockerfile。層は Actions のキャッシュに置く)
+      - uses: docker/setup-buildx-action@v4
+      - uses: docker/build-push-action@v7
+        with:
+          context: tools
+          tags: gitops-tools:ci
+          load: true
+          cache-from: type=gha,scope=gitops-tools
+          cache-to: type=gha,scope=gitops-tools,mode=max
+
+      - name: render.ts の型・リント・書式・試験
+        run: >-
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/tools-home -v "$PWD:/repo" -v /tmp:/tmp -w /repo/bootstrap
+          gitops-tools:ci sh -euc 'bun install --frozen-lockfile; bun check; bun lint render.ts render.test.ts;
+          bun fmt --check render.ts render.test.ts package.json; bun test'
+
       - name: machine config を生成する
         run: |
           set -euo pipefail
@@ -123,10 +139,13 @@ jobs:
           for f in /tmp/controlplane.yaml /tmp/argocd-values.yaml /tmp/cert-manager-values.yaml /tmp/sops-age.yaml; do
             ! grep -q 'ENC\[' "$f" || { echo "::error::$f に暗号文が残っている"; exit 1; }
           done
-          SECRETS=/tmp/secrets.yaml CONTROLPLANE=/tmp/controlplane.yaml \
-            ARGOCD_VALUES=/tmp/argocd-values.yaml \
-            CERT_MANAGER_VALUES=/tmp/cert-manager-values.yaml SOPS_AGE=/tmp/sops-age.yaml \
-            ./bootstrap/render.sh /tmp/out
+          # 描くのは gitops-tools のイメージの中(手元の tools/t と同じ道具と版)。出力の talosconfig を後で runner の talosctl が
+          # 書き換えるので runner の uid で動かす
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/tools-home -v "$PWD:/repo" -v /tmp:/tmp \
+            -e SECRETS=/tmp/secrets.yaml -e CONTROLPLANE=/tmp/controlplane.yaml \
+            -e ARGOCD_VALUES=/tmp/argocd-values.yaml \
+            -e CERT_MANAGER_VALUES=/tmp/cert-manager-values.yaml -e SOPS_AGE=/tmp/sops-age.yaml \
+            gitops-tools:ci ./bootstrap/render.ts /tmp/out
           talosctl config endpoint 127.0.0.1
           talosctl config node "$NODE"
 

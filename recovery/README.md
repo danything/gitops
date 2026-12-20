@@ -36,7 +36,7 @@ base64 recovery/env.age recovery/sops-age.key.age   # 印刷して封筒へ
 
 | 層 | 何で戻すか |
 | --- | --- |
-| ホストの設定 | **machine config**。`bootstrap/render.sh` が repo から描く(`bootstrap/talos-secrets.sops.yaml` が同じなら同じクラスタ CA) |
+| ホストの設定 | **machine config**。`bootstrap/render.ts` が repo から描く(`bootstrap/talos-secrets.sops.yaml` が同じなら同じクラスタ CA) |
 | k8s オブジェクト | **git から Argo CD で再構築**。`bootstrap/` は machine config が当てる |
 | 秘密 | **git の SOPS**(`SopsSecret`)。クラスタの鍵は machine config が入れ、sops-secrets-operator(Argo CD が入れる)が Secret にする |
 | PV データ | **VolSync の populator**(PVC の `dataSourceRef` → 各アプリの `<pvc>-dst`。Argo CD が PVC を作ると埋まる) |
@@ -63,7 +63,7 @@ talosconfig も管理者の kubeconfig も `bootstrap/talos-secrets.sops.yaml` �
 
 ```shell
 mkdir -p ~/.config/sops/age && age -d -o ~/.config/sops/age/keys.txt recovery/sops-age.key.age   # パスフレーズ
-./bootstrap/render.sh /dev/shm/c && rm -rf /dev/shm/c   # 描けるかだけ見る。`valid for metal mode` まで出ること
+./bootstrap/render.ts /dev/shm/c && rm -rf /dev/shm/c   # 描けるかだけ見る。`valid for metal mode` まで出ること
 ```
 
 - **`bootstrap/talos-secrets.sops.yaml` を作り直さない。** 作り直すと別のクラスタ CA になり、`bootstrap/apiserver-ca.crt` が合わなくなる

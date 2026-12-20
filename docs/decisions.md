@@ -86,7 +86,7 @@ diceware 6〜7 語相当を使う。**同期ストレージ(OneDrive など)を�
 
 ## Talos の起動順序をどう組むか
 
-Talos には helm-controller が無く、inlineManifests は Helm を実行できないので、手元の `render.sh` が `helm template` して載せる。
+Talos には helm-controller が無く、inlineManifests は Helm を実行できないので、手元の `render.ts` が `helm template` して載せる。
 **ArgoCD はアプリの秘密無しで起動する。** `$argocd-oidc:client-secret` のような参照は Secret が無いと警告して文字列のまま返す
 (`util/settings/settings.go`)ので、SSO が効かないだけで同期は動く。順序は
 **Cilium → ArgoCD → ArgoCD が sops-secrets-operator を入れる → operator が SopsSecret から Secret を作る → SSO が効く**
@@ -101,7 +101,7 @@ Talos には helm-controller が無く、inlineManifests は Helm を実行で�
 | **ArgoCD** | `deploy/`。`ClusterIssuer`・Gateway・auth・`SopsSecret` など、本体が machine config に居る部品の平文(と SOPS 済み)のマニフェストもここ(2026-10 までは `bootstrap/` に混ぜて Application `bootstrap` が当てていた) | — |
 
 - **CRD だけ URL で渡すのは大きさの都合。** 埋めると machine config が 341 KB → 4 MB を超える。
-  `KubeExternalManifestConfig` は Talos がそのために用意している入口([bootstrap/render.sh](../bootstrap/render.sh))
+  `KubeExternalManifestConfig` は Talos がそのために用意している入口([bootstrap/render.ts](../bootstrap/render.ts))
 - **平文の残りは ArgoCD。** 鶏と卵にならない ──
   ArgoCD が動くのに要るもの(本体・repo の資格情報・入口の `apps`)は全部 machine config にあり、この層に頼っていない。
   この層が要る CRD も machine config が入れる(`SopsSecret` の CRD だけ `deploy/` から来るので、最初の何回かは retry)。
@@ -113,7 +113,7 @@ Talos には helm-controller が無く、inlineManifests は Helm を実行で�
 ## machine config と Cilium の chart をどう連動させるか
 
 **machine config を「派生物」にする。** `helm template` の出力を `KubeInlineManifestConfig` に包んで `--config-patch` として渡す
-([bootstrap/render.sh](../bootstrap/render.sh))ので、Cilium の値がリポジトリに二度書かれない。Renovate は
+([bootstrap/render.ts](../bootstrap/render.ts))ので、Cilium の値がリポジトリに二度書かれない。Renovate は
 `bootstrap/cilium-values.yaml` の先頭の `# version:` を見ていて、machine config は毎回そこから描き直されるだけ。
 
 **`helm upgrade` は使わない。** 更新経路は「`cilium-values.yaml` を直す → 描き直す → `upgrade-k8s`」。古い machine config のまま
@@ -194,7 +194,7 @@ Entra のトークンは大きく(セッション実測 4293 バイト)、Cookie
 Gateway に sticky cookie が無い(要るのは tamasagashi 1 本。更新中に HTML と CSS/JS が別の Pod から返る 404 を防ぐため)。
 Gateway API の session persistence は experimental チャネル限定、Cilium は 1.21 から(cilium/cilium#48029)、
 `sessionAffinity: ClientIP` は Gateway 経路に効かない。いまは replicas 1 で穴を受け入れている。
-**1.21 に上げるときに Gateway API CRD を experimental に替え(`bootstrap/render.sh` の URL)、tamasagashi の HTTPRoute に `sessionPersistence` を足す。**
+**1.21 に上げるときに Gateway API CRD を experimental に替え(`bootstrap/render.ts` の URL)、tamasagashi の HTTPRoute に `sessionPersistence` を足す。**
 それまでにアプリを複数 replica にするなら、セッション固定が無いことを先に確かめる。
 
 ## chart を配るときと、chart で入れるとき
