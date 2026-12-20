@@ -62,7 +62,7 @@ spec:
           containers:
             - name: check
               # 運用の道具(ops/)。中身は ops/src/Ops/RestoreCheck.cs
-              image: ghcr.io/danything/gitops-ops:latest@sha256:21819e0328c44436f38c081f1e0092b6c8c0a0cae82763ead6f05dfb0c05b69a
+              image: ghcr.io/danything/gitops-ops:latest@sha256:e384aefd8e6482511b21f58422ffeafb9599d55c55fc62e1519295b31a4bc9b3
               args: [restore-check]
               securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               env:

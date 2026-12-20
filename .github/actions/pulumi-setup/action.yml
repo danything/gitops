@@ -4,10 +4,10 @@ description: bun と Pulumi の CLI を入れ、SDK を作って bun install と
 runs:
   using: composite
   steps:
-    - uses: oven-sh/setup-bun@v2
+    - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2
       with:
         bun-version-file: pulumi/.bun-version
-    - uses: pulumi/actions@v7
+    - uses: pulumi/actions@0ce33695f880624d4f27bd6db25e680c7df4d551 # v7
       with:
         pulumi-version-file: pulumi/.pulumi-version
     # lock がずれたら落とす(--frozen-lockfile の代わり)

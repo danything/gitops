@@ -50,7 +50,7 @@ spec:
         # 正本は static-leases.sops.yaml(1 行に「MAC IP 名前」。MAC は公開リポジトリに平文で置かない)。直すと Reloader が Pod を作り直す(上の注釈)。
         # leases.json は AdGuard(root)のものなので root で書く(イメージの既定は 65532)
         - name: static-leases
-          image: ghcr.io/danything/gitops-ops:latest@sha256:21819e0328c44436f38c081f1e0092b6c8c0a0cae82763ead6f05dfb0c05b69a
+          image: ghcr.io/danything/gitops-ops:latest@sha256:e384aefd8e6482511b21f58422ffeafb9599d55c55fc62e1519295b31a4bc9b3
           args: [static-leases]
           securityContext:
             runAsUser: 0
