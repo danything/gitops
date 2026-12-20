@@ -243,23 +243,27 @@
             ]
         },
         {
-            "description": "Twenty はビルド済みの JS を差し替えている(deploy/twenty/patches.yaml)ので自動マージしない。元のファイルが変わると initContainer が起動を止める。上げ方は deploy/twenty/README.md「差し替えている JS」。差し替えを全部外したらこの規則も消す。",
+            "description": "Twenty はビルド済みの JS を差し替えている(deploy/twenty/patches.yaml)ので自動マージしない。元のファイルが変わると initContainer が起動を止める。上げ方は deploy/twenty/README.md「差し替えている JS」。差し替えを全部外したらこの規則も消す。組を分けないと「all dependencies」に入り、組ごと自動でマージされなくなる。",
             "matchDatasources": [
                 "docker"
             ],
             "matchPackageNames": [
                 "twentycrm/twenty"
             ],
+            "groupName": "twenty",
+            "groupSlug": "twenty",
             "automerge": false,
             "addLabels": [
                 "needs-review"
             ]
         },
         {
-            "description": "UptimeFlare の上流は自動マージしない。上流のコードがデプロイの鍵で動き、設定の書き方が変わることがある(上流の wiki の Synchronize-updates-from-upstream の BREAKING CHANGES を見る)。",
+            "description": "UptimeFlare の上流は自動マージしない。上流のコードがデプロイの鍵で動き、設定の書き方が変わることがある(上流の wiki の Synchronize-updates-from-upstream の BREAKING CHANGES を見る)。組を分けないと「all dependencies」に入り、組ごと自動でマージされなくなる。",
             "matchDepNames": [
                 "https://github.com/lyc8503/UptimeFlare"
             ],
+            "groupName": "uptimeflare",
+            "groupSlug": "uptimeflare",
             "automerge": false,
             "addLabels": [
                 "needs-review"
