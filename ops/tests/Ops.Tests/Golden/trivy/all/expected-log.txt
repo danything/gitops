@@ -1,4 +1,4 @@
-out: danything/app 脆弱性と設定ミス (Trivy・Opengrep): 11 件、新しく 11 件
+out: danything/app 脆弱性と設定ミス (Trivy・Opengrep): 12 件、新しく 12 件
 out: danything/quiet 脆弱性と設定ミス (Trivy・Opengrep): 0 件(issue を閉じた)
 out: danything/noissues: 2 件(issue が無効なので書かない)
 err: danything/broken: 飛ばした(issue は触らない): tarball: 404

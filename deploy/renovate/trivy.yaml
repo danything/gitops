@@ -8,8 +8,8 @@
 #   Dockerfile・k8s のマニフェストの設定ミス(HIGH 以上だけ書く。LOW・MEDIUM は HEALTHCHECK や CPU の上限などで数が多い)、秘密の値
 #   (ルール・名前・場所だけ書き、値は読まない)。.NET は packages.lock.json か Directory.Packages.props が無いと見えない
 # - Opengrep: コードの脆弱性。ルールは GitLab の sast-rules の MIT の分(c・csharp・go・java・javascript・python・scala)と、
-#   Actions のワークフローの自前のルール(ops/rules/)の ERROR だけ。sast-rules の javascript には ERROR が無いので、TypeScript・JavaScript の
-#   コードはワークフローのルールしか当たらない。Opengrep とルールは ops のイメージに入っている(ops/Dockerfile。Renovate が版を上げる)
+#   Actions のワークフローの自前のルール(ops/rules/)。ERROR と WARNING を書く(INFO は書かない。sast-rules の javascript は全部 WARNING で、11 件のうち 8 件は TypeScript にも当たる)。
+#   Opengrep とルールは ops のイメージに入っている(ops/Dockerfile。Renovate が版を上げる)
 # - **公開リポジトリは、コードの脆弱性と秘密の値の件数だけを issue に書く**(CodeQL のアラートや秘密の検出を見られるのはメンテナだけだったのと同じにする)。
 #   場所(ルールとファイル:行。値は無い)は新しく見つかったときに Matrix に送る(1 回に 1 リポジトリ 30 件まで。残りは次の回)。公開かどうかは API の private
 # - 中身は運用の道具 ops の `trivy`(ops/src/Ops/Trivy.cs。外すものの一覧は ImageIgnore.cs。リポジトリの .trivyignore.yaml も読む)。GitHub のトークンは App の鍵から ops が作り、

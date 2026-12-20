@@ -59,10 +59,10 @@ RUN export HOME=/tmp; \
     find /src -maxdepth 1 -name '*.yml' ! -name '*.test.yml' -exec cp -t /out/rules/gitops {} +; \
     t=/tmp/repo; mkdir -p "$t/.github/workflows" "$t/.forgejo/workflows"; \
     printf 'on: issues\njobs:\n  a:\n    runs-on: x\n    steps:\n      - run: echo "${{ github.event.issue.title }}"\n' > "$t/.github/workflows/a.yml"; \
-    printf 'on:\n  pull_request_target:\npermissions:\n  contents: read\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v6\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n' > "$t/.forgejo/workflows/b.yml"; \
+    printf 'on:\n  pull_request_target:\njobs:\n  a:\n    runs-on: x\n    steps:\n      - uses: actions/checkout@v6\n        with:\n          ref: ${{ github.event.pull_request.head.sha }}\n' > "$t/.forgejo/workflows/b.yml"; \
     printf 'runs:\n  using: composite\n  steps:\n    - run: echo ${{ github.head_ref }}\n      shell: bash\n' > "$t/action.yml"; \
     cd "$t"; \
-    opengrep scan --config /out/rules --severity ERROR --no-rewrite-rule-ids --json --output /tmp/o.json --quiet --jobs 1 --timeout 30 .; \
+    opengrep scan --config /out/rules --severity ERROR --severity WARNING --no-rewrite-rule-ids --json --output /tmp/o.json --quiet --jobs 1 --timeout 30 .; \
     got=$(grep -o '"check_id":"[^"]*","path":"[^"]*"' /tmp/o.json | sort | tr '\n' ' '); \
     want='"check_id":"actions-permissions-missing","path":".github/workflows/a.yml" "check_id":"actions-pull-request-target-checkout","path":".forgejo/workflows/b.yml" "check_id":"actions-script-injection","path":".github/workflows/a.yml" "check_id":"actions-script-injection","path":"action.yml" '; \
     [ "$got" = "$want" ] || { echo "ルールの当たり方が違う: $got" >&2; exit 1; }

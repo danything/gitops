@@ -26,12 +26,11 @@ rules:
       shortDescription: ワークフローの一番上に permissions が無い
       cwe: "CWE-250"
       category: security
+    # GitHub のワークフローだけ (.forgejo は見ない)
     paths:
       include:
         - "/.github/workflows/*.yml"
         - "/.github/workflows/*.yaml"
-        - "/.forgejo/workflows/*.yml"
-        - "/.forgejo/workflows/*.yaml"
     patterns:
       - pattern: "jobs: $JOBS"
       - pattern-not-inside: |

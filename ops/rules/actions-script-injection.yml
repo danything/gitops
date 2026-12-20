@@ -4,10 +4,10 @@ rules:
     languages: [yaml]
     severity: ERROR
     message: >-
-      外から来る値(PR のタイトルや枝の名前、inputs など)を run・script に `${{ }}` で直に埋め込んでいる。
+      誰でも書ける値(PR のタイトルや枝の名前、コミットのメッセージなど)を run・script に `${{ }}` で直に埋め込んでいる。
       値がそのままスクリプトになるので、env に入れてから "$VAR" で読む。
     metadata:
-      shortDescription: run・script に外から来る値を直に埋め込んでいる(スクリプトの差し込み)
+      shortDescription: run・script に誰でも書ける値を直に埋め込んでいる(スクリプトの差し込み)
       cwe: "CWE-94"
       category: security
     paths:
@@ -24,6 +24,8 @@ rules:
           - pattern: "script: $SCRIPT"
       - metavariable-regex:
           metavariable: $SCRIPT
-          # github.event のうち人が書ける文字列(タイトル・本文・枝・ラベル・名前・メール・メッセージ)、github.head_ref、inputs (workflow_dispatch・workflow_call の値も、組み込む前に env に入れる)
+          # 誰でも書ける値だけ: issue・PR・discussion のタイトルと本文、コメント・レビューの本文、PR の head の枝・ラベル・既定の枝、
+          # コミットのメッセージと作者の名前・メール、Wiki のページ名、workflow_run の枝・タイトル・コミット。
+          # inputs (workflow_dispatch など) と、リリース・リポジトリの名前のように書ける人が限られる値は見ない
           regex: >-
-            (?s).*?\$\{\{[^}]*(github\.event\.[\w.\[\]'"*-]*(title|body|ref|head_branch|label|name|email|message|default_branch|page_name|description)\b|github\.head_ref|inputs\.)
+            (?s).*?\$\{\{[^}]*(github\.event\.(issue|pull_request|discussion)\.(title|body)|github\.event\.(comment|review|review_comment)\.body|github\.event\.pull_request\.head\.(ref|label|repo\.default_branch)|github\.head_ref|github\.event\.(head_commit|commits(\[[^\]]*\]|\.\*))\.(message|author\.(name|email))|github\.event\.pages(\[[^\]]*\]|\.\*)\.page_name|github\.event\.workflow_run\.(head_branch|display_title|head_commit\.(message|author\.(name|email))))\b

@@ -4,7 +4,7 @@
     "url": "https://api.github.com/repos/danything/pub/issues",
     "body": {
       "title": "脆弱性と設定ミス (Trivy・Opengrep)",
-      "body": "<!-- trivy-dashboard -->\n毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ?\n\n## 脆弱性(0)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n## コードの脆弱性(Opengrep の ERROR、32)\n\n公開リポジトリなので場所は書かない。新しく見つかったものは Matrix のルーム server に知らせる。\n\n## 秘密の値(0)\n\n\n\n<!-- trivy-keys: 0df036efb2 0f785f9802 23969d4aba 34af4a3bfe 3708f80fac 4175628b1e 4961873420 5905aee0dd 5bd832d19b 5f75d77d43 647dc6965a 6bf7027e20 73d58a33cd 77607ebe3a 835d618edd 837038fb6a a296b2cc3c a821e3a02d a8902b66ac a933a7ba71 ad05809439 b61795bd02 ba2c8c6881 bcadccc37f bf66f33dac c9fc5a873f d82fa562e6 e7d7620970 eb1e87114f f722d9569c -->"
+      "body": "<!-- trivy-dashboard -->\n毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ?\n\n## 脆弱性(0)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n## コードの脆弱性(Opengrep、32)\n\n公開リポジトリなので場所は書かない。新しく見つかったものは Matrix のルーム server に知らせる。\n\n## 秘密の値(0)\n\n\n\n<!-- trivy-keys: 0df036efb2 0f785f9802 23969d4aba 34af4a3bfe 3708f80fac 4175628b1e 4961873420 5905aee0dd 5bd832d19b 5f75d77d43 647dc6965a 6bf7027e20 73d58a33cd 77607ebe3a 835d618edd 837038fb6a a296b2cc3c a821e3a02d a8902b66ac a933a7ba71 ad05809439 b61795bd02 ba2c8c6881 bcadccc37f bf66f33dac c9fc5a873f d82fa562e6 e7d7620970 eb1e87114f f722d9569c -->"
     }
   },
   {

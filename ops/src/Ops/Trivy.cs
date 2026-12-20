@@ -23,8 +23,8 @@ sealed partial class Trivy(TrivyDeps d)
     const string Title = "脆弱性と設定ミス (Trivy・Opengrep)", OldTitle = "脆弱性と設定ミス (Trivy)";
     const string Mark = "<!-- trivy-dashboard -->";
     const string ImgTitle = "動いているイメージの脆弱性 (Trivy)", ImgMark = "<!-- trivy-images -->";
-    // ERROR は Opengrep の重さ (HIGH の次に並べる)
-    static readonly string[] Sev = ["CRITICAL", "HIGH", "ERROR", "MEDIUM", "LOW", "UNKNOWN"];
+    // ERROR・WARNING は Opengrep の重さ (ERROR は HIGH の次、WARNING は MEDIUM の次に並べる)
+    static readonly string[] Sev = ["CRITICAL", "HIGH", "ERROR", "MEDIUM", "WARNING", "LOW", "UNKNOWN"];
     // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
     const int MaxRows = 100, MaxKeys = 3000;
     // 公開リポジトリのコードの脆弱性・秘密の値の場所を Matrix に送るのは、1 回に 1 リポジトリ 30 件まで。残りは鍵に入れず次の回に送る
@@ -247,7 +247,7 @@ sealed partial class Trivy(TrivyDeps d)
         }
     }
 
-    // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules と gitops の ops/rules) の ERROR だけ。
+    // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules の ERROR・WARNING と、gitops の ops/rules の ERROR)。
     // 並列は 1 つ、1 つのルールとファイルで 1.5 GiB まで (Pod の上限 4Gi に収める。超えるとコンテナごと止められ Pod が失敗になる。CPU の request は 250m なので並列にしても速くならない)
     async Task<List<Finding>> OpengrepScan(string src)
     {
@@ -255,7 +255,7 @@ sealed partial class Trivy(TrivyDeps d)
         File.Delete(output);
         try
         {
-            await Run("opengrep", d.OpengrepPath, ["scan", "--config", d.RulesDir, "--severity", "ERROR", "--no-rewrite-rule-ids", "--json", "--output", output, "--quiet",
+            await Run("opengrep", d.OpengrepPath, ["scan", "--config", d.RulesDir, "--severity", "ERROR", "--severity", "WARNING", "--no-rewrite-rule-ids", "--json", "--output", output, "--quiet",
                 "--jobs", "1", "--max-memory", "1536", "--timeout", "30", "."], src, TimeSpan.FromMinutes(30));
             return Code(JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), OpengrepJson.Default.OgReport)!, RuleLinks());
         }
@@ -324,12 +324,12 @@ sealed partial class Trivy(TrivyDeps d)
             Line = s.StartLine,
         }))];
 
-    /// <summary>Opengrep の結果。ERROR だけ。内容はルールの shortDescription (無ければ message の 1 行目)。鍵は <see cref="Keyed"/> で付ける。</summary>
+    /// <summary>Opengrep の結果。ERROR と WARNING (INFO は捨てる)。内容はルールの shortDescription (無ければ message の 1 行目)。鍵は <see cref="Keyed"/> で付ける。</summary>
     internal static List<Finding> Code(OgReport report, IReadOnlyDictionary<string, string> links) =>
-        [.. (report.Results ?? []).Where(r => r.Extra?.Severity == "ERROR").Select(r => new Finding
+        [.. (report.Results ?? []).Where(r => r.Extra?.Severity is "ERROR" or "WARNING").Select(r => new Finding
         {
             Kind = FindingKind.Code,
-            Severity = "ERROR",
+            Severity = r.Extra!.Severity,
             ID = r.CheckId,
             Title = Js.Head(r.Extra?.Metadata?.ShortDescription ?? (r.Extra?.Message ?? "").Split('\n')[0], 100),
             PrimaryURL = r.CheckId is { } id ? links.GetValueOrDefault(id) : null,
@@ -388,8 +388,8 @@ sealed partial class Trivy(TrivyDeps d)
             $"\n## 設定ミス(HIGH 以上、{misconf.Count})\n",
             table.Draw("| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |", misconf, m =>
                 $"| {m.Severity} | [{Cell(m.ID)}]({m.PrimaryURL ?? ""}) | {Cell(m.Title)} | {Cell(m.Target)}{(m.CauseMetadata?.StartLine is > 0 and var l ? $":{l}" : "")} |"),
-            $"\n## コードの脆弱性(Opengrep の ERROR、{code.Count})\n",
-            hide ? (code.Count > 0 ? Hidden : "") : table.Draw("| ルール | 内容 | ファイル |\n| --- | --- | --- |", code, c => $"| {Rule(c)} | {Cell(c.Title)} | {Where(c)} |"),
+            $"\n## コードの脆弱性(Opengrep、{code.Count})\n",
+            hide ? (code.Count > 0 ? Hidden : "") : table.Draw("| 重さ | ルール | 内容 | ファイル |\n| --- | --- | --- | --- |", code, c => $"| {c.Severity} | {Rule(c)} | {Cell(c.Title)} | {Where(c)} |"),
             $"\n## 秘密の値({secrets.Count})\n",
             hide ? (secrets.Count > 0 ? Hidden : "") : table.Draw("| 重さ | ルール | 内容 | ファイル |\n| --- | --- | --- | --- |", secrets, s => $"| {s.Severity} | {Cell(s.ID)} | {Cell(s.Title)} | {Where(s)} |"));
     }

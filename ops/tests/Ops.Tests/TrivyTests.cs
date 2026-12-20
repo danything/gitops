@@ -167,13 +167,15 @@ public sealed class TrivyTests
         new OgResult("rule-a", "src/x.c", new OgPosition(9), new OgExtra("first line\nsecond", "ERROR", null)),
         new OgResult("rule-b", "src/y.c", new OgPosition(2), new OgExtra("m", "ERROR", new OgMetadata("Short one"))),
         new OgResult("rule-w", "src/z.c", new OgPosition(1), new OgExtra("m", "WARNING", null)),
+        new OgResult("rule-i", "src/z.c", new OgPosition(2), new OgExtra("m", "INFO", null)),
     ]);
 
     [TestMethod]
-    public void CodeKeepsErrorOnly()
+    public void CodeKeepsErrorAndWarning()
     {
         var code = Trivy.Code(CodeReport, new Dictionary<string, string> { ["rule-b"] = "https://example.test/b.yml" });
-        Assert.HasCount(2, code);
+        Assert.HasCount(3, code);
+        Assert.AreEqual("WARNING", code[2].Severity);
         Assert.AreEqual("first line", code[0].Title);
         Assert.AreEqual(9, code[0].Line);
         Assert.IsNull(code[0].PrimaryURL);
@@ -187,8 +189,9 @@ public sealed class TrivyTests
         var code = Trivy.Keyed(Trivy.Code(CodeReport, new Dictionary<string, string>()), Trivy.Key);
         var secrets = Trivy.Keyed(Trivy.Secrets(SecretReport), Trivy.Key);
         var priv = Trivy.Render([], [], code, secrets, null, hide: false);
-        Assert.Contains("## コードの脆弱性(Opengrep の ERROR、2)", priv);
-        Assert.Contains("| rule-a | first line | src/x.c:9 |", priv);
+        Assert.Contains("## コードの脆弱性(Opengrep、3)", priv);
+        Assert.Contains("| ERROR | rule-a | first line | src/x.c:9 |", priv);
+        Assert.Contains("| WARNING | rule-w | m | src/z.c:1 |", priv);
         Assert.Contains("| CRITICAL | github-pat | GitHub Personal Access Token | .env:3 |", priv);
         var pub = Trivy.Render([], [], code, secrets, null, hide: true);
         Assert.Contains("## 秘密の値(1)", pub);
