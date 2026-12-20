@@ -2,7 +2,8 @@
 #
 # - 見るのは renovate の namespace だけ (rbac.ownNamespaceOnly)
 # - CRD は Argo CD が持つ (crd.mode: template。既定の hook は kubectl の Job で入れる)。CRD が 256KiB を超えるので ServerSideApply
-# - webhook の受け口 (8082) を開ける。外へは出していない (HTTPRoute は無い)
+# - webhook の受け口 (8082)。外へは operator.yaml の HTTPRoute (rv.doany.io)
+# - policy を入れる: 宛先は GitHub と fj.doany.io だけ、参照できる Secret は印 (allow-ref) の付いたもの (renovate-secrets) だけ、イメージは Renovate だけ
 # - UI (8081) は外に出さない。見るときは `tools/t kubectl -n renovate port-forward svc/renovate-operator 8081`
 apiVersion: argoproj.io/v1alpha1
 kind: Application
@@ -34,6 +35,9 @@ spec:
             pullRequest: [edited, merged, closed, reopened]
             issues: [edited, closed]
             push: [defaultBranch]
+        policy:
+          enabled: true
+          allowedHosts: [api.github.com, github.com, fj.doany.io]
         resources:
           requests: {cpu: 10m, memory: 64Mi}
           limits: {memory: 256Mi}

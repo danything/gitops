@@ -15,8 +15,6 @@
     <HttpActivityPropagationSupport>false</HttpActivityPropagationSupport>
   </PropertyGroup>
   <ItemGroup>
-    <!-- hook の受け口 (Minimal API) -->
-    <FrameworkReference Include="Microsoft.AspNetCore.App" />
     <!-- restore-check の PRAGMA integrity_check。比べた表は ops/README.md -->
     <PackageReference Include="SQLitePCLRaw.bundle_e_sqlite3" Version="3.0.5" />
   </ItemGroup>
