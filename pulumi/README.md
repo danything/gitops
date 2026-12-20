@@ -114,7 +114,7 @@ CI は流さない(pulumi.yml が当てるのは `pulumi/` の stack prod だけ
 
 - R2 の `doany-pulumi`(APAC。`protect`)
 - Cloudflare のアカウントの API トークン 2 つと、それを入れる GitHub の secret(上の表の `PREVIEW_CLOUDFLARE_API_TOKEN`・`PREVIEW_AWS_*` と Environment `pulumi-apply` の 3 つ)
-- UptimeFlare(../uptimeflare/)のデプロイのトークン・ntfy のトピック名・ステータスページのパスワード(乱数)と、それを入れる Environment `uptimeflare`(main だけ)の secret 3 つ
+- UptimeFlare(../uptimeflare/)のデプロイのトークン・ステータスページのパスワード(乱数)と、それを入れる Environment `uptimeflare`(main だけ)の secret 2 つ
 - Azure のサブスクリプション doa(Alias)・ロール `gitops pulumi relay`・CI への割り当て 2 つ(下の「サブスクリプションと CI の権限」)
 
 **手で残るもの:** 上の表のほかの secret(パスフレーズ・バックエンドの URL・アカウントと zone の ID・webhook)、`*NB_PAT`、Entra のアプリ登録、
@@ -122,7 +122,7 @@ Azure のリソースプロバイダーの登録(azure-native に無い。`az pr
 
 ログインは tools のコンテナ(`tools/t.ps1` のシェル)で。
 
-- Cloudflare: `cf auth login`(デバイス認可。OAuth の scope に `account_api_tokens:create`・`workers-r2.*`・`dns.write`・`zone-settings.write`・`notifications.write`・`argotunnel.write` がある)。
+- Cloudflare: `cf auth login`(デバイス認可。OAuth の scope に `account_api_tokens:create`・`workers-r2.*`・`dns.write`・`zone-settings.write`・`notifications.write`・`argotunnel.write`・`email-sending.write`・`email-routing-address.write` がある)。
   cf にトークンを出すコマンドは無いので、保存先 `~/.config/cloudflare/config/default.json` の `oauth_token` を渡す(下)。短時間で切れるので、流す前に `cf whoami` で更新させる
 - GitHub: コンテナに gh が無いので、手元の Git Bash で `gh auth token > .home/.config/doany/gh-token`。終わったら消す
 - Azure: `az login --use-device-code`(azure-native は az のログインを使う)。終わったら `az logout`
@@ -167,6 +167,7 @@ rm ~/.config/doany/gh-token   # 終わったら
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
   **どちらもここには書かない**(二重に持つと取り合いになる)
 - Cloudflare Tunnel(2026-12 に一時使った入口)はやめた。受けの口が無い間は中継 VM(下の「中継 VM」・../docs/relay.md)
+- **Cloudflare から送るメール**(Email Service)の送り元 `cf.doany.io` と、確認済みの宛先 info@。DNS の記録は Cloudflare が足して持つ(`cf-bounce.cf.doany.io` など。doany.io の MX・SPF には触らない)
 - **ワイルドカードは `_` で始まる名前も拾う。** DKIM(`selector1._domainkey`)などを足すときは、明示のレコードで上書きする
 
 ## Cloudflare の通知

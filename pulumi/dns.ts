@@ -64,6 +64,15 @@ record("dkim-selector2", { name: "selector2._domainkey.doany.io", type: "CNAME",
 // 集計の報告(rua)は info@ に来る
 record("dmarc", { name: "_dmarc.doany.io", type: "TXT", content: "v=DMARC1; p=reject; rua=mailto:info@doany.io", ttl: 1 }, "b1a49318efbb097555b43fede5e26697");
 
+// Cloudflare から送るメール(Email Service の Email Sending。今は UptimeFlare の通知 ../uptimeflare/)。
+// 送り元は cf.doany.io(Cloudflare が使う名前。用途はローカル部で分ける)。doany.io の MX・SPF には触らず、
+// Cloudflare が cf-bounce.cf.doany.io(MX・SPF)・cf-bounce._domainkey.cf.doany.io(DKIM)・_dmarc.cf.doany.io を足して持つ
+new cloudflare.EmailSendingSubdomain("email-sending-cf", { zoneId, name: "cf.doany.io" });
+// Workers の無料プランで送れるのは確認済みの宛先だけ。作ると確認のメールが info@ に届き、リンクを押すまで送れない
+const accountId = process.env.CLOUDFLARE_ACCOUNT_ID;
+if (!accountId) throw new Error("CLOUDFLARE_ACCOUNT_ID が要る");
+new cloudflare.EmailRoutingAddress("email-destination-info", { accountId, email: "info@doany.io" });
+
 // MTA-STS(RFC 8461)。方針ファイルは deploy/mta-sts/。**方針を変えたら id も変える**(送り手は id で取り直す)
 record("mta-sts", { name: "_mta-sts.doany.io", type: "TXT", content: "v=STSv1; id=20261007T0530", ttl: 3600 });
 // TLS-RPT(RFC 8460)。送り手が MTA-STS / DANE で失敗したら、毎日の集計が info@ に届く
