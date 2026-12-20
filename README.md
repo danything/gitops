@@ -86,6 +86,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`volsync/`](deploy/volsync/)・[`backup/`](deploy/backup/) | バックアップ(VolSync で PVC のスナップショットを restic → Cloudflare R2)と、その見張り・etcd のスナップショット |
 | [`sops-secrets-operator/`](deploy/sops-secrets-operator/)・[`reloader/`](deploy/reloader/) | 秘密の配布(git の `SopsSecret` を復号して Secret に)と、Secret が変わったときの Pod の入れ替え |
 | [`trivy-operator/`](deploy/trivy-operator/) | Trivy Operator(動いているイメージの脆弱性と workload の設定ミスを VulnerabilityReport・ConfigAuditReport に書く) |
+| [`monitoring/`](deploy/monitoring/) | kube-prometheus-stack(Prometheus・Alertmanager。Grafana は無し、画面は port-forward で)。段階は ROADMAP の「メトリクスとアラート」 |
 | [`cluster/`](deploy/cluster/) | metrics-server(Talos に無い。`kubectl top` と各 UI の使用量表示) |
 | [`smtp-relay/`](deploy/smtp-relay/) | メールの中継。アプリの SMTP を受けて Microsoft 365 へ Graph で送る(Exchange Online の SMTP AUTH の Basic 認証の廃止に備えて)。**送る側の設定は [deploy/smtp-relay/README.md](deploy/smtp-relay/README.md)** |
 | [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。同じ namespace で Trivy が毎日全リポジトリの脆弱性と設定ミスを調べ、リポジトリごとの issue に書く。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |
