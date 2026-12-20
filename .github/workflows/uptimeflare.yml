@@ -63,7 +63,7 @@ jobs:
         working-directory: upstream
         run: |
           steps='.jobs["build-and-deploy"].steps[]'
-          echo "node=$(yq "$steps | select(.uses | test(\"setup-node\")) | .with[\"node-version\"]".github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
+          echo "node=$(yq "$steps | select(.uses | test(\"setup-node\")) | .with[\"node-version\"]" .github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
           echo "terraform=$(yq "$steps | select(.uses | test(\"setup-terraform\")) | .with.terraform_version" .github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
       - uses: actions/setup-node@v7
         with:
@@ -90,7 +90,7 @@ jobs:
           node -e '
             const fs = require("fs"), f = "upstream/uptime.config.ts";
             let s = fs.readFileSync(f, "utf8");
-            for (const k of ["NTFY_TOPIC", "STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, process.env[k]);
+            for (const k of ["NTFY_TOPIC", "STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, () => process.env[k]);
             if (/__[A-Z_]+__/.test(s)) { console.error("埋めていない目印がある"); process.exit(1); }
             fs.writeFileSync(f, s);
           '
