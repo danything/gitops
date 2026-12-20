@@ -1,4 +1,4 @@
-# エージェントは mado に張りに行くだけ。受ける口は無く、出ていく先は DNS と、ノードの Gateway(hostNetwork の Envoy)の 443 だけ。
+# エージェントは mado に張りに行くだけ。受ける口は無く、出ていく先は DNS と、ノードの Gateway(hostNetwork の Envoy)の 443 だけ(mado の 8080 は Envoy の判定用)。
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
