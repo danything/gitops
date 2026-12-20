@@ -107,4 +107,4 @@
   上流の Helm chart は古いので使わず、上流の compose(`packages/twenty-docker/docker-compose.yml`)に合わせて書いている。
   差し替えている JS があるあいだは、上の「差し替えている JS」の手順で上げる
 - **メールは家の中継から送る**(../smtp-relay/。差出人は info@doany.io)。招待のメールや、許可するドメインの確認のメールが届く。
-  中継のパスワードは yosegaki と同じ値(`smtp-password`。中継の README「送る側の設定」)
+  中継のパスワードはブログのコメント (danything/site の `corp-secrets`) と同じ値(`smtp-password`。中継の README「送る側の設定」)

@@ -199,7 +199,7 @@ Gateway API の session persistence は experimental チャネル限定、Cilium
 
 ## chart を配るときと、chart で入れるとき
 
-**Helm chart を配る(OCI で push する)**のは denpa と yosegaki。入れ方は利用者に選ばせる(`helm install` でも `Application` でも同じものが入るのが正しい)。このクラスタは ArgoCD の `Application` に統一した。
+**Helm chart を配る(OCI で push する)**のは denpa(yosegaki も配っていたが、2026-12-20 に danything/site へ統合してアーカイブした)。入れ方は利用者に選ばせる(`helm install` でも `Application` でも同じものが入るのが正しい)。このクラスタは ArgoCD の `Application` に統一した。
 
 配る chart でやらないこと(踏んだもの。自分の chart はどれも該当しない):
 
