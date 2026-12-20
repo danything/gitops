@@ -447,7 +447,7 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
 
 | 候補 | スター | 最後のリリース | ライセンス | 足すもの | 持ち主の手 | 選ばなかった理由 |
 | --- | --- | --- | --- | --- | --- | --- |
-| **自分で書く**(Bun、ConfigMap の 1 ファイル。hook.yaml) | — | — | — | Deployment 1 つ(`oven/bun:*-distroless`、ほかでも使っているイメージ)。依存 0 | 無し | (選んだ)署名・拾うイベント・まとめ方・同時の数を Renovate に合わせて書ける。Job は CronJob の jobTemplate を写すので、イメージや資源は 1 か所 |
+| **自分で書く**(hook.yaml。2026-12-20 に Bun の ConfigMap から運用の道具 ops の `hook` へ。[../ops/](../ops/)) | — | — | — | Deployment 1 つ(ops のイメージ。.NET の Native AOT、ASP.NET Core の Minimal API)。依存 0 | 無し | (選んだ)署名・拾うイベント・まとめ方・同時の数を Renovate に合わせて書ける。Job は CronJob の jobTemplate を写すので、イメージや資源は 1 か所 |
 | Mend Renovate Community Edition(mend/renovate-ce-ee) | 330 | 15.13.0(2026-11-30) | 独自(無料だが Mend の利用規約) | Renovate を内に持つサーバー。今の CronJob と置き換え | **Mend にアカウントを作りライセンスキーを取る** | 持ち主の手が要る。中身が閉じていて、run.sh の受け持ち・postUpgradeTasks・Forgejo の扱いを移し直す |
 | Argo Events(argoproj/argo-events) | 2,720 | v1.9.12(2026-12-01) | Apache-2.0 | controller・EventSource・Sensor と EventBus(NATS / JetStream の 3 Pod) | 無し | webhook 1 つに部品が多すぎる。重複をまとめる・owner ごとに 1 本にするのは Sensor で書きにくい |
 | adnanh/webhook(+ kubectl) | 12,247 | 2.8.3(2026-02-12)、Docker Hub `almir/webhook` 214 万 pull | MIT | Go の 1 バイナリ。Job を作るのに kubectl とシェルが要る | 無し | distroless にできない(シェルで kubectl を呼ぶ)。まとめる・待つは自分で書くことになり、結局スクリプトが要る |
