@@ -275,7 +275,7 @@ async function renderIn(
       throw new RenderError(
         `${f} の # renovate: の行から chart と repo を読めなかった`,
       );
-    await $`helm repo add --force-update ${name} ${repo} > /dev/null`;
+    await out($`helm repo add --force-update ${name} ${repo}`);
     const rendered = await out(
       $`helm template ${name} ${`${name}/${chartName}`} --version ${bver(name)} -n ${ns} -f ${values} ${extra} --kube-version ${v.k8s}`,
     );
@@ -365,16 +365,27 @@ async function renderIn(
   crds += `${external("snapshot-controller-rbac", `${snapUrl}/deploy/kubernetes/snapshot-controller/rbac-snapshot-controller.yaml`)}---\n`;
   writeFileSync(w("external-crds.yaml"), crds);
   // 本体は上流のマニフェストのイメージが一つ前の版のまま(v8.7.1 のタグでも v8.6.0)なので、タグに合わせて書き換えて inline に入れる
-  const res = await fetch(
-    `${snapUrl}/deploy/kubernetes/snapshot-controller/setup-snapshot-controller.yaml`,
-  );
-  if (!res.ok)
-    throw new RenderError(
-      `snapshot-controller のマニフェストを取れなかった (${res.status})`,
-    );
+  // 回線が切れやすいので、詰まったら 1 分で切ってやり直す
+  let setup = "";
+  for (let i = 1; !setup; i++) {
+    try {
+      const res = await fetch(
+        `${snapUrl}/deploy/kubernetes/snapshot-controller/setup-snapshot-controller.yaml`,
+        { signal: AbortSignal.timeout(60_000) },
+      );
+      if (!res.ok) throw new Error(`${res.status}`);
+      setup = await res.text();
+      if (!setup) throw new Error("空だった");
+    } catch (e) {
+      if (i >= 3)
+        throw new RenderError(
+          `snapshot-controller のマニフェストを取れなかった (${(e as Error).message})`,
+        );
+    }
+  }
   putInline(
     "snapshot-controller",
-    (await res.text())
+    setup
       .split("\n")
       .map((l) =>
         l.replace(
@@ -396,14 +407,20 @@ async function renderIn(
   ].flatMap((f) => ["--config-patch", `@${f}`]);
 
   rmSync(outDir, { recursive: true, force: true });
-  await $`talosctl gen config doany https://10.0.0.4:6443 --with-secrets ${secrets} --kubernetes-version ${v.k8s} --install-image ${`factory.talos.dev/installer/${v.schematic}:${v.talos}`} ${patches} --output-dir ${outDir} > /dev/null`;
+  await out(
+    $`talosctl gen config doany https://10.0.0.4:6443 --with-secrets ${secrets} --kubernetes-version ${v.k8s} --install-image ${`factory.talos.dev/installer/${v.schematic}:${v.talos}`} ${patches} --output-dir ${outDir}`,
+  );
   const generated = read(join(outDir, "controlplane.yaml"));
   console.log(
     `wrote ${outDir}/controlplane.yaml (${lines(generated).length} 行)`,
   );
 
   check(generated, v, (name) => read(w(`inline-${name}.yaml`)));
-  await $`talosctl validate --config ${join(outDir, "controlplane.yaml")} --mode metal`;
+  process.stdout.write(
+    await out(
+      $`talosctl validate --config ${join(outDir, "controlplane.yaml")} --mode metal`,
+    ),
+  );
 }
 
 /**
