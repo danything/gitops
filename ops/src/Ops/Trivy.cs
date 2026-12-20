@@ -247,7 +247,7 @@ sealed partial class Trivy(TrivyDeps d)
         }
     }
 
-    // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules の ERROR・WARNING と、gitops の ops/rules の ERROR)。
+    // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules と gitops の ops/rules) の ERROR と WARNING。
     // 並列は 1 つ、1 つのルールとファイルで 1.5 GiB まで (Pod の上限 4Gi に収める。超えるとコンテナごと止められ Pod が失敗になる。CPU の request は 250m なので並列にしても速くならない)
     async Task<List<Finding>> OpengrepScan(string src)
     {

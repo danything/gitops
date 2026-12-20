@@ -35,3 +35,13 @@ jobs:
       - run: echo "${{ github.event.release.tag_name }} ${{ github.event.repository.name }} ${{ github.event.ref }} ${{ github.repository }}"
       # ok: actions-script-injection
       - run: echo "${{ github.event.pull_request.head.repo.full_name }} ${{ github.event.pull_request.base.ref }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.pages[0].page_name }} ${{ github.event.commits.*.author.name }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.pull_request.head.repo.default_branch }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.discussion.title }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.workflow_run.display_title }}"
+      # ok: actions-script-injection
+      - run: echo "${{ github.event.issue.title_x }}"

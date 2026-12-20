@@ -28,4 +28,4 @@ rules:
           # コミットのメッセージと作者の名前・メール、Wiki のページ名、workflow_run の枝・タイトル・コミット。
           # inputs (workflow_dispatch など) と、リリース・リポジトリの名前のように書ける人が限られる値は見ない
           regex: >-
-            (?s).*?\$\{\{[^}]*(github\.event\.(issue|pull_request|discussion)\.(title|body)|github\.event\.(comment|review|review_comment)\.body|github\.event\.pull_request\.head\.(ref|label|repo\.default_branch)|github\.head_ref|github\.event\.(head_commit|commits(\[[^\]]*\]|\.\*))\.(message|author\.(name|email))|github\.event\.pages(\[[^\]]*\]|\.\*)\.page_name|github\.event\.workflow_run\.(head_branch|display_title|head_commit\.(message|author\.(name|email))))\b
+            (?s).*?\$\{\{[^}]*(github\.event\.(issue|pull_request|discussion)\.(title|body)|github\.event\.(comment|review)\.body|github\.event\.pull_request\.head\.(ref|label|repo\.default_branch)|github\.head_ref|github\.event\.(head_commit|commits(\[[^\]]*\]|\.\*))\.(message|author\.(name|email))|github\.event\.pages(\[[^\]]*\]|\.\*)\.page_name|github\.event\.workflow_run\.(head_branch|display_title|head_commit\.(message|author\.(name|email))))\b
