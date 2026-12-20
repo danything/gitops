@@ -69,6 +69,12 @@ spec:
     repoURL: https://backube.github.io/helm-charts
     chart: volsync
     targetRevision: 0.17.0
+    helm:
+      valuesObject:
+        # chart の ServiceMonitor(../monitoring/ の Prometheus が拾う)はトークンを送らないので、認証つきだと 401 になる。
+        # 出るのは ReplicationSource の状態などの数値だけ
+        metrics:
+          disableAuth: true
   syncPolicy:
     automated:
       prune: true

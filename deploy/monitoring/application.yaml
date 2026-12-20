@@ -37,6 +37,10 @@ spec:
             kubeApiserverBurnrate: false
             kubeApiserverHistogram: false
             kubeApiserverSlos: false
+          disabled:
+            # 手元の tools/t の証明書は 1 日で切れる(tools/creds.sh)ので、使うたびに 24 時間未満の証明書として鳴る。
+            # クラスタの証明書は Talos が回す
+            KubeClientCertificateExpiration: true
         grafana:
           enabled: false
         kubeEtcd:
