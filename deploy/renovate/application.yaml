@@ -1,0 +1,45 @@
+# Renovate を回す operator (mogenius/renovate-operator)。回すものの定義は operator.yaml の CR、仕組みは README.md。
+#
+# - 見るのは renovate の namespace だけ (rbac.ownNamespaceOnly)
+# - CRD は Argo CD が持つ (crd.mode: template。既定の hook は kubectl の Job で入れる)。CRD が 256KiB を超えるので ServerSideApply
+# - webhook の受け口 (8082) を開ける。外へは出していない (HTTPRoute は無い)
+# - UI (8081) は外に出さない。見るときは `tools/t kubectl -n renovate port-forward svc/renovate-operator 8081`
+apiVersion: argoproj.io/v1alpha1
+kind: Application
+metadata:
+  name: renovate-operator
+  namespace: argocd
+  finalizers:
+    - resources-finalizer.argocd.argoproj.io
+spec:
+  project: default
+  destination:
+    server: https://kubernetes.default.svc
+    namespace: renovate
+  source:
+    repoURL: https://helm.mogenius.com/public
+    chart: renovate-operator
+    targetRevision: 7.2.0
+    helm:
+      valuesObject:
+        fullnameOverride: renovate-operator
+        crd:
+          mode: template
+        rbac:
+          ownNamespaceOnly: true
+        webhook:
+          enabled: true
+          # 既定 (null) は PR と issue の全部で push を拾わない。既定の枝への push (マージを含む) も拾う
+          triggerOnEvent:
+            pullRequest: [edited, merged, closed, reopened]
+            issues: [edited, closed]
+            push: [defaultBranch]
+        resources:
+          requests: {cpu: 10m, memory: 64Mi}
+          limits: {memory: 256Mi}
+  syncPolicy:
+    automated:
+      prune: true
+      selfHeal: true
+    syncOptions:
+      - ServerSideApply=true

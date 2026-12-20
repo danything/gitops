@@ -1,0 +1,125 @@
+# Renovate operator (application.yaml) に回させるもの。
+#
+# - GitHub (danything・5ym): GitHubAppInstallationSet `github` が App doa-renovate のインストールごとに
+#   RenovateJob `github-<owner>` を作る。トークンは operator が App の鍵から作り、期限の前に作り直す
+# - Forgejo (fj.doany.io の doa): RenovateJob `doa`
+#
+# どれも中身は RenovateJobTemplate `renovate` (イメージ・間隔・資源・キャッシュ)。RenovateJob が書いた欄は
+# 欄ごと template を置き換える (extraEnv は足されない)。
+# operator はリポジトリごとに Job を 1 つ作り、RenovateJob ごとに同時に 1 本 (parallelism) 回す。
+apiVersion: renovate-operator.mogenius.com/v1alpha1
+kind: RenovateJobTemplate
+metadata:
+  name: renovate
+  namespace: renovate
+spec:
+  image: ghcr.io/renovatebot/renovate:45.44.4
+  # 15 分おき (H は RenovateJob の名前から決まる分)。push・マージ・チェックボックスは webhook ですぐ回る
+  schedule: "H/15 * * * *"
+  # 同じ RenovateJob のリポジトリは 1 本ずつ (キャッシュのディレクトリを 2 本で触らない)
+  parallelism: 1
+  provider:
+    name: github
+  resources:
+    requests: {cpu: 250m, memory: 1Gi}
+    limits: {memory: 4Gi}
+  securityContext:
+    # PVC をすべて chown し直さない (clone で数が多い)。ほかは operator の既定 (12021・restricted)
+    pod:
+      fsGroupChangePolicy: OnRootMismatch
+  extraVolumes:
+    - name: cache
+      persistentVolumeClaim:
+        claimName: renovate-cache
+  extraVolumeMounts:
+    - name: cache
+      mountPath: /cache
+  extraEnv:
+    # キャッシュは RenovateJob ごとのディレクトリ (README.md「キャッシュ」)
+    - name: RENOVATE_JOB
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.labels['renovate-operator.mogenius.com/renovatejob']
+    - name: RENOVATE_BASE_DIR
+      value: /cache/$(RENOVATE_JOB)
+    - name: RENOVATE_PERSIST_REPO_DATA
+      value: "true"
+    - name: RENOVATE_REPOSITORY_CACHE
+      value: enabled
+    # App のトークンからは自分のユーザーを引けないので明示する。id は `gh api users/doa-renovate%5Bbot%5D --jq .id`
+    - name: RENOVATE_GIT_AUTHOR
+      value: doa-renovate[bot] <336970664+doa-renovate[bot]@users.noreply.github.com>
+    # コミットを API で作る = App の署名付き (Verified)
+    - name: RENOVATE_PLATFORM_COMMIT
+      value: enabled
+    # renovate.json の無いリポジトリには共有プリセットを使う onboarding の PR を出す。マージされるまで依存の PR は出さない
+    - name: RENOVATE_ONBOARDING
+      value: "true"
+    - name: RENOVATE_REQUIRE_CONFIG
+      value: required
+    - name: RENOVATE_ONBOARDING_CONFIG
+      value: '{"$schema":"https://docs.renovatebot.com/renovate-schema.json","extends":["github>5ym/repo-config"]}'
+    # postUpgradeTasks で流してよいコマンド。pulumi/ の bun.lock (pulumi/README.md)、AdGuard Home の設定の移行
+    # (deploy/adguardhome/renovate-post-upgrade.sh)、5ym/noren の npm の tarball の integrity (scripts/renovate-post-upgrade.mjs)
+    - name: RENOVATE_ALLOWED_COMMANDS
+      value: '["^bash pulumi/renovate-post-upgrade\\.sh$", "^bash deploy/adguardhome/renovate-post-upgrade\\.sh$", "^node scripts/renovate-post-upgrade\\.mjs$"]'
+  webhook:
+    enabled: true
+    authentication:
+      enabled: true
+      secretRef: {name: renovate-secrets, key: github-webhook-secret}
+---
+apiVersion: renovate-operator.mogenius.com/v1alpha1
+kind: GitHubAppInstallationSet
+metadata:
+  name: github
+  namespace: renovate
+spec:
+  # github-app-id は App の client ID (JWT の iss は client ID でもよい)
+  app:
+    secretName: renovate-secrets
+    appIdSecretKey: github-app-id
+    pemSecretKey: github-app-private-key
+  templateRef:
+    name: renovate
+  installations:
+    include: [danything, 5ym]
+  # App のインストールの変化 (リポジトリの追加など) もすぐ拾う
+  webhook:
+    enabled: true
+    secretRef: {name: renovate-secrets, key: github-webhook-secret}
+---
+apiVersion: renovate-operator.mogenius.com/v1alpha1
+kind: RenovateJob
+metadata:
+  name: doa
+  namespace: renovate
+spec:
+  templateRef:
+    name: renovate
+  provider:
+    name: forgejo
+    endpoint: https://fj.doany.io/api/v1
+  discoveryFilters: [doa/*]
+  extraEnv:
+    - name: RENOVATE_BASE_DIR
+      value: /cache/doa
+    - name: RENOVATE_PERSIST_REPO_DATA
+      value: "true"
+    - name: RENOVATE_REPOSITORY_CACHE
+      value: enabled
+    - name: RENOVATE_GIT_AUTHOR
+      value: Renovate Bot <renovate@fj.doany.io>
+    # Forgejo のユーザー renovate のトークン (チーム bots = 全リポジトリに書き込み)
+    - name: RENOVATE_TOKEN
+      valueFrom:
+        secretKeyRef: {name: renovate-secrets, key: forgejo-token}
+    # github.com のリリースノートやタグを読むときの回数制限 (匿名 60 回/時) よけ。権限なしのトークン
+    - name: RENOVATE_GITHUB_COM_TOKEN
+      valueFrom:
+        secretKeyRef: {name: renovate-secrets, key: github-com-token, optional: true}
+  webhook:
+    enabled: true
+    authentication:
+      enabled: true
+      secretRef: {name: renovate-secrets, key: forgejo-webhook-secret}

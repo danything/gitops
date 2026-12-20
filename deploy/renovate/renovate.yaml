@@ -141,6 +141,9 @@ spec:
   # GitHub の回数制限は 1 回あたり REST 約 25・GraphQL 約 170(danything、2026-12-04 に /rate_limit で測った)で、
   # 12 回/時でも App のインストールごとの 5000/時の半分に届かない(README.md「回数制限」)
   schedule: "2-59/5 * * * *"
+  # 定期の回は operator (operator.yaml) に移した。本番で回るのを確かめたら、この CronJob と hook.yaml を消す。
+  # hook.yaml はまだこの jobTemplate を写して webhook の Job を作る (止めても作れる)
+  suspend: true
   # 前の実行が終わっていなければ飛ばす(同じリポジトリに 2 つの Renovate が同時に触らない。
   # webhook の Job とは重なりうる。README.md「webhook」)
   concurrencyPolicy: Forbid

@@ -470,3 +470,25 @@ state のバケット・CI の Cloudflare のトークンと GitHub の secret�
 
 調べたこと: cf の OAuth の scope に `account_api_tokens:create`・`workers-r2.*`・`dns.write`・`zone-settings.write`・`notifications.write`・`argotunnel.write` がある
 (workers-sdk の `packages/workers-auth/src/cf/scopes.ts`)。wrangler のログインには無い。Pulumi の docs は DIY のバケットの作り方を書いていない。
+
+## Renovate を renovate-operator に替える(2026-12-20)
+
+「Renovate を速くする」の CronJob + run.sh + 自作の webhook の受け口(ops の `hook`)を、**mogenius/renovate-operator** に替える
+(中身は [../deploy/renovate/README.md](../deploy/renovate/README.md))。自前のコード(run.sh・github-app-token.mjs・Hook.cs)を持たずに済む。
+
+| 候補 | スター | 最後のリリース | ライセンス | 選ばなかった理由 |
+| --- | --- | --- | --- | --- |
+| **mogenius/renovate-operator** | 666 | 7.2.0(2026-12-10) | MIT | (選んだ)GitHub App のトークン・webhook の受け口(HMAC)・Forgejo・リポジトリごとの Job と同時の数を持つ。chart は helm.mogenius.com |
+| 自前のまま(CronJob + ops の hook) | — | — | — | 動いているが、トークン・受け口・まとめ方を自分で保守する |
+| renovatebot/helm-charts の renovate | 147 | 47.39.5(2026-12-20) | AGPL-3.0 | CronJob を作るだけ。webhook も App のトークンも無い |
+| Mend Renovate Community Edition | 330 | 16.0.0(2026-12-16) | 独自 | Mend のライセンスキーが要る(上の節) |
+| secustor/renovate-operator | 2 | 無し(2024-08 で止まっている) | AGPL-3.0 | 保守されていない |
+
+入れる前に確かめたこと(7.2.0 のソース):
+
+- **webhook の署名**: GitHub は `X-Hub-Signature-256` を HMAC-SHA256 で確かめる(`IsWebhookSignatureValid`、`hmac.Equal`)。Forgejo も同じ
+  `X-Hub-Signature-256: sha256=…` を送る(forgejo の `services/webhook/shared/payloader.go`)ので同じ道で確かめられる。
+  `Authorization: Bearer` が来たときは secret との一致を定数時間で比べる。秘密の無い・合わない要求は通らない(wslc で Go のテストを書いて確かめた)。
+  `X-Forgejo-Signature`(`sha256=` の無い 16 進)だけの要求は常に落ちるが、Forgejo はいつも `X-Hub-Signature-256` も付けるので困らない
+- **GitHub App**: GitHubAppInstallationSet がインストールごとに RenovateJob を作り、トークンを作り直す。Forgejo は RenovateJob を別に 1 つ
+- **同時の数とキャッシュ**: RenovateJob ごとに `parallelism: 1`(今と同じ owner ごとに 1 本)。キャッシュは同じ PVC に RenovateJob ごとのディレクトリ
