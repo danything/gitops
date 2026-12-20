@@ -28,7 +28,12 @@ public sealed class StaticLeasesTests
             var err = new StringWriter { NewLine = "\n" };
             Assert.AreEqual(0, new StaticLeases(db, src, err).Write());
             Assert.AreEqual(File.ReadAllText($"{dir}/expected-stderr.txt").Replace("/static-leases/leases", src, StringComparison.Ordinal), err.ToString());
-            if (File.Exists($"{dir}/expected-leases.json")) Assert.AreSequenceEqual(File.ReadAllBytes($"{dir}/expected-leases.json"), File.ReadAllBytes(db));
+            if (File.Exists($"{dir}/expected-leases.json"))
+            {
+                Assert.AreSequenceEqual(File.ReadAllBytes($"{dir}/expected-leases.json"), File.ReadAllBytes(db));
+                // 書いたときは AdGuard の permcheck が求める 0600 (前の sh は umask のまま 0644 だった)。書かない場合は前のまま
+                if (!OperatingSystem.IsWindows() && err.ToString().Contains("を書いた", StringComparison.Ordinal)) Assert.AreEqual(UnixFileMode.UserRead | UnixFileMode.UserWrite, File.GetUnixFileMode(db));
+            }
             else Assert.IsFalse(File.Exists(db));
         }
         finally

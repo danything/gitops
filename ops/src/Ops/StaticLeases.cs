@@ -126,8 +126,13 @@ sealed partial class StaticLeases(string db, string src, TextWriter err)
             w.WriteEndObject();
         }
         ms.Write("]}"u8);
-        File.WriteAllBytes($"{db}.tmp", ms.ToArray());
-        File.Move($"{db}.tmp", db, overwrite: true);
+        // AdGuard は leases.json を 0600 で持つ (違うと起動のたびに permcheck が警告する)。作るときにだけ効くので、前の tmp は消してから作る
+        var tmp = $"{db}.tmp";
+        File.Delete(tmp);
+        var opts = new FileStreamOptions { Mode = FileMode.CreateNew, Access = FileAccess.Write };
+        if (!OperatingSystem.IsWindows()) opts.UnixCreateMode = UnixFileMode.UserRead | UnixFileMode.UserWrite;
+        using (var fs = new FileStream(tmp, opts)) fs.Write(ms.ToArray());
+        File.Move(tmp, db, overwrite: true);
         err.WriteLine($"static-leases: 固定の割り当てを書いた({statics.Count} 件)");
         return 0;
     }
