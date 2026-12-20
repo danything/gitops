@@ -4,7 +4,7 @@
 #
 # - **Grafana は入れない。** 見るのは Prometheus の画面だけで、外に出さない:
 #   `tools/t kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090`
-# - **保持は 30 日(上限 32GB)、取る間隔は 30 秒。** PVC は local-path(OpenEBS LVM)の 40Gi。**VolSync で取らない**
+# - **保持は 30 日(上限 34GB = PVC の約 8 割)、取る間隔は 30 秒。** PVC は local-path(OpenEBS LVM)の 40Gi。**VolSync で取らない**
 #   (失っても 30 日分のグラフが消えるだけ。../volsync/application.yaml の一覧に足さない)
 # - **etcd・kube-scheduler・kube-controller-manager は取らない。** Talos はどれも 127.0.0.1 で聞く(etcd の metrics は
 #   `listen-metrics-urls` を machine config で足すと 2381 で出る。docs.siderolabs.com の「etcd metrics」)。machine config は触らないと決めた。
@@ -94,7 +94,7 @@ spec:
             scrapeInterval: 30s
             evaluationInterval: 30s
             retention: 30d
-            retentionSize: 32GB
+            retentionSize: 34GB
             # chart の release のラベルが無い ServiceMonitor・PrometheusRule も拾う(段階 3 で各 namespace に足す)
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
