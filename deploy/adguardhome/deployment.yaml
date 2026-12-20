@@ -43,20 +43,24 @@ spec:
       # (AdGuard は設定ファイルを書き換えるので、読み取り専用の ConfigMap を直接マウントしない)。
       # **Pod の定義の中に置くのは、設定を変えれば Pod が作り直されるようにするため**(ConfigMap だと Pod は古い設定のまま)。
       initContainers:
-        # DHCP の固定の割り当てを leases.json に書く(static-leases.yaml。正本は static-leases.sops.yaml)
+        # DHCP の固定の割り当て(予約)を、起動のたびに leases.json(AdGuard のリースの DB)へ書く。運用の道具 ops の static-leases
+        # (ops/src/Ops/StaticLeases.cs。書き方と、形が違うときに何もしないことはそこに)。
+        # 固定のアドレスは端末ではなくここ(AdGuard の DHCP)で持つ。例外はノード(10.0.0.4。DHCP を配る本人なので Talos で静的)と
+        # AMT(10.0.0.3。ノードと同じ NIC・同じ MAC なので、予約するとノードの OS 側と取り合う。MEBx で静的)。
+        # 正本は static-leases.sops.yaml(1 行に「MAC IP 名前」。MAC は公開リポジトリに平文で置かない)。直すと Reloader が Pod を作り直す(上の注釈)。
+        # leases.json は AdGuard(root)のものなので root で書く(イメージの既定は 65532)
         - name: static-leases
-          image: busybox:1.38
+          image: ghcr.io/danything/gitops-ops:latest@sha256:d80a2410355656f9ed63f5b27f6518d6aa1f7916ea39c74a6aadd36739e17ccf
+          args: [static-leases]
           securityContext:
+            runAsUser: 0
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
             capabilities:
               drop: [ALL]
-          command: ["sh", "/script/static-leases.sh"]
           volumeMounts:
             - name: adguardhome-work
               mountPath: /opt/adguardhome/work
-            - name: static-leases-script
-              mountPath: /script
             - name: static-leases
               mountPath: /static-leases
         - name: config
@@ -360,9 +364,6 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
-        - name: static-leases-script
-          configMap:
-            name: static-leases
         # 無くても起動する(sops-secrets-operator がまだ Secret を作っていなくても DNS は止めない。スクリプトは何もしない)
         - name: static-leases
           secret:

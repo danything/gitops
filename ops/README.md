@@ -8,7 +8,7 @@
 | `notify` | [deploy/backup/notify.yaml](../deploy/backup/notify.yaml) | バックアップの状態を毎日 Matrix に 1 通 |
 | `restore-check` | [deploy/backup/restore-check.yaml](../deploy/backup/restore-check.yaml) | 最新のバックアップを月 1 回取り出して開く(restic は initContainer が `/tools` に置く) |
 | `trivy` | [deploy/renovate/trivy.yaml](../deploy/renovate/trivy.yaml) | 全リポジトリと動いているイメージの脆弱性を毎日 issue に書く(trivy は initContainer が `/tools` に置く。外すものは `src/Ops/ImageIgnore.cs`) |
-| `static-leases` | [deploy/adguardhome/static-leases.yaml](../deploy/adguardhome/static-leases.yaml) | AdGuard の initContainer。DHCP の固定の割り当てを leases.json に書く |
+| `static-leases` | [deploy/adguardhome/deployment.yaml](../deploy/adguardhome/deployment.yaml) | AdGuard の initContainer。DHCP の固定の割り当てを leases.json に書く |
 | `hook` | [deploy/renovate/hook.yaml](../deploy/renovate/hook.yaml) | Renovate の webhook の受け口(ASP.NET Core の Minimal API)。来たリポジトリだけ回す Job を作る |
 
 中身の説明は各ファイル(`src/Ops/<名前>.cs`)の冒頭。
