@@ -22,13 +22,20 @@ spec:
               protocol: UDP
             - port: "53"
               protocol: TCP
-    # md.doany.io は 10.0.0.4(ノードの lan0)。Cilium はノードの住所を host と見なすので host で通す(../mado/network-policy.yaml の Talos API と同じ)。
-    # host だけだと TCP はつながるが 403 が返る(mado は /agent で 403 を返さないので、出どころは Gateway の Envoy)。
-    # Envoy はつないで来た Pod の egress も確かめ、行き先を ingress と見る見込みなので ingress も通す
+    # md.doany.io は 10.0.0.4(ノードの lan0)。Cilium はノードの住所を host と見なすので host で通す(../mado/network-policy.yaml の Talos API と同じ)
     - toEntities:
         - host
-        - ingress
       toPorts:
         - ports:
             - port: "443"
+              protocol: TCP
+    # Gateway の Envoy は、つないで来た Pod の egress を、選んだ backend(mado の Pod の 8080)に当てて確かめる。
+    # 外れると Envoy が 403 "Access denied" を返す(cilium/proxy の cilium/l7policy.cc。上の host だけのときに起きた)
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: mado
+            app: mado
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP
