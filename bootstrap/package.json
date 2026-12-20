@@ -1,0 +1,9 @@
+{
+  "name": "doany-bootstrap",
+  "private": true,
+  "description": "render.ts の型(bun check)。実行は bun が .ts を直接走らせるので依存は無い",
+  "type": "module",
+  "devDependencies": {
+    "@types/bun": "1.5.0"
+  }
+}

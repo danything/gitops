@@ -33,7 +33,7 @@
             ]
         },
         {
-            "description": "bootstrap/ の `# renovate:` の次の行のコメントの `# version: 版`(値を邪魔しないようコメントにしている。render.sh が読む)。Talos・Kubernetes・Gateway API は talos.sops.yaml の先頭、chart は <name>-values(.sops).yaml の先頭。SOPS のファイルは mac_only_encrypted なので平文の行を書き換えても復号できる。",
+            "description": "bootstrap/ の `# renovate:` の次の行のコメントの `# version: 版`(値を邪魔しないようコメントにしている。render.ts が読む)。Talos・Kubernetes・Gateway API は talos.sops.yaml の先頭、chart は <name>-values(.sops).yaml の先頭。SOPS のファイルは mac_only_encrypted なので平文の行を書き換えても復号できる。",
             "customType": "regex",
             "managerFilePatterns": [
                 "/^bootstrap/talos\\.sops\\.yaml$/",
@@ -153,7 +153,7 @@
             ]
         },
         {
-            "description": "OpenEBS LVM LocalPV の chart と、bootstrap/storage.yaml の lvm-thinpool が使う同じ lvm-driver のイメージは同じ PR で上げる(LVM のコマンドを揃える)。全部の PVC の土台なので自動マージしない。当てるのは render.sh → apply-config → upgrade-k8s。",
+            "description": "OpenEBS LVM LocalPV の chart と、bootstrap/storage.yaml の lvm-thinpool が使う同じ lvm-driver のイメージは同じ PR で上げる(LVM のコマンドを揃える)。全部の PVC の土台なので自動マージしない。当てるのは render.ts → apply-config → upgrade-k8s。",
             "matchDepNames": [
                 "lvm-localpv",
                 "mirror.gcr.io/openebs/lvm-driver"
@@ -166,7 +166,7 @@
             ]
         },
         {
-            "description": "argo-cd の chart と、その値で上書きしているイメージは自動マージしない(壊れると直す道具ごと止まる)。当てるのは render.sh → apply-config → upgrade-k8s。",
+            "description": "argo-cd の chart と、その値で上書きしているイメージは自動マージしない(壊れると直す道具ごと止まる)。当てるのは render.ts → apply-config → upgrade-k8s。",
             "matchFileNames": [
                 "bootstrap/argocd-values.sops.yaml"
             ],

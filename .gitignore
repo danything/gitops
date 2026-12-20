@@ -18,3 +18,6 @@ pulumi/sdks/
 
 # tools/t.ps1 のログインと鍵(コンテナの中の HOME。tools/README.md)
 /.home/
+
+# bootstrap/ の型(bun.lock で固定してある)
+bootstrap/node_modules/

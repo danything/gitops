@@ -1,6 +1,6 @@
 # bootstrap
 
-クラスタそのものを組む層。**ここにあるものは全部 machine config に載る**([render.sh](render.sh) が描く)。
+クラスタそのものを組む層。**ここにあるものは全部 machine config に載る**([render.ts](render.ts) が描く)。
 ArgoCD はここを見ない(例外は [argocd-repos.yaml](argocd-repos.yaml) だけ。下の「ArgoCD が当てるもの」)。
 層の分け方は [docs/decisions.md](../docs/decisions.md)「層の分け方」。
 
@@ -15,7 +15,7 @@ ArgoCD はここを見ない(例外は [argocd-repos.yaml](argocd-repos.yaml) �
 
 | ファイル | 中身 |
 | --- | --- |
-| [render.sh](render.sh) | machine config を組む。下のファイルを全部読む |
+| [render.ts](render.ts) / [render.test.ts](render.test.ts) | machine config を組む。下のファイルを全部読む。`package.json` は型(`bun check`)のためだけ |
 | [talos.md](talos.md) | Talos の組み立て・書き方・当て方 |
 | [talos.sops.yaml](talos.sops.yaml) | 手で書く machine config(`password` の値だけ SOPS)。先頭のコメントに Talos・Kubernetes・Gateway API の版と schematic |
 | [talos-secrets.sops.yaml](talos-secrets.sops.yaml) | クラスタの CA 一式(丸ごと SOPS) |
@@ -52,7 +52,7 @@ ArgoCD に任せる。
 
 ## Helm で入れるもの
 
-どれも `render.sh` が `helm template` して machine config に載せる。どれも同じ形で、
+どれも `render.ts` が `helm template` して machine config に載せる。どれも同じ形で、
 **`<name>-values.yaml` の 1 本**(秘密を含むものは `<name>-values.sops.yaml`)に chart・repo・版と値をまとめる。
 先頭の 2 行が chart と版:
 
@@ -61,15 +61,15 @@ ArgoCD に任せる。
 # version: 1.20.4
 ```
 
-`# renovate:` の行から `render.sh` が chart(`depName`)と repo(`registryUrl`)を、次の `# version:` の行から版を読む。
+`# renovate:` の行から `render.ts` が chart(`depName`)と repo(`registryUrl`)を、次の `# version:` の行から版を読む。
 版をコメントにしているのは、値として書くと chart に渡ってしまうから。Renovate も同じ 2 行を見て上げる(`renovate.json` の customManagers)。
 Talos・Kubernetes・Gateway API の版も同じ形で、[talos.sops.yaml](talos.sops.yaml) の先頭のコメントにある。
 秘密を含む argocd・cert-manager は `<name>-values.sops.yaml` で、秘密の値だけ暗号化してある(上の SOPS の段落)。
-`render.sh` が復号してから helm に渡す。**2 つめのドキュメントがあれば、それは chart とは別に machine config に載せる Secret**
+`render.ts` が復号してから helm に渡す。**2 つめのドキュメントがあれば、それは chart とは別に machine config に載せる Secret**
 (cert-manager の Cloudflare のトークン。ArgoCD は復号できないのでここに置く)で、
-`render.sh` が `---` で分けて別の inlineManifest にする。
+`render.ts` が `---` で分けて別の inlineManifest にする。
 argocd の版は自動マージしない(`renovate.json` の `bootstrap charts`)。lvm-localpv も(`openebs lvm`。`storage.yaml` の lvm-driver のイメージと同じ PR)。
-Namespace は chart が描かないので、`render.sh` が kube-system 以外のものに付ける。
+Namespace は chart が描かないので、`render.ts` が kube-system 以外のものに付ける。
 
 ## git と live がずれていないか
 
@@ -84,7 +84,7 @@ Namespace は chart が描かないので、`render.sh` が kube-system 以外�
 
 [cilium-values.yaml](cilium-values.yaml) を直したら **`apply.sh` → `upgrade-k8s`**
 ([talos.md](talos.md)「当て方」)。`helm upgrade` は使わない。値はここが正本で、machine config は
-`render.sh` がここから描く派生物(二度書かない。decisions.md「machine config と Cilium の chart をどう連動させるか」)。
+`render.ts` がここから描く派生物(二度書かない。decisions.md「machine config と Cilium の chart をどう連動させるか」)。
 **どの設定が何のために要るかは [cilium-values.yaml](cilium-values.yaml) のコメントにある**(ここには写さない)。
 
 **Hubble の証明書はクラスタの中の CronJob が作る**(`hubble.tls.auto.method: cronJob`)。chart の既定(`helm`)は描くたびに
@@ -116,7 +116,7 @@ kubectl -n kube-system get gateway doany
 | thin プール `data_thinpool`(VG の 90%) | [storage.yaml](storage.yaml) の DaemonSet `lvm-thinpool`。出来たらノードに `doany.io/lvm-thinpool=ready` を付ける |
 | CSI ドライバ(`local.csi.openebs.io`) | chart([lvm-localpv-values.yaml](lvm-localpv-values.yaml))。ノードの Pod は上のラベルが付いてから動く |
 | StorageClass `local-path`(既定)・VolumeSnapshotClass `lvm`(既定) | [storage.yaml](storage.yaml) |
-| snapshot-controller と VolumeSnapshot の CRD | `render.sh` が external-snapshotter のタグから。CRD と RBAC は URL で、本体はイメージのタグを合わせて inline で(版は [talos.sops.yaml](talos.sops.yaml) の先頭) |
+| snapshot-controller と VolumeSnapshot の CRD | `render.ts` が external-snapshotter のタグから。CRD と RBAC は URL で、本体はイメージのタグを合わせて inline で(版は [talos.sops.yaml](talos.sops.yaml) の先頭) |
 
 - **PVC の requests が本当の上限。** 足りなくなったら PVC の requests を上げる(`allowVolumeExpansion: true`。スナップショットのある PVC は広げられない)
 - **thin プールが溢れると全部の PVC の書き込みが止まる。** `kubectl -n kube-system get pods -l app=lvm-thinpool` が 90% で NotReady になる。
@@ -149,7 +149,7 @@ Headlamp が利用者本人の id_token を API サーバへ転送する。ア�
 ＋ CRD とノードぶんの `readonly-extra`)。**振り分けは CEL で、割り当ては Entra 側で完結する。**
 認証設定([talos.sops.yaml](talos.sops.yaml))も [apiserver-rbac.yaml](apiserver-rbac.yaml) も machine config に載せ、
 **ArgoCD には当てさせない**(ArgoCD も CI も要らずに効く層なので、締め出されたときに直せる)。
-変えたら `render.sh` → `apply-config`(RBAC は inlineManifest なので `upgrade-k8s` まで)。
+変えたら `render.ts` → `apply-config`(RBAC は inlineManifest なので `upgrade-k8s` まで)。
 
 ### アプリ側の書き方
 
