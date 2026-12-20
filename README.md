@@ -20,6 +20,7 @@
 | `deploy/` | Argo CD が再帰的に同期するアプリのマニフェスト。**`_` で始まるディレクトリは同期しない** (動かしていないものの置き場。下の「動かしていないもの」) |
 | [`bootstrap/`](bootstrap/) | クラスタそのものを組む層。**ここにあるものは全部 machine config に載る**([render.ts](bootstrap/render.ts) が描く)。Talos の設定([talos.sops.yaml](bootstrap/talos.sops.yaml))、Helm で入れるもの(Cilium・Argo CD 本体・cert-manager・OpenEBS LVM)、RBAC。PR ごとに [talos-boot](.github/workflows/talos-boot.yml) が VM で起動して確かめる |
 | [`pulumi/`](pulumi/) | Cloudflare(R2・DNS・ゾーンの設定・通知)・Entra(リダイレクト URI・CI の信頼の設定)・NetBird の設定を Pulumi で持つ。**PR で差分がコメントされ、main に入ると当たる** |
+| [`uptimeflare/`](uptimeflare/) | **家の外からの外形監視**(UptimeFlare を Cloudflare の Workers・D1・Pages で)。置くのは設定だけで、[uptimeflare.yml](.github/workflows/uptimeflare.yml) が上流をコミットで固定して取って出す。通知は ntfy.sh と Matrix の alerts |
 | [`recovery/`](recovery/) | **まっさらから建て直す入口**(手順・PV を戻す道具・暗号化した鍵)。git と restic だけで戻す |
 | [`ops/`](ops/) | **クラスタの中で動く運用の道具**(.NET の Native AOT の実行ファイル 1 つ。サブコマンドで呼ぶ)。`ghcr.io/danything/gitops-ops` に置き、マニフェストは digest で固定 |
 | [`tools/`](tools/) + `compose.yaml` | **手元の運用のコマンド(cf・sops・kubectl・talosctl など)はコンテナで動かす**。`tools/t.ps1 <コマンド>`(Windows の WSL コンテナ。wslc-compose)。手元にコマンドは入れない |

@@ -79,6 +79,16 @@
             "datasourceTemplate": "github-releases",
             "depNameTemplate": "pulumi/pulumi",
             "extractVersionTemplate": "^v(?<version>.+)$"
+        },
+        {
+            "description": "UptimeFlare の上流のコミット(.github/workflows/uptimeflare.yml の `# renovate:` の次の行)。枝 main の先頭の digest を追う。",
+            "customType": "regex",
+            "managerFilePatterns": [
+                "/^\\.github/workflows/uptimeflare\\.yml$/"
+            ],
+            "matchStrings": [
+                "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s+branch=(?<currentValue>\\S+)\\s*\\n\\s*[A-Z_]+:\\s*(?<currentDigest>[0-9a-f]{40})"
+            ]
         }
     ],
     "packageRules": [
@@ -238,6 +248,16 @@
             ],
             "matchPackageNames": [
                 "twentycrm/twenty"
+            ],
+            "automerge": false,
+            "addLabels": [
+                "needs-review"
+            ]
+        },
+        {
+            "description": "UptimeFlare の上流は自動マージしない。上流のコードがデプロイの鍵で動き、設定の書き方が変わることがある(上流の wiki の Synchronize-updates-from-upstream の BREAKING CHANGES を見る)。",
+            "matchDepNames": [
+                "https://github.com/lyc8503/UptimeFlare"
             ],
             "automerge": false,
             "addLabels": [

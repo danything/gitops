@@ -492,3 +492,14 @@ state のバケット・CI の Cloudflare のトークンと GitHub の secret�
   `X-Forgejo-Signature`(`sha256=` の無い 16 進)だけの要求は常に落ちるが、Forgejo はいつも `X-Hub-Signature-256` も付けるので困らない
 - **GitHub App**: GitHubAppInstallationSet がインストールごとに RenovateJob を作り、トークンを作り直す。Forgejo は RenovateJob を別に 1 つ
 - **同時の数とキャッシュ**: RenovateJob ごとに `parallelism: 1`(今と同じ owner ごとに 1 本)。キャッシュは同じ PVC に RenovateJob ごとのディレクトリ
+
+## 外形監視を UptimeFlare で家の外に置く(2026-12-20)
+
+クラスタの中の監視(Prometheus・Alertmanager)は家と一緒に落ちるので、外から公開のホストを見るものを別に置く。
+**UptimeFlare**(lyc8503/UptimeFlare、Apache-2.0)を Cloudflare の無料の枠(Workers の cron・D1・Pages)で動かす。中身は [../uptimeflare/README.md](../uptimeflare/README.md)。
+
+- **別のリポジトリ(上流の template から作る形)にしない。** gitops には設定とワークフローだけを置き、上流はコミットで固定して取る。
+  上流の更新は Renovate の PR になり、上流の手順の写しを持たない(上流の `deploy/init_d1.py`・`deploy.tf` をそのまま使う)
+- **通知の URL・トピック・パスワードは公開のリポジトリに書かない。** 設定には目印だけを書き、Actions の secret で埋める
+- Cloudflare の鍵は Pulumi の土台(pulumi/bootstrap/)で作る。Workers Scripts の権限はスクリプトに絞れないので、main だけが読める Environment に置く
+- 上流の KV から D1 への移行(`migrate_kv.py`)は流さない(KV を使ったことが無く、流すと鍵に KV の権限が要る)

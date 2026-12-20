@@ -1,0 +1,164 @@
+# 外形監視 UptimeFlare (uptimeflare/README.md) を Cloudflare に出す。
+# 上流 lyc8503/UptimeFlare をコミットで固定して取り、設定 (uptimeflare/uptime.config.ts) を置き換え、
+# 上流の .github/workflows/deploy.yml と同じ手順で、上流の木のファイル (deploy/init_d1.py・deploy.tf) をそのまま使って出す。
+# PR はビルドだけ (secret を使わない)。main は Environment `uptimeflare` の secret が揃っていれば出す。
+name: uptimeflare
+
+on:
+  pull_request:
+    paths: &paths
+      - uptimeflare/**
+      - .github/workflows/uptimeflare.yml
+  push:
+    branches: [main]
+    paths: *paths
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  # renovate: datasource=git-refs depName=https://github.com/lyc8503/UptimeFlare branch=main
+  UPTIMEFLARE_REF: c4712733d7f19961bc0c128b76a66f2f7cac00d3
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    # 秘密 (Cloudflare の鍵・ntfy のトピック・パスワード) は main だけが読める Environment に置く (pulumi/bootstrap/index.ts)
+    environment: ${{ github.event_name != 'pull_request' && 'uptimeflare' || '' }}
+    concurrency:
+      group: uptimeflare-${{ github.event_name == 'pull_request' && github.ref || 'deploy' }}
+      cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          sparse-checkout: uptimeflare
+      - uses: actions/checkout@v7
+        with:
+          repository: lyc8503/UptimeFlare
+          ref: ${{ env.UPTIMEFLARE_REF }}
+          path: upstream
+          persist-credentials: false
+
+      # 出すかどうか。PR と secret が無いときはビルドだけで通す (bootstrap の pulumi up の前でも落とさない)
+      - id: mode
+        env:
+          TOKEN: ${{ secrets.UPTIMEFLARE_CLOUDFLARE_API_TOKEN }}
+          ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          NTFY: ${{ secrets.UPTIMEFLARE_NTFY_TOPIC }}
+          PASSWORD: ${{ secrets.UPTIMEFLARE_STATUS_PASSWORD }}
+          HOOK: ${{ secrets.UPTIMEFLARE_MATRIX_HOOK }}
+        run: |
+          if [[ "$GITHUB_EVENT_NAME" == pull_request ]]; then
+            echo deploy=false >> "$GITHUB_OUTPUT"
+          elif [[ -n "$TOKEN" && -n "$ACCOUNT" && -n "$NTFY" && -n "$PASSWORD" && -n "$HOOK" ]]; then
+            echo deploy=true >> "$GITHUB_OUTPUT"
+          else
+            echo "::warning::secret が揃っていないのでビルドだけ (uptimeflare/README.md)"
+            echo deploy=false >> "$GITHUB_OUTPUT"
+          fi
+
+      # Node と Terraform の版は上流の deploy.yml に合わせる (上流が確かめている組み合わせ)
+      - id: versions
+        working-directory: upstream
+        run: |
+          steps='.jobs["build-and-deploy"].steps[]'
+          echo "node=$(yq "$steps | select(.uses | test(\"setup-node\")) | .with[\"node-version\"]" .github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
+          echo "terraform=$(yq "$steps | select(.uses | test(\"setup-terraform\")) | .with.terraform_version" .github/workflows/deploy.yml)" >> "$GITHUB_OUTPUT"
+      - uses: actions/setup-node@v7
+        with:
+          node-version: ${{ steps.versions.outputs.node }}
+      - uses: hashicorp/setup-terraform@v4
+        with:
+          terraform_version: ${{ steps.versions.outputs.terraform }}
+          terraform_wrapper: false
+
+      # 設定を置き換え、目印を secret で埋める。PR はダミーの値 (下の漏れの確かめも同じように通す)
+      - name: Render config
+        env:
+          DEPLOY: ${{ steps.mode.outputs.deploy }}
+          NTFY_TOPIC: ${{ secrets.UPTIMEFLARE_NTFY_TOPIC }}
+          STATUS_PASSWORD: ${{ secrets.UPTIMEFLARE_STATUS_PASSWORD }}
+          MATRIX_HOOK: ${{ secrets.UPTIMEFLARE_MATRIX_HOOK }}
+        run: |
+          if [[ "$DEPLOY" != true ]]; then
+            NTFY_TOPIC=dummy-ntfy-topic-$RANDOM$RANDOM STATUS_PASSWORD=dummy-password-$RANDOM$RANDOM MATRIX_HOOK=dummy-hook-$RANDOM$RANDOM
+          fi
+          for v in "$NTFY_TOPIC" "$STATUS_PASSWORD" "$MATRIX_HOOK"; do echo "::add-mask::$v"; done
+          cp uptimeflare/uptime.config.ts upstream/uptime.config.ts
+          export NTFY_TOPIC STATUS_PASSWORD MATRIX_HOOK
+          node -e '
+            const fs = require("fs"), f = "upstream/uptime.config.ts";
+            let s = fs.readFileSync(f, "utf8");
+            for (const k of ["NTFY_TOPIC", "STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, () => process.env[k]);
+            if (/__[A-Z_]+__/.test(s)) { console.error("埋めていない目印がある"); process.exit(1); }
+            fs.writeFileSync(f, s);
+          '
+          # 漏れの確かめ (下) で使う
+          printf '%s\n' "$NTFY_TOPIC" "$STATUS_PASSWORD" "$MATRIX_HOOK" > "$RUNNER_TEMP/secrets.txt"
+
+      # ここから上流の deploy.yml と同じ (npm install は lock どおりの npm ci にした)
+      - name: Install packages
+        working-directory: upstream
+        run: |
+          npm ci
+          cd worker
+          npm ci
+      - name: Build worker
+        working-directory: upstream/worker
+        run: npx wrangler deploy src/index.ts --outdir dist --dry-run
+      - name: Build page
+        working-directory: upstream
+        run: npx @cloudflare/next-on-pages
+
+      # 配られるファイルに秘密が入っていないこと (設定はページの部品からも import される)。
+      # _worker.js はサーバー側 (Pages Functions) で配られない
+      - name: Check static output
+        working-directory: upstream
+        run: |
+          if grep -rqF --exclude-dir=_worker.js --exclude=_worker.js -f "$RUNNER_TEMP/secrets.txt" .vercel/output/static; then
+            echo "::error::ページの静的なファイルに秘密の値が入っている"
+            exit 1
+          fi
+          rm "$RUNNER_TEMP/secrets.txt"
+
+      # 上流の migrate_kv.py (KV から D1 への移行) は流さない。KV を使ったことが無く、流すと鍵に KV の権限が要る
+      - name: Create D1 database and tables
+        if: steps.mode.outputs.deploy == 'true'
+        working-directory: upstream
+        run: python3 deploy/init_d1.py # GITHUB_ENV に D1_ID を書く
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UPTIMEFLARE_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # 上流と同じく Terraform の state を持たず、毎回 import してから apply する
+      - name: Deploy using Terraform
+        if: steps.mode.outputs.deploy == 'true'
+        working-directory: upstream
+        run: |
+          terraform init -input=false
+          a=$TF_VAR_CLOUDFLARE_ACCOUNT_ID
+          if curl -fsS "https://api.cloudflare.com/client/v4/accounts/$a/workers/durable_objects/namespaces?per_page=1000" \
+              -H "Authorization: Bearer $CLOUDFLARE_API_TOKEN" |
+              jq -e '.result[] | select(.script == "uptimeflare_worker" and .class == "RemoteChecker")' > /dev/null; then
+            echo "Durable Object の namespace がある。移行しない"
+          else
+            export TF_VAR_enable_do_migration=true
+          fi
+          terraform import -input=false cloudflare_d1_database.uptimeflare_d1 "$a/$D1_ID"
+          terraform import -input=false cloudflare_workers_script.uptimeflare_worker "$a/uptimeflare_worker" || echo "::notice::worker はまだ無い"
+          terraform import -input=false cloudflare_workers_cron_trigger.uptimeflare_worker_cron "$a/uptimeflare_worker" || echo "::notice::cron はまだ無い"
+          terraform import -input=false cloudflare_pages_project.uptimeflare "$a/uptimeflare" || echo "::notice::Pages はまだ無い"
+          terraform apply -auto-approve -input=false
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UPTIMEFLARE_CLOUDFLARE_API_TOKEN }}
+          TF_VAR_CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+
+      # 上流の木は detached HEAD なので、本番の枝 (deploy.tf の production_branch) を明示する
+      - name: Upload pages
+        if: steps.mode.outputs.deploy == 'true'
+        working-directory: upstream
+        run: npx wrangler pages deploy .vercel/output/static --project-name uptimeflare --branch main --commit-dirty=true
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.UPTIMEFLARE_CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}

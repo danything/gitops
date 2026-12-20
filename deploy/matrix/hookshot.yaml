@@ -119,6 +119,13 @@ data:
         state:
           name: alerts
           transformationFunction: *slack
+      # 部屋 alerts: 外形監視 UptimeFlare(../../uptimeflare/)。Cloudflare の Workers から送る。URL は Actions の secret UPTIMEFLARE_MATRIX_HOOK
+      - connectionType: uk.half-shot.matrix-hookshot.generic.hook
+        stateKey: ${HOOK_UPTIMEFLARE}
+        roomId: "!XjA-dcNmOFcRTs-IaF4BCpXmVQIxjyL7aeQ3O4DoQ3U"
+        state:
+          name: uptimeflare
+          transformationFunction: *slack
   registration.yml.tmpl: |
     id: hookshot
     as_token: ${AS_TOKEN}
@@ -204,6 +211,8 @@ spec:
               valueFrom: {secretKeyRef: {name: matrix, key: hook-forgejo}}
             - name: HOOK_ALERTS
               valueFrom: {secretKeyRef: {name: matrix, key: hook-alerts}}
+            - name: HOOK_UPTIMEFLARE
+              valueFrom: {secretKeyRef: {name: matrix, key: hook-uptimeflare}}
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
