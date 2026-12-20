@@ -7,12 +7,13 @@ return args.FirstOrDefault() switch
     "restore-check" => await RestoreCheck.RunAsync(),
     "trivy" => await Trivy.RunAsync(),
     "hook" => await Hook.RunAsync(),
+    "static-leases" => StaticLeases.Run(),
     _ => Usage(),
 };
 
 static int Usage()
 {
-    Console.Error.WriteLine("使い方: ops <notify|restore-check|trivy|hook>");
+    Console.Error.WriteLine("使い方: ops <notify|restore-check|trivy|hook|static-leases>");
     return 2;
 }
 

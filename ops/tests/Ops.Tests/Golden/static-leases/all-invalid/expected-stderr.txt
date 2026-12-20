@@ -1,0 +1,3 @@
+static-leases: MAC の形が違う行を飛ばす(10.0.0.10)
+static-leases: IP は 10.0.0.2〜99 だけ(.3 は AMT、.4 はノード。10.0.0.4)
+static-leases: 固定の割り当てを書いた(0 件)

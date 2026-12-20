@@ -1,0 +1,1 @@
+static-leases: leases.json の形が想定と違うので書かない(AdGuard の版で変わったか)
