@@ -6,7 +6,7 @@ namespace Ops;
 
 /// <summary>
 /// `ops static-leases`: DHCP の固定の割り当て(予約)を、起動のたびに AdGuard のリースの DB(leases.json)へ書く
-/// (deploy/adguardhome/static-leases.yaml。AdGuard の initContainer)。
+/// (deploy/adguardhome/deployment.yaml の AdGuard の initContainer)。
 ///
 /// 割り当ての正本は Secret の `leases`(1 行に「MAC IP 名前」)。AdGuard は固定の割り当てを leases.json に持つ:
 ///   - leases.json は {"version":1,"leases":[{"expires":…,"ip":…,"hostname":…,"mac":…,"static":…},…]}
