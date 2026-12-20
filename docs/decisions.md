@@ -424,7 +424,7 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
 - **evictionHard は書いたものだけになる**(書かなかった nodefs などの既定は 0 になる)ので、既定の値も書き写した。
   追い出しの猶予は `evictionMaxPodGracePeriod: 60`(denpa は 6 時間待つので、そのままでは空かない)
 - **まだ BestEffort のもの**: adguardhome・auth の oauth2-proxy・netbird・snapshot-controller(URL で入れていて値を渡せない)・
-  ashi・blog・lgtm・sonae・xool など。実測は小さいが、詰まったら先に殺される。順に足す
+  ashi・lgtm・sonae・xool など。実測は小さいが、詰まったら先に殺される。順に足す
 - **trim**: `FilesystemTrimConfig` の `chunkSize` と `chunkDelay` で 1 回の trim を薄く延ばせる(既定 1GiB ごとに 250ms 休む)。
   今回は入れていない。また重なるなら次の手
 - **最初の数日に見ること**: dind の OOMKilled(10Gi を 3 本で分ける。CI の山は測っていない)、VolSync の mover の OOMKilled
