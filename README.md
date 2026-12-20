@@ -56,8 +56,8 @@ tools/t.ps1 sops edit deploy/matrix/secrets.sops.yaml      # 直して push す�
 
 | アプリ名 | 規則 | 結果 |
 | --- | --- | --- |
-| 2 語以上 | **それぞれの頭文字** | NetBird(Net + Bird)→ `nb`、Argo CD → `ac`、AdGuard Home → `ah` |
-| 1 語 | **頭文字と最後の子音** | denpa → `dp`、hubble → `hl`、tamasagashi → `ts`、yosegaki → `yk`、proxy → `px` |
+| 2 語以上 | **それぞれの頭文字** | NetBird(Net + Bird)→ `nb`、Argo CD → `ac`、AdGuard Home → `ah`、Alertmanager(Alert + Manager)→ `am` |
+| 1 語 | **頭文字と最後の子音** | denpa → `dp`、hubble → `hl`、prometheus → `ps`、tamasagashi → `ts`、yosegaki → `yk`、proxy → `px` |
 
 **1 文字で足りていたものはそのまま。** 先に取ったもの勝ちで、`a`(auth)・`d`(AdGuard)・
 `h`(headlamp)・`l`(lgtm)・`y`(yuzuriha)・`m`(matrix)・`e`(element)は 1 文字で置いてある。
@@ -74,7 +74,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | ディレクトリ | 内容 |
 | --- | --- |
 | [`gateway/`](deploy/gateway/) | 公開の入口の Gateway(ワイルドカードの証明書付き)と http → https。Cilium 本体は `bootstrap/` |
-| [`auth/`](deploy/auth/) | SSO(`a.doany.io`)。oauth2-proxy で、SSO を持たない UI(AdGuard Home・Hubble)と `*.s.doany.io` の前に立つ |
+| [`auth/`](deploy/auth/) | SSO(`a.doany.io`)。oauth2-proxy で、SSO を持たない UI(AdGuard Home・Hubble・Prometheus・Alertmanager)と `*.s.doany.io` の前に立つ |
 | [`cert-manager/`](deploy/cert-manager/) | `ClusterIssuer`(Let's Encrypt、DNS-01)。cert-manager 本体と Cloudflare のトークンは `bootstrap/` |
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |
@@ -89,7 +89,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`volsync/`](deploy/volsync/)・[`backup/`](deploy/backup/) | バックアップ(VolSync で PVC のスナップショットを restic → Cloudflare R2)と、その見張り・etcd のスナップショット |
 | [`sops-secrets-operator/`](deploy/sops-secrets-operator/)・[`reloader/`](deploy/reloader/) | 秘密の配布(git の `SopsSecret` を復号して Secret に)と、Secret が変わったときの Pod の入れ替え |
 | [`trivy-operator/`](deploy/trivy-operator/) | Trivy Operator(動いているイメージの脆弱性と workload の設定ミスを VulnerabilityReport・ConfigAuditReport に書く) |
-| [`monitoring/`](deploy/monitoring/) | kube-prometheus-stack(Prometheus・Alertmanager。Grafana は無し、画面は port-forward で)。段階は ROADMAP の「メトリクスとアラート」 |
+| [`monitoring/`](deploy/monitoring/) | kube-prometheus-stack(Prometheus・Alertmanager。Grafana は無し、画面は `ps.doany.io`・`am.doany.io` で SSO の後ろ)。段階は ROADMAP の「メトリクスとアラート」 |
 | [`cluster/`](deploy/cluster/) | metrics-server(Talos に無い。`kubectl top` と各 UI の使用量表示) |
 | [`smtp-relay/`](deploy/smtp-relay/) | メールの中継。アプリの SMTP を受けて Microsoft 365 へ Graph で送る(Exchange Online の SMTP AUTH の Basic 認証の廃止に備えて)。**送る側の設定は [deploy/smtp-relay/README.md](deploy/smtp-relay/README.md)** |
 | [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。同じ namespace で Trivy と Opengrep が毎日全リポジトリの脆弱性・設定ミス・秘密の値・コードの脆弱性を調べ、リポジトリごとの issue に書く(公開リポジトリのコードの脆弱性と秘密の値は件数だけ)。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |

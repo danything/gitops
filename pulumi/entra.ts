@@ -11,6 +11,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["a.doany.io", "/oauth2/callback", "auth(oauth2-proxy。deploy/auth/)"],
   ["ac.doany.io", "/auth/callback", "Argo CD"],
   ["ah.doany.io", "/oauth2/callback", "AdGuard Home の前段(oauth2-proxy)"],
+  ["am.doany.io", "/oauth2/callback", "Alertmanager の前段(oauth2-proxy)"],
   ["as.doany.io", "/auth/callback", "ashi"],
   ["doany.io", "/blog/comments/callback", "ブログのコメントの管理者 (danything/site)"],
   ["dp.doany.io", "/login/callback", "denpa"],
@@ -21,6 +22,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["md.doany.io", "/callback", "mado(deploy/mado/)"],
   ["nb.doany.io", "/oauth2/callback", "NetBird"],
   ["nb.doany.io", "/oauth2/logout/callback", "NetBird(ログアウト)"],
+  ["ps.doany.io", "/oauth2/callback", "Prometheus の前段(oauth2-proxy)"],
   ["ry.doany.io", "/api/auth/callback/microsoft-entra-id", "Rallly(deploy/rallly/)"],
   ["s.doany.io", "/auth/callback", "sonae(地震情報。danything/sonae)"],
 ];
