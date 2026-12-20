@@ -1,6 +1,6 @@
 # kube-prometheus-stack(Prometheus Operator・Prometheus・Alertmanager・kube-state-metrics・node-exporter)。
-# メトリクスとアラートの土台。**段階 1: 入れて 1 週間メモリと系列の数を測るだけ。通知は送らない**(Alertmanager の受け口は全部 null)。
-# 段階 2 で Matrix の部屋 alerts(hookshot の `&slack`、../matrix/hookshot.yaml)と healthchecks.io(Watchdog)に送る。
+# メトリクスとアラートの土台。通知は Matrix の部屋 alerts(hookshot の `&slack`、../matrix/hookshot.yaml)へ。
+# 外からの監視(クラスタごと止まったとき)は別に UptimeFlare で見る。
 #
 # - **Grafana は入れない。** 見るのは Prometheus の画面だけで、外に出さない:
 #   `tools/t --admin kubectl -n monitoring port-forward svc/kube-prometheus-stack-prometheus 9090`。
@@ -56,21 +56,50 @@ spec:
             # 既定は 10 秒。ほかと揃える
             cAdvisorInterval: 30s
         alertmanager:
+          # 送り先は Matrix の部屋 alerts(hookshot の webhook。URL は secrets.sops.yaml の alertmanager-hook を url_file で読む)。
+          # 本文は payload で Slack 互換の {"text": …} に組む。鳴ったときと直ったときに 1 通、鳴り続けるものは 12 時間ごと(chart の既定)
           config:
-            # 段階 1 は全部 null。段階 2 で既定の受け口を alerts の部屋にし、Watchdog を healthchecks.io に送る。info は送らない
             route:
-              group_by: [namespace]
-              receiver: "null"
+              group_by: [namespace, alertname]
+              receiver: alerts
               routes:
-                - receiver: "null"
+                # 「無事」の 1 通。Watchdog は常に鳴っているので、24 時間ごとに 1 通だけ届く。届かなければ監視が止まっている
+                - receiver: watchdog
                   matchers:
                     - alertname = "Watchdog"
+                  repeat_interval: 24h
+                - receiver: "null"
+                  matchers:
+                    - alertname = "InfoInhibitor"
                 - receiver: "null"
                   matchers:
                     - severity = "info"
+                # Trivy の調べる Job は、読めないイメージなどで落ちることがあり、10 分で消える(../trivy-operator/application.yaml の scanJobTTL)。
+                # 落ちても operator がやり直し、手を打つものではないので送らない(operator 自体が止まれば Deployment の警告が鳴る)
+                - receiver: "null"
+                  matchers:
+                    - alertname = "KubeJobFailed"
+                    - namespace = "trivy-system"
             receivers:
               - name: "null"
+              - name: alerts
+                webhook_configs:
+                  - url_file: /etc/alertmanager/secrets/alertmanager-hook/url
+                    payload:
+                      text: |-
+                        {{ if eq .Status "firing" }}🔥{{ else }}✅ 直った:{{ end }} **{{ .CommonLabels.alertname }}**{{ with .CommonLabels.namespace }} ({{ . }}){{ end }}
+                        {{ range .Alerts }}
+                        - {{ if eq .Status "resolved" }}✅ {{ end }}{{ or .Annotations.summary .Annotations.description }}{{ with .Labels.pod }} `{{ . }}`{{ end }}{{ with .Labels.job_name }} `{{ . }}`{{ end }}
+                        {{- end }}
+              - name: watchdog
+                webhook_configs:
+                  - url_file: /etc/alertmanager/secrets/alertmanager-hook/url
+                    send_resolved: false
+                    payload:
+                      text: "✅ 監視は動いている(Watchdog。24 時間ごとの 1 通)"
           alertmanagerSpec:
+            secrets:
+              - alertmanager-hook
             resources:
               requests:
                 cpu: 10m

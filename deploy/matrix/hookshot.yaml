@@ -112,6 +112,13 @@ data:
         state:
           name: cloudflare
           transformationFunction: *slack
+      # 部屋 alerts: Alertmanager の通知(../monitoring/application.yaml)。クラスタの中から送り、本文は text に来る
+      - connectionType: uk.half-shot.matrix-hookshot.generic.hook
+        stateKey: ${HOOK_ALERTS}
+        roomId: "!XjA-dcNmOFcRTs-IaF4BCpXmVQIxjyL7aeQ3O4DoQ3U"
+        state:
+          name: alerts
+          transformationFunction: *slack
   registration.yml.tmpl: |
     id: hookshot
     as_token: ${AS_TOKEN}
@@ -195,6 +202,8 @@ spec:
               valueFrom: {secretKeyRef: {name: matrix, key: hook-argocd}}
             - name: HOOK_FORGEJO
               valueFrom: {secretKeyRef: {name: matrix, key: hook-forgejo}}
+            - name: HOOK_ALERTS
+              valueFrom: {secretKeyRef: {name: matrix, key: hook-alerts}}
           securityContext:
             runAsUser: 1000
             runAsGroup: 1000
