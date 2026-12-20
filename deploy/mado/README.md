@@ -22,12 +22,13 @@
 | 名前 | 先 | |
 | --- | --- | --- |
 | OD00 | エージェント(`"type": "agent"`) | 別の場所の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `keygen` した鍵の SHA-256。鍵を作り直したら替える |
+| Z440(AMT) | 中から(`machine: main`) | このノードの AMT を、[../mado-agent](../mado-agent) のエージェントが ME(/dev/mei*)を通して渡す(mado の [docs/amt-local.md](https://github.com/danything/mado/blob/main/docs/amt-local.md))。WS-Man の状態・再起動・SOL・IDE-R の有効化まで。電源を切る・入れる・SOL・IDE-R は出ない(LAN から `http://10.0.0.3:16992` か、別の機械の mado から) |
 | Z440(Talos) | 10.0.0.4:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
 詳しくは mado の [docs/talos.md](https://github.com/danything/mado/blob/main/docs/talos.md)。
 
-- **Z440 の AMT(10.0.0.3)は入れていない。** AMT は OS と NIC を共用していて、同じ機械(このノード)の Pod からは届かない
-  (2026-12-09 に Pod から確かめた)。AMT の電源の操作と SOL は LAN から `http://10.0.0.3:16992`
+- **Z440 の AMT(10.0.0.3)には LAN からは届かない。** AMT は OS と NIC を共用していて、同じ機械(このノード)の Pod からは届かない
+  (2026-12-09 に Pod から確かめた)。なので上の Z440(AMT) は中から(エージェント経由)。AMT の電源の操作と SOL は LAN から `http://10.0.0.3:16992`
 
 ## talosconfig を作り直す
 

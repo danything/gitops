@@ -1,0 +1,31 @@
+# エージェントは mado に張りに行くだけ。受ける口は無く、出ていく先は DNS と、ノードの Gateway(hostNetwork の Envoy)の 443 だけ。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: mado-agent
+  namespace: mado-agent
+spec:
+  endpointSelector:
+    matchLabels:
+      app: mado-agent
+  # 受ける口は無い(空の規則 1 つで、ingress を全部断る)
+  ingress:
+    - {}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # md.doany.io は 10.0.0.4(ノードの lan0)。Cilium はノードの住所を host と見なすので host で通す(../mado/network-policy.yaml の Talos API と同じ)
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

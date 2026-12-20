@@ -1,0 +1,10 @@
+# PSA は baseline(クラスタの既定と同じだが、一覧で見えるように書く)。mado の namespace(restricted)に置かない理由:
+# /dev/mei* が root の 0600 なので、エージェントは uid 0 で動く(restricted は runAsNonRoot を求める)。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: mado-agent
+  labels:
+    pod-security.kubernetes.io/enforce: baseline
+    pod-security.kubernetes.io/audit: baseline
+    pod-security.kubernetes.io/warn: baseline
