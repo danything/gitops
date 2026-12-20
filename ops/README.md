@@ -7,6 +7,8 @@
 | --- | --- | --- |
 | `notify` | [deploy/backup/notify.yaml](../deploy/backup/notify.yaml) | バックアップの状態を毎日 Matrix に 1 通 |
 | `restore-check` | [deploy/backup/restore-check.yaml](../deploy/backup/restore-check.yaml) | 最新のバックアップを月 1 回取り出して開く(restic は initContainer が `/tools` に置く) |
+| `trivy` | [deploy/renovate/trivy.yaml](../deploy/renovate/trivy.yaml) | 全リポジトリと動いているイメージの脆弱性を毎日 issue に書く(trivy は initContainer が `/tools` に置く。外すものは `src/Ops/ImageIgnore.cs`) |
+| `hook` | [deploy/renovate/hook.yaml](../deploy/renovate/hook.yaml) | Renovate の webhook の受け口(ASP.NET Core の Minimal API)。来たリポジトリだけ回す Job を作る |
 
 中身の説明は各ファイル(`src/Ops/<名前>.cs`)の冒頭。
 
@@ -20,6 +22,7 @@ docker build -t ops .
 
 - **依存は足さない**のが基本。HTTP は `HttpClient`、JSON は System.Text.Json(送る形は source generator、k8s のオブジェクトは形が決まらないので `JsonNode`)
 - **Kubernetes は API を直接**(`Kube.cs`。ServiceAccount のトークンと CA)。使うのは一覧・GET・Job の作成だけ
+- GitHub App のトークンも自前(`GitHubApp.cs`。JWT の RS256 は `System.Security.Cryptography`)
 - 移す前の JS と同じ入力で同じ出力になることを golden で固定する(下)
 
 ### 足した依存と比べたもの(2026-12-20)
@@ -46,6 +49,6 @@ docker build -t ops .
 
 ## golden
 
-`tests/Ops.Tests/Golden/<サブコマンド>/<場合>/` に入力(k8s の一覧・restic の答え)と `expected.txt`(移す前の JS が webhook に送った本文)を置き、
-C# の結果と比べる。`expected.txt` は移す前のマニフェストの ConfigMap から JS を取り出し、[tests/golden-gen/gen.sh](tests/golden-gen/gen.sh) で
-`oven/bun:1.5` の中で動かして作った(fetch と時刻を差し替える preload は同じ場所の mock.mjs)。JS を消した後は作り直さない。
+`tests/Ops.Tests/Golden/<サブコマンド>/<場合>/` に入力(k8s の一覧・restic の答え)と `expected*`(移す前の JS が webhook・GitHub・Forgejo に送ったもの、ログ、hook の答え)を置き、
+C# の結果と比べる。`expected.txt` は移す前のマニフェストの ConfigMap から JS を取り出し、[tests/golden-gen/gen.sh](tests/golden-gen/gen.sh) ・gen-trivy.sh・gen-hook.mjs で
+`oven/bun:1.5` の中で動かして作った(fetch と時刻を差し替える preload は同じ場所の mock*.mjs、restic と trivy の偽物は fake-*.sh で C# の試験も使う)。JS を消した後は作り直さない。

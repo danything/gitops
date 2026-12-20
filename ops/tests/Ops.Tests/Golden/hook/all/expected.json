@@ -1,0 +1,94 @@
+[
+ {
+  "status": 200,
+  "body": "ok"
+ },
+ {
+  "status": 404,
+  "body": "not found"
+ },
+ {
+  "status": 404,
+  "body": "not found"
+ },
+ {
+  "status": 401,
+  "body": "bad signature"
+ },
+ {
+  "status": 401,
+  "body": "bad signature"
+ },
+ {
+  "status": 400,
+  "body": "bad json"
+ },
+ {
+  "status": 202,
+  "body": "queued"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "queued"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "queued"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "queued"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "queued"
+ },
+ {
+  "status": 202,
+  "body": "queued"
+ },
+ {
+  "status": 401,
+  "body": "bad signature"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ },
+ {
+  "status": 202,
+  "body": "ignored"
+ }
+]

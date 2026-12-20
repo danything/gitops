@@ -7,9 +7,10 @@
   </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../../src/Ops/Ops.csproj" />
+    <FrameworkReference Include="Microsoft.AspNetCore.App" />
   </ItemGroup>
   <ItemGroup>
     <None Include="Golden/**" CopyToOutputDirectory="PreserveNewest" />
-    <None Include="../golden-gen/fake-restic.sh" Link="Golden/fake-restic.sh" CopyToOutputDirectory="PreserveNewest" />
+    <None Include="../golden-gen/fake-*.sh" Link="Golden/%(Filename)%(Extension)" CopyToOutputDirectory="PreserveNewest" />
   </ItemGroup>
 </Project>

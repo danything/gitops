@@ -1,0 +1,9 @@
+out: danything/app 脆弱性と設定ミス (Trivy): 6 件、新しく 6 件
+out: danything/quiet 脆弱性と設定ミス (Trivy): 0 件(issue を閉じた)
+out: danything/noissues: 1 件(issue が無効なので書かない)
+err: danything/broken: 飛ばした(issue は触らない): trivy: FATAL clone https://x-access-token:***@github.com/danything/broken.git: authentication required
+
+err: 5ym: リポジトリの一覧を取れなかった: GET /installation/repositories?per_page=100&page=1: 500 boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom boom 
+out: doa/tool 脆弱性と設定ミス (Trivy): 2 件、新しく 1 件
+err: registry.k8s.io/coredns/coredns:v1.12.0: registry.k8s.io/coredns/coredns のタグ: 503(試し直す)
+out: danything/gitops 動いているイメージの脆弱性 (Trivy): 5 件、新しく 5 件
