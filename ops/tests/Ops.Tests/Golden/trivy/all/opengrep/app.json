@@ -1,0 +1,6 @@
+{"version":"2.2.0","results":[
+{"check_id":"actions-script-injection","path":".github/workflows/ci.yml","start":{"line":12,"col":9},"extra":{"message":"外から来る値を直に埋め込んでいる。\n詳しく","severity":"ERROR","metadata":{"shortDescription":"run・script に外から来る値を直に埋め込んでいる(スクリプトの差し込み)"},"lines":"run: echo ${{ github.event.pull_request.title }} SECRETVALUE","fingerprint":"x"}},
+{"check_id":"c_buffer_rule-strcpy","path":"src/a|b.c","start":{"line":20},"extra":{"message":"Insecure strcpy\nUse strlcpy","severity":"ERROR","metadata":{"cwe":"CWE-120"},"lines":"strcpy(x, y);"}},
+{"check_id":"c_buffer_rule-strcpy","path":"src/a|b.c","start":{"line":8},"extra":{"message":"Insecure strcpy","severity":"ERROR","metadata":{"shortDescription":"Insecure string processing function"},"lines":"strcpy(x, y);"}},
+{"check_id":"python_warn","path":"x.py","start":{"line":1},"extra":{"message":"warn","severity":"WARNING","metadata":{}}}
+],"errors":[{"code":3,"level":"warn","type":["PartialParsing",[]]}]}

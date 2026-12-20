@@ -1,4 +1,4 @@
-# イメージに入れるのは global.json・Directory.Build.props・src だけ
+# イメージに入れるのは global.json・Directory.Build.props・src・rules だけ
 /tests
 /README.md
 /Ops.slnx

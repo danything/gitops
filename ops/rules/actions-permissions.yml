@@ -1,0 +1,39 @@
+# ops trivy の Opengrep が使う、GitHub・Forgejo Actions のワークフローのルール(書いたのは gitops。試験は同じ名前の .test.yml)
+rules:
+  - id: actions-permissions-write-all
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      permissions が write-all で、ジョブのトークンが全部の範囲に書き込める。使う範囲だけを書く(例: contents: read)。
+    metadata:
+      shortDescription: permissions が write-all
+      cwe: "CWE-250"
+      category: security
+    paths:
+      include:
+        - "/.github/workflows/*.yml"
+        - "/.github/workflows/*.yaml"
+        - "/.forgejo/workflows/*.yml"
+        - "/.forgejo/workflows/*.yaml"
+    pattern: "permissions: write-all"
+  - id: actions-permissions-missing
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      ワークフローの一番上に permissions が無い。無いとトークンの範囲はリポジトリ・組織の既定になり、書き込みまで付くことがある。
+      一番上に permissions(例: contents: read)を書き、要るジョブだけ広げる。
+    metadata:
+      shortDescription: ワークフローの一番上に permissions が無い
+      cwe: "CWE-250"
+      category: security
+    paths:
+      include:
+        - "/.github/workflows/*.yml"
+        - "/.github/workflows/*.yaml"
+        - "/.forgejo/workflows/*.yml"
+        - "/.forgejo/workflows/*.yaml"
+    patterns:
+      - pattern: "jobs: $JOBS"
+      - pattern-not-inside: |
+          permissions: $PERMISSIONS
+          ...

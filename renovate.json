@@ -23,13 +23,14 @@
     },
     "customManagers": [
         {
-            "description": "tools/Dockerfile の `# renovate:` の次の行の `ARG 名前=版`。managerFilePatterns の正規表現は `/…/` で囲む(囲まないと glob と読まれ何にも当たらない)。",
+            "description": "tools/Dockerfile と ops/Dockerfile の `# renovate:` の次の行の `ARG 名前=版`。同じ行に `名前=<40 桁の commit>` が続けば digest として一緒に上げる(ops の sast-rules。gitlab-tags はタグの commit を返す)。managerFilePatterns の正規表現は `/…/` で囲む(囲まないと glob と読まれ何にも当たらない)。",
             "customType": "regex",
             "managerFilePatterns": [
-                "/^tools/Dockerfile$/"
+                "/^tools/Dockerfile$/",
+                "/^ops/Dockerfile$/"
             ],
             "matchStrings": [
-                "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*ARG\\s+[A-Z_]+=(?<currentValue>\\S+)"
+                "#\\s*renovate:\\s*datasource=(?<datasource>\\S+)\\s+depName=(?<depName>\\S+)\\s*\\n\\s*ARG\\s+[A-Z_]+=(?<currentValue>\\S+)(?:[ \\t]+[A-Z_]+=(?<currentDigest>[0-9a-f]{40}))?"
             ]
         },
         {

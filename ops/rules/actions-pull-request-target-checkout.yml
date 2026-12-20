@@ -1,0 +1,37 @@
+# ops trivy の Opengrep が使う、GitHub・Forgejo Actions のワークフローのルール(書いたのは gitops。試験は同じ名前の .test.yml)
+rules:
+  - id: actions-pull-request-target-checkout
+    languages: [yaml]
+    severity: ERROR
+    message: >-
+      pull_request_target のワークフローで PR の head を checkout している。pull_request_target はベースの枝の秘密と
+      書き込みのトークンで動くので、PR のコードを動かすと秘密を持ち出せる。PR のコードは pull_request で動かす。
+    metadata:
+      shortDescription: pull_request_target で PR の head を checkout している
+      cwe: "CWE-829"
+      category: security
+    paths:
+      include:
+        - "/.github/workflows/*.yml"
+        - "/.github/workflows/*.yaml"
+        - "/.forgejo/workflows/*.yml"
+        - "/.forgejo/workflows/*.yaml"
+    patterns:
+      - pattern-either:
+          - pattern-inside: |
+              on: pull_request_target
+              ...
+          - pattern-inside: |
+              on: [..., pull_request_target, ...]
+              ...
+          - pattern-inside: |
+              on:
+                ...
+                pull_request_target: $TRIGGER
+                ...
+              ...
+      - pattern: "ref: $REF"
+      - metavariable-regex:
+          metavariable: $REF
+          # PR の head の SHA・枝、github.head_ref、refs/pull/<番号>/merge・head
+          regex: (?s).*?(github\.event\.pull_request\.head\.|github\.head_ref|refs/pull/)

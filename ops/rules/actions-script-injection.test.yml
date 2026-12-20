@@ -1,0 +1,25 @@
+on: pull_request
+permissions:
+  contents: read
+jobs:
+  a:
+    runs-on: ubuntu-latest
+    steps:
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.pull_request.title }}"
+      # ruleid: actions-script-injection
+      - run: |
+          git fetch origin
+          git checkout ${{ github.head_ref }}
+      # ruleid: actions-script-injection
+      - run: ./build.sh ${{ inputs.target }}
+      - uses: actions/github-script@v8
+        with:
+          # ruleid: actions-script-injection
+          script: console.log("${{ github.event.issue.body }}")
+      # ok: actions-script-injection
+      - run: echo "$TITLE"
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+      # ok: actions-script-injection
+      - run: echo "${{ github.event.pull_request.number }} ${{ github.sha }}"

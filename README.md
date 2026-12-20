@@ -92,7 +92,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`monitoring/`](deploy/monitoring/) | kube-prometheus-stack(Prometheus・Alertmanager。Grafana は無し、画面は port-forward で)。段階は ROADMAP の「メトリクスとアラート」 |
 | [`cluster/`](deploy/cluster/) | metrics-server(Talos に無い。`kubectl top` と各 UI の使用量表示) |
 | [`smtp-relay/`](deploy/smtp-relay/) | メールの中継。アプリの SMTP を受けて Microsoft 365 へ Graph で送る(Exchange Online の SMTP AUTH の Basic 認証の廃止に備えて)。**送る側の設定は [deploy/smtp-relay/README.md](deploy/smtp-relay/README.md)** |
-| [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。同じ namespace で Trivy が毎日全リポジトリの脆弱性と設定ミスを調べ、リポジトリごとの issue に書く。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |
+| [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。同じ namespace で Trivy と Opengrep が毎日全リポジトリの脆弱性・設定ミス・秘密の値・コードの脆弱性を調べ、リポジトリごとの issue に書く(公開リポジトリのコードの脆弱性と秘密の値は件数だけ)。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |
 | [`headlamp/`](deploy/headlamp/) | Kubernetes の Web UI(`h.doany.io`)。認証は Entra、権限は `bootstrap/apiserver-rbac.yaml` |
 | [`rybbit/`](deploy/rybbit/) | Rybbit(`rt.doany.io`、アクセス解析。クッキー無し)+ ClickHouse + PostgreSQL + Redis。トドロクの離脱をファネル・ジャーニー・セッションリプレイで見る。**使い始めは [deploy/rybbit/README.md](deploy/rybbit/README.md)** |
 | [`twenty/`](deploy/twenty/) | Twenty(`t.doany.io`、CRM・メモ・タスク・独自の表)。PostgreSQL と Redis。ログインは Microsoft(専用のアプリ登録 twenty)、AI からは MCP で読み書きする。**誰が入れるかと最初のワークスペースは [deploy/twenty/README.md](deploy/twenty/README.md)** |

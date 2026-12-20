@@ -1,40 +1,42 @@
 [
- {
-  "method": "POST",
-  "url": "https://api.github.com/repos/danything/app/issues",
-  "body": {
-   "title": "脆弱性と設定ミス (Trivy)",
-   "body": "<!-- trivy-dashboard -->\n毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: 0123456\n\n## 脆弱性(4)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n| WEIRD | [CVE-2026-3]() | odd | 1 | 2 | bun.lock |\n| CRITICAL | [CVE-2026-2](https://avd.aquasec.com/nvd/cve-2026-2) | svelte | 5.0.0 | なし | bun.lock |\n| HIGH | [GHSA-xxxx]() | vite | 7.0.0 | なし | bun.lock |\n| MEDIUM | [CVE-2026-1](https://avd.aquasec.com/nvd/cve-2026-1) | left\\|pad | 1.0.0 | 1.0.1 | bun.lock |\n\n## 設定ミス(HIGH 以上、2)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n| CRITICAL | [DS-0029]() | apt without --no-install-recommends | Dockerfile |\n| HIGH | [DS-0002](https://avd.aquasec.com/misconfig/ds-0002) | Image user should not be 'root' | Dockerfile:12 |\n\n<!-- trivy-keys: 73b7f196bc 86d92eba4d 7b85d6bc80 d906a8ef95 7daaf1d099 b30a69d2bc -->"
+  {
+    "method": "POST",
+    "url": "https://api.github.com/repos/danything/app/issues",
+    "body": {
+      "title": "脆弱性と設定ミス (Trivy・Opengrep)",
+      "body": "<!-- trivy-dashboard -->\n毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: 0123456\n\n## 脆弱性(4)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n| WEIRD | [CVE-2026-3]() | odd | 1 | 2 | bun.lock |\n| CRITICAL | [CVE-2026-2](https://avd.aquasec.com/nvd/cve-2026-2) | svelte | 5.0.0 | なし | bun.lock |\n| HIGH | [GHSA-xxxx]() | vite | 7.0.0 | なし | bun.lock |\n| MEDIUM | [CVE-2026-1](https://avd.aquasec.com/nvd/cve-2026-1) | left\\|pad | 1.0.0 | 1.0.1 | bun.lock |\n\n## 設定ミス(HIGH 以上、2)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n| CRITICAL | [DS-0029]() | apt without --no-install-recommends | Dockerfile |\n| HIGH | [DS-0002](https://avd.aquasec.com/misconfig/ds-0002) | Image user should not be 'root' | Dockerfile:12 |\n\n## コードの脆弱性(Opengrep の ERROR、3)\n\n| ルール | 内容 | ファイル |\n| --- | --- | --- |\n| [actions-script-injection](https://github.com/danything/gitops/blob/main/ops/rules/actions-script-injection.yml) | run・script に外から来る値を直に埋め込んでいる(スクリプトの差し込み) | .github/workflows/ci.yml:12 |\n| [c_buffer_rule-strcpy](https://gitlab.com/gitlab-org/security-products/sast-rules/-/blob/0b2d308160562fa28e2c6326f44bf03d3995c6e7/c/buffer/rule-strcpy.yml) | Insecure string processing function | src/a\\|b.c:8 |\n| [c_buffer_rule-strcpy](https://gitlab.com/gitlab-org/security-products/sast-rules/-/blob/0b2d308160562fa28e2c6326f44bf03d3995c6e7/c/buffer/rule-strcpy.yml) | Insecure strcpy | src/a\\|b.c:20 |\n\n## 秘密の値(2)\n\n| 重さ | ルール | 内容 | ファイル |\n| --- | --- | --- | --- |\n| CRITICAL | github-pat | GitHub Personal Access Token | config/.env:3 |\n| HIGH | private-key | Asymmetric Private Key | config/.env:10 |\n\n<!-- trivy-keys: 73b7f196bc 86d92eba4d 7b85d6bc80 d906a8ef95 7daaf1d099 b30a69d2bc 5c492efbe7 ff227e8ec4 0e978f5d38 3c2a1e0a03 7f7e49c52a -->"
+    }
+  },
+  {
+    "method": "PATCH",
+    "url": "https://api.github.com/repos/danything/quiet/issues/3",
+    "body": {
+      "title": "脆弱性と設定ミス (Trivy・Opengrep)",
+      "body": "<!-- trivy-dashboard -->\n毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ?\n\n## 脆弱性(0)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n## コードの脆弱性(Opengrep の ERROR、0)\n\n\n\n## 秘密の値(0)\n\n\n\n<!-- trivy-keys:  -->",
+      "state": "closed"
+    }
+  },
+  {
+    "method": "PATCH",
+    "url": "https://fj.doany.io/api/v1/repos/doa/tool/issues/2",
+    "body": {
+      "title": "脆弱性と設定ミス (Trivy・Opengrep)",
+      "body": "<!-- trivy-dashboard -->\n毎日 Trivy と Opengrep が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: fedcba9\n\n## 脆弱性(2)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n| HIGH | [CVE-2026-10](https://avd.aquasec.com/nvd/cve-2026-10) | System.Text.Json | 8.0.0 | 8.0.5 | packages.lock.json |\n| LOW | [CVE-2026-11]() | Npgsql | 8.0.0 | 8.0.3 | packages.lock.json |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n## コードの脆弱性(Opengrep の ERROR、1)\n\n公開リポジトリなので場所は書かない。新しく見つかったものは Matrix のルーム server に知らせる。\n\n## 秘密の値(1)\n\n公開リポジトリなので場所は書かない。新しく見つかったものは Matrix のルーム server に知らせる。\n\n<!-- trivy-keys: 00a09e7de2 68eaa29d5e cbc2771743 a544dbe5ec -->"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://api.github.com/repos/danything/gitops/issues",
+    "body": {
+      "title": "動いているイメージの脆弱性 (Trivy)",
+      "body": "<!-- trivy-images -->\n毎日 Trivy が書き換える(deploy/renovate/trivy.yaml)。元は Trivy Operator の VulnerabilityReport(../trivy-operator/)。HIGH 以上が 0 件になると閉じる。\n\n## イメージ(8)\n\n| イメージ | 使っているところ | 新しい版 | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- | --- |\n| docker.io/library/alpine:3.21 | x/alp | **3.22** | 1 | 2 | 3 | 4 |\n| ghcr.io/danything/no-tag:0123456789ab | x/y | - | 1 | 2 | 3 | 4 |\n| ghcr.io/danything/site:sha-abc | site/site-1 | - | 1 | 2 | 3 | 4 |\n| index.docker.io/library/nginx:1.27.3 | web/web-1, web/web-db | **1.28.0** | 1 | 2 | 3 | 4 |\n| index.docker.io/library/nginx:1.27.3 | web/web-2 | **1.28.0** | 0 | 1 | 0 | 0 |\n| mirror.gcr.io/library/redis:7.4.1 | app/redis | 最新 | 1 | 2 | 3 | 4 |\n| quay.io/cilium/cilium-envoy:v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359 | kube-system/cilium-envoy | - | 1 | 2 | 3 | 4 |\n| registry.k8s.io/coredns/coredns:v1.12.0 | kube-system/coredns-1 | **v1.12.1** | 0 | 1 | undefined | undefined |\n\n## HIGH 以上の脆弱性(5)\n\n最新の版で上流待ちのもの(数えない): mirror.gcr.io/library/redis:7.4.1 2 件\n\n自前のイメージで上流待ちとして外したもの 1 件(ops/src/Ops/ImageIgnore.cs)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | イメージ |\n| --- | --- | --- | --- | --- | --- |\n| CRITICAL | [CVE-2026-31](https://avd.aquasec.com/nvd/CVE-2026-31) | a\\|b | 1.0 | 2.0 | ghcr.io/danything/site:sha-abc |\n| CRITICAL | [CVE-2026-21](https://avd.aquasec.com/nvd/CVE-2026-21) | zlib | 1.0 | 1.3.1 | index.docker.io/library/nginx:1.27.3 |\n| HIGH | [CVE-2026-20](https://avd.aquasec.com/nvd/CVE-2026-20) | openssl | 1.0 | 3.0.10 | index.docker.io/library/nginx:1.27.3 |\n| HIGH | [CVE-2026-30](https://avd.aquasec.com/nvd/CVE-2026-30) | libxml2 | 1.0 | 2.9.15 | quay.io/cilium/cilium-envoy:v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359 |\n| HIGH | [CVE-2026-40](https://avd.aquasec.com/nvd/CVE-2026-40) | golang.org/x/net | 1.0 | 0.38.0 | registry.k8s.io/coredns/coredns:v1.12.0 |\n\n<!-- trivy-keys: ecf37924ac e6b82a5e62 8325c50d88 8bcddbac4d 751c9ea8a8 -->"
+    }
+  },
+  {
+    "method": "POST",
+    "url": "https://m.doany.io/webhook/trivy",
+    "body": {
+      "text": "Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値\n脆弱性と設定ミス (Trivy・Opengrep) danything/app: 新しく 11 件(一番重いのは WEIRD) https://github.com/danything/app/issues/9\n脆弱性と設定ミス (Trivy・Opengrep) doa/tool: 新しく 3 件(一番重いのは CRITICAL) https://fj.doany.io/doa/tool/issues/2\n  コード ERROR actions-permissions-missing .forgejo/workflows/build.yml:5\n  秘密の値 CRITICAL aws-access-key-id deploy/values.yaml:7\n動いているイメージの脆弱性 (Trivy) danything/gitops: 新しく 5 件(一番重いのは CRITICAL) https://github.com/danything/gitops/issues/100"
+    }
   }
- },
- {
-  "method": "PATCH",
-  "url": "https://api.github.com/repos/danything/quiet/issues/3",
-  "body": {
-   "body": "<!-- trivy-dashboard -->\n毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: ?\n\n## 脆弱性(0)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n<!-- trivy-keys:  -->",
-   "state": "closed"
-  }
- },
- {
-  "method": "PATCH",
-  "url": "https://fj.doany.io/api/v1/repos/doa/tool/issues/2",
-  "body": {
-   "body": "<!-- trivy-dashboard -->\n毎日 Trivy が調べて書き換える(danything/gitops の deploy/renovate/trivy.yaml)。直すと次の回で消え、0 件になると閉じる。調べた commit: fedcba9\n\n## 脆弱性(2)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | ファイル |\n| --- | --- | --- | --- | --- | --- |\n| HIGH | [CVE-2026-10](https://avd.aquasec.com/nvd/cve-2026-10) | System.Text.Json | 8.0.0 | 8.0.5 | packages.lock.json |\n| LOW | [CVE-2026-11]() | Npgsql | 8.0.0 | 8.0.3 | packages.lock.json |\n\n## 設定ミス(HIGH 以上、0)\n\n| 重さ | ID | 内容 | ファイル |\n| --- | --- | --- | --- |\n\n<!-- trivy-keys: 00a09e7de2 68eaa29d5e -->"
-  }
- },
- {
-  "method": "POST",
-  "url": "https://api.github.com/repos/danything/gitops/issues",
-  "body": {
-   "title": "動いているイメージの脆弱性 (Trivy)",
-   "body": "<!-- trivy-images -->\n毎日 Trivy が書き換える(deploy/renovate/trivy.yaml)。元は Trivy Operator の VulnerabilityReport(../trivy-operator/)。HIGH 以上が 0 件になると閉じる。\n\n## イメージ(8)\n\n| イメージ | 使っているところ | 新しい版 | CRITICAL | HIGH | MEDIUM | LOW |\n| --- | --- | --- | --- | --- | --- | --- |\n| docker.io/library/alpine:3.21 | x/alp | **3.22** | 1 | 2 | 3 | 4 |\n| ghcr.io/danything/no-tag:0123456789ab | x/y | - | 1 | 2 | 3 | 4 |\n| ghcr.io/danything/site:sha-abc | site/site-1 | - | 1 | 2 | 3 | 4 |\n| index.docker.io/library/nginx:1.27.3 | web/web-1, web/web-db | **1.28.0** | 1 | 2 | 3 | 4 |\n| index.docker.io/library/nginx:1.27.3 | web/web-2 | **1.28.0** | 0 | 1 | 0 | 0 |\n| mirror.gcr.io/library/redis:7.4.1 | app/redis | 最新 | 1 | 2 | 3 | 4 |\n| quay.io/cilium/cilium-envoy:v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359 | kube-system/cilium-envoy | - | 1 | 2 | 3 | 4 |\n| registry.k8s.io/coredns/coredns:v1.12.0 | kube-system/coredns-1 | **v1.12.1** | 0 | 1 | undefined | undefined |\n\n## HIGH 以上の脆弱性(5)\n\n最新の版で上流待ちのもの(数えない): mirror.gcr.io/library/redis:7.4.1 2 件\n\n自前のイメージで上流待ちとして外したもの 1 件(deploy/renovate/trivy.yaml の image-ignore.mjs)\n\n| 重さ | ID | パッケージ | 今の版 | 直る版 | イメージ |\n| --- | --- | --- | --- | --- | --- |\n| CRITICAL | [CVE-2026-31](https://avd.aquasec.com/nvd/CVE-2026-31) | a\\|b | 1.0 | 2.0 | ghcr.io/danything/site:sha-abc |\n| CRITICAL | [CVE-2026-21](https://avd.aquasec.com/nvd/CVE-2026-21) | zlib | 1.0 | 1.3.1 | index.docker.io/library/nginx:1.27.3 |\n| HIGH | [CVE-2026-20](https://avd.aquasec.com/nvd/CVE-2026-20) | openssl | 1.0 | 3.0.10 | index.docker.io/library/nginx:1.27.3 |\n| HIGH | [CVE-2026-30](https://avd.aquasec.com/nvd/CVE-2026-30) | libxml2 | 1.0 | 2.9.15 | quay.io/cilium/cilium-envoy:v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359 |\n| HIGH | [CVE-2026-40](https://avd.aquasec.com/nvd/CVE-2026-40) | golang.org/x/net | 1.0 | 0.38.0 | registry.k8s.io/coredns/coredns:v1.12.0 |\n\n<!-- trivy-keys: ecf37924ac e6b82a5e62 8325c50d88 8bcddbac4d 751c9ea8a8 -->"
-  }
- },
- {
-  "method": "POST",
-  "url": "https://m.doany.io/webhook/trivy",
-  "body": {
-   "text": "Trivy: 新しい脆弱性・設定ミス\n脆弱性と設定ミス (Trivy) danything/app: 新しく 6 件(一番重いのは WEIRD) https://github.com/danything/app/issues/9\n脆弱性と設定ミス (Trivy) doa/tool: 新しく 1 件(一番重いのは LOW) https://fj.doany.io/doa/tool/issues/2\n動いているイメージの脆弱性 (Trivy) danything/gitops: 新しく 5 件(一番重いのは CRITICAL) https://github.com/danything/gitops/issues/100"
-  }
- }
 ]

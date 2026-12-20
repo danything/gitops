@@ -7,7 +7,7 @@
 | --- | --- | --- |
 | `notify` | [deploy/backup/notify.yaml](../deploy/backup/notify.yaml) | バックアップの状態を毎日 Matrix に 1 通 |
 | `restore-check` | [deploy/backup/restore-check.yaml](../deploy/backup/restore-check.yaml) | 最新のバックアップを月 1 回取り出して開く(restic は initContainer が `/tools` に置く) |
-| `trivy` | [deploy/renovate/trivy.yaml](../deploy/renovate/trivy.yaml) | 全リポジトリと動いているイメージの脆弱性を毎日 issue に書く(trivy は initContainer が `/tools` に置く。外すものは `src/Ops/ImageIgnore.cs`) |
+| `trivy` | [deploy/renovate/trivy.yaml](../deploy/renovate/trivy.yaml) | 全リポジトリ(脆弱性・設定ミス・秘密の値・コードの脆弱性)と動いているイメージの脆弱性を毎日 issue に書く(trivy は initContainer が `/tools` に置く。opengrep とルールはイメージの `/opt`、自前のルールは `rules/`。外すものは `src/Ops/ImageIgnore.cs`) |
 | `static-leases` | [deploy/adguardhome/deployment.yaml](../deploy/adguardhome/deployment.yaml) | AdGuard の initContainer。DHCP の固定の割り当てを leases.json に書く |
 
 中身の説明は各ファイル(`src/Ops/<名前>.cs`)の冒頭。
@@ -15,7 +15,7 @@
 ```shell
 # ビルドとテスト(コンテナで。手元に SDK は入れない)
 dotnet build Ops.slnx && dotnet run --project tests/Ops.Tests
-docker build -t ops .
+docker build -t ops .   # rules/ の Opengrep のルールの試験 (opengrep test) もここで流れる
 ```
 
 ## 作り
@@ -52,3 +52,4 @@ docker build -t ops .
 `tests/Ops.Tests/Golden/<サブコマンド>/<場合>/` に入力(k8s の一覧・restic の答え)と `expected*`(移す前の JS が webhook・GitHub・Forgejo に送ったもの、ログ)を置き、
 C# の結果と比べる。`expected.txt` は移す前のマニフェストの ConfigMap から JS を取り出し、[tests/golden-gen/gen.sh](tests/golden-gen/gen.sh) ・gen-trivy.sh・gen-static-leases.sh で
 `oven/bun:1.5` (static-leases は busybox) の中で動かして作った(fetch と時刻を差し替える preload は同じ場所の mock*.mjs、restic と trivy の偽物は fake-*.sh で C# の試験も使う)。JS を消した後は作り直さない。
+trivy は JS を消した後に、tarball・秘密の値・Opengrep・公開リポジトリの伏せ方を routes.json と expected* に手で足した(偽物は fake-trivy-fs.sh・fake-opengrep.sh。fake-trivy.sh は gen-trivy.sh のためだけに残している)。

@@ -1,0 +1,1 @@
+{"version":"2.2.0","results":[{"check_id":"c_buffer_rule-strcpy","path":"main.c","start":{"line":4,"col":1},"end":{"line":4,"col":9},"extra":{"message":"strcpy","severity":"ERROR","metadata":{},"lines":"strcpy(a, SECRETVALUE);"}}],"errors":[]}

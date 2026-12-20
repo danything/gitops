@@ -9,4 +9,8 @@
 {"ID":"DS-0026","Title":"No HEALTHCHECK","Severity":"LOW","Status":"FAIL"},
 {"ID":"DS-0001","Title":"latest tag","Severity":"CRITICAL","Status":"PASS"},
 {"ID":"DS-0029","Title":"apt\nwithout --no-install-recommends","Severity":"CRITICAL","Status":"FAIL","CauseMetadata":{"StartLine":0}}]}
+,
+{"Target":"config/.env","Class":"secret","Secrets":[
+{"RuleID":"github-pat","Category":"GitHub","Severity":"CRITICAL","Title":"GitHub Personal Access Token","StartLine":3,"EndLine":3,"Code":{"Lines":[{"Number":3,"Content":"TOKEN=ghp_SECRETVALUE0000000000000000000000000"}]},"Match":"TOKEN=ghp_SECRETVALUE0000000000000000000000000"},
+{"RuleID":"private-key","Category":"AsymmetricPrivateKey","Severity":"HIGH","Title":"Asymmetric Private Key","StartLine":10,"Match":"-----BEGIN RSA PRIVATE KEY-----SECRETVALUE"}]}
 ]}

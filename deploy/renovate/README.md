@@ -67,12 +67,16 @@ GitHub の API はインストール(danything・5ym)ごとに 5000/時(REST と
 | `github-com-token` | 任意。権限なしの GitHub のトークン。github.com のリリースノートやタグを読むときの回数制限(匿名 60 回/時)よけ | doa |
 | `github-webhook-secret` | GitHub App の webhook の secret(`openssl rand -hex 32`) | operator |
 | `forgejo-webhook-secret` | Forgejo の組織 `doa` の webhook の secret(`openssl rand -hex 32`) | operator |
-| `trivy-matrix-webhook` | 任意。Trivy の新しい検出を知らせる Matrix の webhook の URL(ルーム `server` で `!hookshot webhook trivy`。[../matrix/README.md](../matrix/README.md)) | trivy |
+| `trivy-matrix-webhook` | 任意。Trivy・Opengrep の新しい検出を知らせる Matrix の webhook の URL。公開リポジトリのコードの脆弱性・秘密の値の場所もここに送るので、メンテナだけがいるルームにする(ルーム `server` で `!hookshot webhook trivy`。[../matrix/README.md](../matrix/README.md)) | trivy |
 
 ## Trivy
 
-[trivy.yaml](trivy.yaml)。毎日 06:00 JST に全リポジトリを Trivy で調べ、リポジトリごとの issue「脆弱性と設定ミス (Trivy)」に書く
+[trivy.yaml](trivy.yaml)。毎日 06:00 JST に全リポジトリを Trivy と Opengrep で調べ、リポジトリごとの issue「脆弱性と設定ミス (Trivy・Opengrep)」に書く
 (秘密とキャッシュを Renovate と分け合うのでこの namespace に置く。中身はファイルの冒頭)。
+公開リポジトリは、コードの脆弱性と秘密の値の件数だけを issue に書き、場所は Matrix のルーム `server` に知らせる。
+
+Opengrep とルール(GitLab の sast-rules の MIT の分と、Actions のワークフローの自前のルール [ops/rules/](../../ops/rules/))は ops のイメージに入っている。
+版は ops/Dockerfile の `# renovate:` の次の ARG を Renovate が上げる(Opengrep はビルドで cosign の署名と照らし、sast-rules はタグの commit と照らす)。
 
 ```shell
 tools/t --admin kubectl -n renovate create job --from=cronjob/trivy trivy-manual
