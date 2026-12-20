@@ -25,8 +25,8 @@ metadata:
   name: etcd-snapshot
   namespace: backup
 spec:
-  # VolSync の時刻(18:00〜19:55 UTC)とは別のリポジトリなので重なってもよいが、ずらしておく
-  schedule: "0 13 * * *"
+  # 上りの空く深夜(02:30 JST)で、VolSync(18:00 UTC〜)の前。13:00 UTC(22:00 JST)は楽天の回線の混む時間
+  schedule: "30 17 * * *"
   concurrencyPolicy: Forbid
   successfulJobsHistoryLimit: 1
   failedJobsHistoryLimit: 2

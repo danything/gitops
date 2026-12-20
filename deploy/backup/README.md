@@ -5,8 +5,8 @@ PVC のバックアップは VolSync([../volsync/application.yaml](../volsync/ap
 
 | | 何 | 時刻(UTC) |
 | --- | --- | --- |
-| 各アプリの `deploy/volsync.yaml`(VolSync 本体は [../volsync/](../volsync/)) | PVC ごとの ReplicationSource。保持は日次 7・週次 4・月次 6(録画だけ 1 世代) | 18:00〜19:55(5 分おきに 1 本。割り当ては [../volsync/application.yaml](../volsync/application.yaml)) |
-| [etcd-snapshot.yaml](etcd-snapshot.yaml) | etcd のスナップショット(`<bucket>/etcd`)。保持は日次 7・週次 4 | 13:00 |
+| 各アプリの `deploy/volsync.yaml`(VolSync 本体は [../volsync/](../volsync/)) | PVC ごとの ReplicationSource。保持は日次 7・週次 4・月次 6(録画だけ 1 世代) | 18:00〜20:00(5 分おきに 1 本、録画は最後。割り当ては [../volsync/application.yaml](../volsync/application.yaml)) |
+| [etcd-snapshot.yaml](etcd-snapshot.yaml) | etcd のスナップショット(`<bucket>/etcd`)。保持は日次 7・週次 4 | 17:30 |
 | [notify.yaml](notify.yaml) | 全部の ReplicationSource と etcd-snapshot が 26 時間以内に成功したかを、日次で通知の部屋に 1 行 | 21:00 |
 | [restore-check.yaml](restore-check.yaml) | 毎月 1 日、全部の PVC の最新を実際に取り出して開けるかを確かめる | 06:00(1 日) |
 
