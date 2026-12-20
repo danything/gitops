@@ -11,5 +11,5 @@
     "allowImportingTsExtensions": true,
     "skipLibCheck": true
   },
-  "include": ["index.ts", "entra.ts", "report.ts", "bootstrap/index.ts"]
+  "include": ["index.ts", "entra.ts", "report.ts", "expiry.ts", "expiry.test.ts", "bootstrap/index.ts"]
 }

@@ -15,7 +15,7 @@
 | `gitops pulumi apply` / `preview` | アカウント | pulumi/README.md「土台」(pulumi/bootstrap/) | GitHub の secrets | gitops の Pulumi |
 
 アカウントのトークンは `tools/t.ps1 cf accounts tokens list`、ユーザーのトークンは画面の **My Profile → API Tokens** で見る。
-**どれも期限を付けていない。** 期限の監視(`.github/workflows/pulumi.yml` の `expiry`、`pulumi/expiry.sh`)が見るのは Pulumi 用だけ。
+**どれも期限を付けていない。** 期限の監視(`.github/workflows/pulumi.yml` の `expiry`、`pulumi/expiry.ts`)が見るのは Pulumi 用だけ。
 
 ## 作り直す
 
