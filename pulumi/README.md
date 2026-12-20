@@ -114,6 +114,7 @@ CI は流さない(pulumi.yml が当てるのは `pulumi/` の stack prod だけ
 
 - R2 の `doany-pulumi`(APAC。`protect`)
 - Cloudflare のアカウントの API トークン 2 つと、それを入れる GitHub の secret(上の表の `PREVIEW_CLOUDFLARE_API_TOKEN`・`PREVIEW_AWS_*` と Environment `pulumi-apply` の 3 つ)
+- UptimeFlare(../uptimeflare/)のデプロイのトークン・ntfy のトピック名・ステータスページのパスワード(乱数)と、それを入れる Environment `uptimeflare`(main だけ)の secret 3 つ
 - Azure のサブスクリプション doa(Alias)・ロール `gitops pulumi relay`・CI への割り当て 2 つ(下の「サブスクリプションと CI の権限」)
 
 **手で残るもの:** 上の表のほかの secret(パスフレーズ・バックエンドの URL・アカウントと zone の ID・webhook)、`*NB_PAT`、Entra のアプリ登録、
