@@ -111,6 +111,7 @@ data:
     //
     // 見張りは重ねてある(どれか 1 つでは穴が残る):
     //   - ReplicationSource の lastSyncTime が 26 時間以内か。VolSync は成功したときしかこれを進めない
+    //     (毎日でないものは注釈 backup.doany.io/max-age-hours の時間で見る。録画は週 1 回)
     //   - latestMoverStatus.result が Successful か。最後の回だけ失敗して、前の成功が 26 時間以内に残っている日を拾う
     //   - lastSyncTime が無い(一度も取れていない)。足したのに Secret や注釈が足りないと、ここで止まる
     //   - spec.trigger.manual が残っていないか。残ると schedule が効かず、手で取った回を最後に止まる
@@ -119,6 +120,7 @@ data:
     //   - backup の namespace の CronJob が最後まで走ったか(restore-check は OOMKilled や期限切れでは投稿まで届かない)
     // 残る穴: ReplicationSource を書き忘れた PVC は見えない(PVC を足すときは README.md の「足す」を見る)。
     const WINDOW_H = 26;
+    const MAX_AGE = "backup.doany.io/max-age-hours";
     const API = "https://kubernetes.default.svc";
     const SA = "/var/run/secrets/kubernetes.io/serviceaccount";
     const now = Date.now();
@@ -151,7 +153,7 @@ data:
         if (o.spec?.trigger?.manual) manual.push(`${key} (${o.spec.trigger.manual})`);
         const s = o.status ?? {};
         if (!s.lastSyncTime) never.push(key);
-        else if (hours(s.lastSyncTime) > WINDOW_H) stale.push({ key, h: hours(s.lastSyncTime) });
+        else if (hours(s.lastSyncTime) > (Number(o.metadata.annotations?.[MAX_AGE]) || WINDOW_H)) stale.push({ key, h: hours(s.lastSyncTime) });
         const m = s.latestMoverStatus;
         if (m && m.result !== "Successful") {
           const why = scrub((m.logs ?? "").trim().split("\n").at(-1) ?? "").slice(0, 120);
@@ -169,7 +171,7 @@ data:
         for (const k of never) lines.push(`- ${k}`);
       }
       if (stale.length) {
-        lines.push(`**${stale.length} 件が ${WINDOW_H} 時間以上取れていない**`);
+        lines.push(`**${stale.length} 件が ${WINDOW_H} 時間 (注釈があればその時間) 以上取れていない**`);
         for (const s of stale.sort((a, b) => b.h - a.h).slice(0, 15)) lines.push(`- ${s.key} (${s.h.toFixed(0)} 時間前)`);
         if (stale.length > 15) lines.push(`- ほか ${stale.length - 15} 件`);
       }
@@ -206,7 +208,7 @@ data:
     const pausedNote = paused.length ? `。止めてある: ${paused.join(", ")}` : "";
     const text = lines.length
       ? `[backup] FAILED ❌\n${lines.join("\n")}`
-      : `[backup] OK ✅ (${total - paused.length} 本と etcd すべて ${WINDOW_H} 時間以内${pausedNote})`;
+      : `[backup] OK ✅ (${total - paused.length} 本と etcd すべて ${WINDOW_H} 時間 (注釈があればその時間) 以内${pausedNote})`;
 
     console.log(text);
     // 投稿はクラスタの中の hookshot へ直接(Service の名前は CoreDNS が答える)。m.doany.io のままだとノードの上流の DNS を引き、
