@@ -294,9 +294,9 @@ sealed partial class Hook(HookOptions o, Kube? kube, TextWriter output, TimeProv
         };
         static TimeSpan Ms(string name, double fallback, double min)
         {
-            // JS の setTimeout と同じく、数でないもの・小さすぎるものは最小に (負の値で Task.Delay が投げて owner が詰まらないように)
+            // 小さすぎるものは最小に (負の値で Task.Delay が投げて owner が詰まらないように)。数でないものは既定に (POLL_MS=abc で API を叩き続けない)
             var v = Environment.GetEnvironmentVariable(name) is { } s ? Js.Number(s) : fallback;
-            return TimeSpan.FromMilliseconds(double.IsFinite(v) ? Math.Clamp(v, min, int.MaxValue) : min);
+            return TimeSpan.FromMilliseconds(double.IsFinite(v) ? Math.Clamp(v, min, int.MaxValue) : fallback);
         }
         var hook = new Hook(o, o.DryRun ? null : Kube.InCluster(), Console.Out, TimeProvider.System);
         var app = await hook.StartAsync($"http://+:{Env.Optional("PORT") ?? "8080"}");
