@@ -95,6 +95,11 @@ spec:
             evaluationInterval: 30s
             retention: 30d
             retentionSize: 34GB
+            # 浮動小数のチャンクを XOR2 で書く(Prometheus 3.15 で stable。今は 3.17 = chart の既定)。
+            # operator が設定ファイルの storage.tsdb.chunk_encoding.floats に書き、xor2-encoding のフラグも足す
+            tsdb:
+              chunkEncoding:
+                floats: Xor2
             # chart の release のラベルが無い ServiceMonitor・PrometheusRule も拾う(段階 3 で各 namespace に足す)
             serviceMonitorSelectorNilUsesHelmValues: false
             podMonitorSelectorNilUsesHelmValues: false
