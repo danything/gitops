@@ -1,0 +1,10 @@
+# PSA は privileged。理由: node-exporter が hostNetwork・hostPID・hostPath(ノードの / を読む)を使い、baseline に通らない。
+# 一覧と背景は bootstrap/talos.md「PSA のラベル」。
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: monitoring
+  labels:
+    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/audit: privileged
+    pod-security.kubernetes.io/warn: privileged

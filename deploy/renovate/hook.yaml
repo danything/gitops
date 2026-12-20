@@ -84,7 +84,7 @@ spec:
       containers:
         - name: hook
           # 運用の道具 ops の hook(ops/src/Ops/Hook.cs。ASP.NET Core の Minimal API)
-          image: ghcr.io/danything/gitops-ops:latest@sha256:72a62dea1b18da95bf6af6004b88a63df3e8d8875db5bc948d4b606a12b9eaa3
+          image: ghcr.io/danything/gitops-ops:latest@sha256:2e42e4bd2f822b51f7f89144a05daefd4f1b7074f12c70479ed59dc7e51e54db
           args: [hook]
           ports:
             - name: http

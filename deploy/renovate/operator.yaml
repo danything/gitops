@@ -13,7 +13,7 @@ metadata:
   name: renovate
   namespace: renovate
 spec:
-  image: ghcr.io/renovatebot/renovate:45.44.4
+  image: ghcr.io/renovatebot/renovate:45.44.5
   # 15 分おき (H は RenovateJob の名前から決まる分)。push・マージ・チェックボックスは webhook ですぐ回る
   schedule: "H/15 * * * *"
   # 同じ RenovateJob のリポジトリは 1 本ずつ (キャッシュのディレクトリを 2 本で触らない)
@@ -35,15 +35,15 @@ spec:
     - name: cache
       mountPath: /cache
   extraEnv:
-    # キャッシュは RenovateJob ごとのディレクトリ (README.md「キャッシュ」)
+    # キャッシュ (datasource・repository cache・containerbase) は PVC の RenovateJob ごとのディレクトリ。Renovate が作る。
+    # 作業場所 (baseDir: clone と discovery の repos.json・logs.json) は operator の既定の /tmp (emptyDir) のまま。
+    # baseDir を PVC にすると、discovery のシェルが Renovate より先にそこへ書いて (無いディレクトリで) 落ち、logs.json も貯まり続ける
     - name: RENOVATE_JOB
       valueFrom:
         fieldRef:
           fieldPath: metadata.labels['renovate-operator.mogenius.com/renovatejob']
-    - name: RENOVATE_BASE_DIR
-      value: /cache/$(RENOVATE_JOB)
-    - name: RENOVATE_PERSIST_REPO_DATA
-      value: "true"
+    - name: RENOVATE_CACHE_DIR
+      value: /cache/operator/$(RENOVATE_JOB)
     - name: RENOVATE_REPOSITORY_CACHE
       value: enabled
     # App のトークンからは自分のユーザーを引けないので明示する。id は `gh api users/doa-renovate%5Bbot%5D --jq .id`
@@ -102,10 +102,13 @@ spec:
     endpoint: https://fj.doany.io/api/v1
   discoveryFilters: [doa/*]
   extraEnv:
-    - name: RENOVATE_BASE_DIR
-      value: /cache/doa
-    - name: RENOVATE_PERSIST_REPO_DATA
-      value: "true"
+    # キャッシュは template と同じ
+    - name: RENOVATE_JOB
+      valueFrom:
+        fieldRef:
+          fieldPath: metadata.labels['renovate-operator.mogenius.com/renovatejob']
+    - name: RENOVATE_CACHE_DIR
+      value: /cache/operator/$(RENOVATE_JOB)
     - name: RENOVATE_REPOSITORY_CACHE
       value: enabled
     - name: RENOVATE_GIT_AUTHOR
