@@ -51,12 +51,21 @@ data:
             shutil.copyfile(src, db / ("denpa.db" + suffix))
     try:
         con = sqlite3.connect(db / "denpa.db")
+        # 件数だけを出して、どの条件で絞られたかを見る
+        for label, sql in [
+            ("recordings", "SELECT count(*) FROM recordings"),
+            ("not deleted", "SELECT count(*) FROM recordings WHERE deleted_at IS NULL"),
+            ("encoded", "SELECT count(*) FROM recordings WHERE deleted_at IS NULL AND library_path IS NOT NULL"),
+            ("no error", "SELECT count(*) FROM recordings WHERE deleted_at IS NULL AND library_path IS NOT NULL AND error IS NULL"),
+            ("caption_index states", "SELECT group_concat(state || ':' || n) FROM (SELECT state, count(*) n FROM caption_index GROUP BY state)"),
+        ]:
+            print(label, con.execute(sql).fetchone()[0])
         rows = con.execute(
             """
             SELECT r.id, r.name, r.series, r.genre_detail, r.library_path, ci.lines
-            FROM recordings r JOIN caption_index ci ON ci.recording_id = r.id
-            WHERE r.deleted_at IS NULL AND r.error IS NULL AND r.library_path IS NOT NULL
-              AND r.cm_kept IS NULL AND ci.state = 'done' AND ci.lines >= 80
+            FROM recordings r LEFT JOIN caption_index ci ON ci.recording_id = r.id
+            WHERE r.deleted_at IS NULL AND r.library_path IS NOT NULL AND r.cm_kept IS NULL
+              AND (ci.state IS NULL OR ci.state = 'waiting' OR (ci.state = 'done' AND ci.lines >= 40))
             """
         ).fetchall()
         con.close()
