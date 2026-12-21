@@ -1,0 +1,243 @@
+# **文字起こしと話者分離のモデルを、denpa の録画で比べる一度きりの測定。** 字幕の無い録画に字幕を付けるモデルを選ぶため。
+#
+# - 録画 (denpa-encoded) と DB (denpa-data) は読み取り専用でマウントする。DB は写しを作って字幕のある録画を選んだらすぐ消す
+# - 正解は録画の ARIB 字幕 (@danything/arib でデコード)。話者の正解は字幕の色と (名前) の印から作る粗いもの
+# - 音声・字幕・書き起こしは PVC (pvc.yaml) の中だけに置き、ログには数 (CER・RTF・メモリ・DER) と番組名・ジャンルだけを出す
+# - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 16Gi までにする。init container は 1 つずつ動く
+# - 段 (グループ) ごとに venv を分ける (transformers・qwen-asr・NeMo の版がぶつかるため)。済んだモデルは stats.json を見て飛ばすので、
+#   直してやり直すときは Job の名前の番号を上げる
+# - 結果は score コンテナのログ (`kubectl -n denpa logs job/asr-bench-1 -c score`)。測り終えたら asr-bench/ ごと消す
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: asr-bench-1
+  namespace: denpa
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 172800
+  template:
+    metadata:
+      labels:
+        app: asr-bench
+    spec:
+      restartPolicy: Never
+      # 録画と DB の持ち主が root なので root で読む。書くのは PVC (/work) だけ
+      securityContext:
+        runAsUser: 0
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: data-prep
+          image: &py mirror.gcr.io/library/python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+          command: [sh, -c, 'mkdir -p /work/tmp /work/home && ([ -f /work/clips.json ] || python /scripts/prep.py)']
+          env: &env
+            - {name: HOME, value: /work/home}
+            - {name: TMPDIR, value: /work/tmp}
+            - {name: PIP_NO_CACHE_DIR, value: "1"}
+            - {name: PIP_DISABLE_PIP_VERSION_CHECK, value: "1"}
+            - {name: PYTHONUNBUFFERED, value: "1"}
+            - {name: THREADS, value: "12"}
+            - {name: OMP_NUM_THREADS, value: "12"}
+            - {name: MKL_NUM_THREADS, value: "12"}
+            - {name: OPENBLAS_NUM_THREADS, value: "12"}
+            - {name: TOKENIZERS_PARALLELISM, value: "false"}
+            - {name: HF_HUB_DISABLE_TELEMETRY, value: "1"}
+            - {name: HF_HOME, value: /work/hf-home}
+            - {name: NUMBA_CACHE_DIR, value: /work/tmp/numba}
+            - {name: MPLCONFIGDIR, value: /work/tmp/mpl}
+          securityContext: &sc {allowPrivilegeEscalation: false, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
+          resources: &res
+            requests: {cpu: "12", memory: 8Gi}
+            limits: {cpu: "12", memory: 16Gi}
+          # DB を読めるのは data-prep だけ、録画を読めるのは data- の 3 つだけ。モデルを動かす段 (外から取ったコードが動く) には渡さない
+          volumeMounts: &datamounts
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: encoded, mountPath: /media/encoded, readOnly: true}
+        - name: data-captions
+          # denpa の Dockerfile と同じ bun
+          image: docker.io/oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d
+          command:
+            - sh
+            - -c
+            - |
+              [ -f /work/clips.json ] && exit 0
+              set -e
+              mkdir -p /work/js && cd /work/js && cp /scripts/captions.ts .
+              [ -f package.json ] || echo '{}' > package.json
+              bun add @danything/arib@3.2.2
+              bun captions.ts
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: &encmounts
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: encoded, mountPath: /media/encoded, readOnly: true}
+        - name: data-clips
+          image: *py
+          command: [sh, -c, '[ -f /work/clips.json ] || python /scripts/clips.py']
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *encmounts
+        # 声だけを抜く (Demucs)。上位のモデルで、抜く前と後を比べる
+        - name: separation
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/sep
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+                && $V/bin/pip install -q demucs==4.1.0 soundfile scipy && touch $V/.ok; } || echo "FAILED install sep"
+              $V/bin/python /scripts/sep.py || echo "FAILED separation"
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: &mounts
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+        # onnxruntime だけで動くもの (sherpa-onnx・Haas の ONNX)。VAD の区間もここで作る
+        - name: onnx
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/onnx
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q sherpa-onnx==2.0.4 onnxruntime==1.24.4 soundfile numpy scipy \
+                huggingface_hub kaldi-native-fbank==1.23.0 && touch $V/.ok; } || echo "FAILED install onnx"
+              $V/bin/python /scripts/vad.py || echo "FAILED vad"
+              run() { for m in "$@"; do $V/bin/python /scripts/asr_run.py "$m" || echo "FAILED $m"; done; rm -rf /work/hf /work/models; }
+              run haas-ja-v1.5 haas-ja-v1.5+vad haas-ja-v1.5+vocals
+              run kanaria-v1.0 kanaria-v1.0+vocals
+              run haas-ja-v1.0
+              run parakeet-ja-ctc-sherpa
+              run reazonspeech-k2-v2
+              run sensevoice-small
+              for d in diar-sherpa-pyannote3+eres2net diar-sherpa-pyannote3+eres2netv2 diar-sherpa-pyannote3+titanet-small diar-sherpa-pyannote3+wespeaker-cnceleb; do
+                $V/bin/python /scripts/diar_run.py "$d" || echo "FAILED $d"
+              done
+              rm -rf /work/models
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *mounts
+        - name: whisper
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/fw
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q faster-whisper==1.2.1 huggingface_hub soundfile numpy \
+                && touch $V/.ok; } || echo "FAILED install fw"
+              run() { for m in "$@"; do $V/bin/python /scripts/asr_run.py "$m" || echo "FAILED $m"; done; rm -rf /work/hf; }
+              run whisper-large-v3 whisper-large-v3-novad whisper-large-v3+vad whisper-large-v3+vocals
+              run anime-whisper
+              run kotoba-whisper-v2.0
+              run whisper-large-v3-turbo
+              run kotoba-whisper-bilingual-v1.0
+              run whisper-medium
+              run whisper-small
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *mounts
+        # transformers 5.27 で動くもの
+        - name: transformers
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/tf
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+                && $V/bin/pip install -q transformers==5.27.1 accelerate huggingface_hub soundfile librosa sentencepiece protobuf tiktoken \
+                && touch $V/.ok; } || echo "FAILED install tf"
+              run() { for m in "$@"; do $V/bin/python /scripts/asr_run.py "$m" || echo "FAILED $m"; done; rm -rf /work/hf; }
+              run cohere-transcribe-2.0 cohere-transcribe-2.0+vad cohere-transcribe-2.0+vocals
+              run qwen3-asr-1.7b
+              run granite-speech-5.0-470m-turboctc
+              run cohere-transcribe-2.0-nano
+              run qwen3-asr-0.6b
+              run funasr-nano-2512
+              run granite-speech-5.0-2b
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *mounts
+        # qwen-asr (transformers 4.57 に固定) で動く、Qwen3-ASR を元にした日本語のモデル
+        - name: qwen-asr
+          image: &pyfull mirror.gcr.io/library/python:3.12-trixie@sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/qwenasr
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+                && $V/bin/pip install -q qwen-asr==0.0.6 huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install qwen-asr"
+              run() { for m in "$@"; do $V/bin/python /scripts/asr_run.py "$m" || echo "FAILED $m"; done; rm -rf /work/hf; }
+              run neosophie-qwen3-asr-1.7b-ja
+              run ruby-asr-1.7b-subtitle
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *mounts
+        # NeMo で動くもの (話者分離の Sortformer 系と、.nemo の ASR)
+        - name: nemo
+          image: *pyfull
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/nemo
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+                && $V/bin/pip install -q "nemo_toolkit[asr]==3.1.0" huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install nemo"
+              for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
+                $V/bin/python /scripts/diar_run.py "$d" || echo "FAILED $d"
+              done
+              rm -rf /work/hf
+              run() { for m in "$@"; do $V/bin/python /scripts/asr_run.py "$m" || echo "FAILED $m"; done; rm -rf /work/hf; }
+              run parakeet-ja-tdt
+              run klab-asr-v1.0
+              run dena-parakeet-ja-dialogue
+              run reazonspeech-nemo-v2
+              run dena-nemotron-3.5-ja-dialogue
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *mounts
+      containers:
+        - name: score
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              V=/work/venv/score
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q rapidfuzz pykakasi numpy scipy fugashi unidic-lite \
+                && touch $V/.ok; }
+              $V/bin/python /scripts/score.py
+          env: *env
+          securityContext: *sc
+          resources:
+            requests: {cpu: "2", memory: 1Gi}
+            limits: {cpu: "4", memory: 4Gi}
+          volumeMounts: *mounts
+      volumes:
+        - name: work
+          persistentVolumeClaim: {claimName: asr-bench}
+        - name: scripts
+          configMap: {name: asr-bench-scripts}
+        - name: data
+          persistentVolumeClaim: {claimName: denpa-data, readOnly: true}
+        - name: encoded
+          persistentVolumeClaim: {claimName: denpa-encoded, readOnly: true}
