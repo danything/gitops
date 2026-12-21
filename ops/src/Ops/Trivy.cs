@@ -48,7 +48,8 @@ sealed partial class Trivy(TrivyDeps d)
             Kube = () => Kube.InCluster(),
             GitHubToken = key is null ? null : new GitHubApp(http, GitHubApp.ClientId, key, TimeProvider.System).TokenAsync,
             ForgejoToken = Env.Optional("FORGEJO_TOKEN"),
-            MatrixWebhook = Env.Optional("MATRIX_WEBHOOK"),
+            // backup・restore-check と同じく、クラスタの中の hookshot へ直接送る (外の名前解決が落ちても届く)
+            MatrixWebhook = Env.Optional("MATRIX_WEBHOOK") is { } hook ? Webhook.InCluster(hook) : null,
             TrivyPath = "/tools/trivy",
             OpengrepPath = "/opt/opengrep/opengrep",
             RulesDir = "/opt/rules",
