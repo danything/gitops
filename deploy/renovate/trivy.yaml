@@ -66,7 +66,7 @@ spec:
                   mountPath: /tools
           containers:
             - name: scan
-              image: ghcr.io/danything/gitops-ops:latest@sha256:e384aefd8e6482511b21f58422ffeafb9599d55c55fc62e1519295b31a4bc9b3
+              image: ghcr.io/danything/gitops-ops:latest@sha256:c6a05c077e453a032c0b1ce4797530d81afdd34ca9f24776b71b867004e2897b
               args: [trivy]
               env:
                 - name: APP_PRIVATE_KEY
