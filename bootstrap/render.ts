@@ -69,7 +69,6 @@ export function firstComment(text: string, key: string): string {
 
 /** `# renovate:` の行の `<key>=値`(chart は depName、repo は registryUrl) */
 export function renovateField(text: string, key: string): string {
-  // nosemgrep: javascript_dos_rule-non-literal-regexp -- key は呼ぶ側の定数 (depName・registryUrl) だけ
   const re = new RegExp(`^# renovate:.* ${key}=([^ ]*)`);
   return lines(text)
     .flatMap((l) => re.exec(l)?.[1] ?? [])
