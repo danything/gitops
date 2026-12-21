@@ -85,11 +85,12 @@ static partial class Webhook
     [GeneratedRegex(@"^https://m\.doany\.io(?=/webhook/)")]
     private static partial Regex MatrixHost();
 
-    public static Task<HttpResponseMessage> PostAsync(HttpClient http, string url, string text, CancellationToken ct = default) =>
-        http.PostAsync(url, new StringContent(JsonSerializer.Serialize(new WebhookMessage(text), OpsJson.Default.WebhookMessage), Encoding.UTF8, "application/json"), ct);
+    /// <summary>text は Markdown として HTML に直される (改行 1 つは段落の中で繋がる)。html を渡すとそれを formatted_body にし、text は素の本文になる。</summary>
+    public static Task<HttpResponseMessage> PostAsync(HttpClient http, string url, string text, CancellationToken ct = default, string? html = null) =>
+        http.PostAsync(url, new StringContent(JsonSerializer.Serialize(new WebhookMessage(text, html), OpsJson.Default.WebhookMessage), Encoding.UTF8, "application/json"), ct);
 }
 
-record WebhookMessage(string Text);
+record WebhookMessage(string Text, string? Html = null);
 
 [JsonSourceGenerationOptions(PropertyNamingPolicy = JsonKnownNamingPolicy.CamelCase, DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull)]
 [JsonSerializable(typeof(WebhookMessage))]

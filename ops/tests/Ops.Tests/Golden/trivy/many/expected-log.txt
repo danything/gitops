@@ -1,2 +1,6 @@
 out: danything/pub 脆弱性と設定ミス (Trivy・Opengrep): 32 件、新しく 32 件
 out: danything/gitops 動いているイメージの脆弱性 (Trivy): 0 件
+out: Matrix に送った:
+Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: 1 リポジトリ・32 件(一番重いのは ERROR)
+- danything/pub: 新しく 32 件(ERROR 32) https://github.com/danything/pub/issues/1
+  actions-script-injection ×32

@@ -8,3 +8,11 @@ err: 5ym: リポジトリの一覧を取れなかった: GET /installation/repos
 out: doa/tool 脆弱性と設定ミス (Trivy・Opengrep): 4 件、新しく 3 件
 err: registry.k8s.io/coredns/coredns:v1.12.0: registry.k8s.io/coredns/coredns のタグ: 503(試し直す)
 out: danything/gitops 動いているイメージの脆弱性 (Trivy): 5 件、新しく 5 件
+out: Matrix に送った:
+Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: 3 リポジトリ・20 件(一番重いのは WEIRD)
+- danything/app: 新しく 12 件(WEIRD 1・CRITICAL 3・HIGH 3・ERROR 3・MEDIUM 1・WARNING 1) https://github.com/danything/app/issues/9
+  c_buffer_rule-strcpy ×2、CVE-2026-1、CVE-2026-2、ほか 8 種類
+- danything/gitops の動いているイメージ: 新しく 5 件(CRITICAL 2・HIGH 3) https://github.com/danything/gitops/issues/100
+  CVE-2026-20、CVE-2026-21、CVE-2026-30、ほか 2 種類
+- doa/tool: 新しく 3 件(CRITICAL 1・ERROR 1・LOW 1) https://fj.doany.io/doa/tool/issues/2
+  CVE-2026-11、actions-permissions-missing、aws-access-key-id

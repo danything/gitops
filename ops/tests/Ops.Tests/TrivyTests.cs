@@ -216,13 +216,39 @@ public sealed class TrivyTests
     }
 
     [TestMethod]
-    public void MessagesSplitByLength()
+    public void MessageIsOneLinePerRepo()
     {
-        var lines = Enumerable.Range(0, 400).Select(i => $"{i} {new string('x', 100)}").ToList();
-        var messages = Trivy.Messages(lines);
-        Assert.IsGreaterThan(1, messages.Count);
-        Assert.IsTrue(messages.All(m => m.Length <= 16000));
-        Assert.AreEqual(string.Join("\n", lines), string.Join("\n", messages.Select(m => m[(m.IndexOf('\n', StringComparison.Ordinal) + 1)..])));
+        Finding F(string sev, string id, string target = "src/secret-place.c") => new() { Severity = sev, ID = id, Kind = FindingKind.Code, Target = target, Line = 7 };
+        var news = new List<News>
+        {
+            new("danything/pub", "danything/pub", "https://github.com/danything/pub/issues/1",
+                [.. Enumerable.Repeat(F("ERROR", "actions-script-injection"), 30), F("WARNING", "rule-w"), F("WARNING", "rule-x"), F("ERROR", "rule-y"), F("ERROR", "<b>")]),
+            new("danything/gitops", "danything/gitops の動いているイメージ", "https://github.com/danything/gitops/issues/2",
+                [new Finding { Severity = "CRITICAL", VulnerabilityID = "CVE-1", Target = "img:1" }]),
+            new("danything/gitops", "danything/gitops", "https://github.com/danything/gitops/issues/3", [new Finding { Severity = "HIGH", ID = "KSV-1" }]),
+        };
+        var (text, html) = Trivy.Message(news);
+        Assert.StartsWith("Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: 2 リポジトリ・36 件(一番重いのは CRITICAL)\n", text);
+        Assert.Contains("- danything/pub: 新しく 34 件(ERROR 32・WARNING 2) https://github.com/danything/pub/issues/1\n  actions-script-injection ×30、<b>、rule-w、ほか 2 種類", text);
+        Assert.Contains("<li><a href=\"https://github.com/danything/gitops/issues/2\">danything/gitops の動いているイメージ</a>: 新しく 1 件(CRITICAL 1)<br>CVE-1</li>", html);
+        Assert.Contains("&lt;b&gt;", html);
+        Assert.DoesNotContain("<b>", html);
+        Assert.AreEqual(3, html.Split("<li>").Length - 1);
+        // 場所 (ファイル:行) は載せない
+        Assert.DoesNotContain("secret-place", text + html);
+    }
+
+    [TestMethod]
+    public void MessageStopsAtMaxRepos()
+    {
+        var news = Enumerable.Range(0, 45).Select(i => new News($"o/r{i}", $"o/r{i}", $"https://x/{i}", [new Finding { Severity = "LOW", ID = "a" }])).ToList();
+        // 最後に積んだ重いものも上限で切られず先頭に来る。issue の URL が無ければリンクにしない
+        news.Add(new News("o/heavy", "o/heavy", null, [new Finding { Severity = "CRITICAL", ID = "c" }]));
+        var (text, html) = Trivy.Message(news);
+        Assert.AreEqual(40, html.Split("<li>").Length - 1);
+        Assert.EndsWith("…ほか 6 行 (それぞれの issue を見る)", text);
+        Assert.Contains("46 リポジトリ・46 件(一番重いのは CRITICAL)\n- o/heavy: 新しく 1 件(CRITICAL 1)\n  c\n- o/r0:", text);
+        Assert.Contains("<ul>\n<li>o/heavy: ", html);
     }
 }
 

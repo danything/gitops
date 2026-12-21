@@ -27,14 +27,12 @@ sealed partial class Trivy(TrivyDeps d)
     static readonly string[] Sev = ["CRITICAL", "HIGH", "ERROR", "MEDIUM", "WARNING", "LOW", "UNKNOWN"];
     // issue の本文は 65536 字まで。表は 1 行 250 字までとみて 100 行、鍵は 11 字で 3000 件(超えた分は毎回「新しく」に数える)
     const int MaxRows = 100, MaxKeys = 3000;
-    // 公開リポジトリのコードの脆弱性・秘密の値の場所を Matrix に送るのは、1 回に 1 リポジトリ 30 件まで。残りは鍵に入れず次の回に送る
-    const int MaxSend = 30;
     // tarball を展開した大きさの上限 (emptyDir はノードのディスク)
     const long MaxSource = 4L << 30;
     const string Fj = "https://fj.doany.io";
     const string SastRules = "https://gitlab.com/gitlab-org/security-products/sast-rules/-/blob";
     const string OwnRules = "https://github.com/danything/gitops/blob/main/ops/rules";
-    readonly List<string> news = [];
+    readonly List<News> news = [];
     // 公開リポジトリのコードの脆弱性・秘密の値の鍵は issue に載るので、場所から逆算できないよう Matrix の webhook (秘密) を鍵にした HMAC にする。
     // webhook が変わると全部を新しいものとしてもう一度送る (送り先が変わったので)。webhook が無ければ毎回違う鍵 (送る先が無い)
     readonly byte[] hmacKey = d.MatrixWebhook is { } w ? Encoding.UTF8.GetBytes(w) : RandomNumberGenerator.GetBytes(32);
@@ -412,8 +410,7 @@ sealed partial class Trivy(TrivyDeps d)
 
     /// <summary>
     /// issue を書き換え (0 件なら閉じる)、鍵の行を足す。前の本文の鍵に無いものを Matrix の知らせに積む。
-    /// hide (公開リポジトリ) のときは、新しいコードの脆弱性・秘密の値の場所 (ルールとファイル:行。値は無い) も知らせに積む。
-    /// 積みきれなかった分は鍵に入れず、次の回にまた新しいものとして送る (webhook が無ければ送る先が無いので、どれも鍵に入れない)
+    /// 知らせはリポジトリごとの件数・重さ・規則だけで、場所 (ファイル:行) は載せない (詳しくは issue。公開リポジトリは issue と同じく場所を書かない)。
     /// </summary>
     async Task Publish(Platform p, string repo, string title, string? oldTitle, string mark, List<Finding> list, string body, bool hide = false)
     {
@@ -421,10 +418,8 @@ sealed partial class Trivy(TrivyDeps d)
         var m = issue?.Body is { } b ? KeysPattern().Match(b) : null;
         var prev = m is { Success: true } ? m.Groups[1].Value.Split(' ').ToHashSet() : [];
         var added = list.Where(x => !prev.Contains(x.Key!)).ToList();
-        var detail = hide ? added.Where(x => x.Kind is not null).ToList() : [];
-        var later = detail.Skip(d.MatrixWebhook is null ? 0 : MaxSend).Select(x => x.Key).ToHashSet();
         // 公開リポジトリのコードの脆弱性・秘密の値の鍵は、並び (重さ・ファイルの順) から場所が分からないよう鍵の順に並べる
-        IEnumerable<Finding> keep = list.Where(x => !later.Contains(x.Key));
+        IEnumerable<Finding> keep = list;
         if (hide) keep = [.. keep.Where(x => x.Kind is null), .. keep.Where(x => x.Kind is not null).OrderBy(x => x.Key, StringComparer.Ordinal)];
         body += "\n" + Footer(keep);
         // 前の名前の issue は名前も直す
@@ -439,14 +434,7 @@ sealed partial class Trivy(TrivyDeps d)
             ? await Api(p, HttpMethod.Patch, $"/repos/{repo}/issues/{issue.Number}", JsonSerializer.Serialize(new IssueWrite(rename, body, null), TrivyJson.Default.IssueWrite))
             : await Api(p, HttpMethod.Post, $"/repos/{repo}/issues", JsonSerializer.Serialize(new IssueWrite(title, body, null), TrivyJson.Default.IssueWrite)))!, TrivyJson.Default.Issue)!;
         await d.Out.WriteLineAsync($"{repo} {title}: {list.Count} 件、新しく {added.Count} 件");
-        if (added.Count > 0)
-        {
-            var worst = added.Select(x => x.Severity).OrderBy(SevIndex).First();
-            news.Add($"{title} {repo}: 新しく {added.Count} 件(一番重いのは {worst}) {saved.HtmlUrl}");
-            foreach (var x in detail.Take(MaxSend))
-                news.Add($"  {(x.Kind == FindingKind.Secret ? "秘密の値" : "コード")} {x.Severity} {x.ID} {x.Target}{(x.Line is > 0 and var l ? $":{l}" : "")}");
-            if (later.Count > 0) news.Add($"  …ほか {later.Count} 件は次の回に送る");
-        }
+        if (added.Count > 0) news.Add(new News(repo, title == ImgTitle ? $"{repo} の動いているイメージ" : repo, saved.HtmlUrl, added));
     }
 
     async Task One(string owner, Repo r)
@@ -759,43 +747,66 @@ sealed partial class Trivy(TrivyDeps d)
 
         if (news.Count > 0 && d.MatrixWebhook is not null)
         {
-            foreach (var text in Messages(news))
+            var (text, html) = Message(news);
+            try
             {
-                try
-                {
-                    using var r = await Webhook.PostAsync(d.Http, d.MatrixWebhook, text);
-                    if (!r.IsSuccessStatusCode) await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}\n{text}");
-                }
-                catch (Exception e) when (e is not OutOfMemoryException)
-                {
-                    // 公開リポジトリの場所は鍵を issue に書いた後なので、もう送り直さない。クラスタの中のログに残す
-                    await d.Err.WriteLineAsync($"Matrix に送れなかった: {e.Message}\n{text}");
-                }
+                using var r = await Webhook.PostAsync(d.Http, d.MatrixWebhook, text, html: html);
+                if (r.IsSuccessStatusCode) await d.Out.WriteLineAsync($"Matrix に送った:\n{text}");
+                else await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}\n{text}");
+            }
+            catch (Exception e) when (e is not OutOfMemoryException)
+            {
+                // 鍵は issue に書いた後なので、もう送り直さない。クラスタの中のログに残す
+                await d.Err.WriteLineAsync($"Matrix に送れなかった: {e.Message}\n{text}");
             }
         }
     }
 
-    // Matrix の 1 通 (イベントは 64 KiB まで) に収まるよう、MaxMessage 字ごとに行で分ける
-    const int MaxMessage = 16000;
+    // 1 通 (イベントは 64 KiB まで) に収まるよう、リポジトリは 40 行・規則は 1 行に 3 つまで (残りは数だけ。詳しくは issue)
+    const int MaxNews = 40, MaxRules = 3;
 
-    internal static List<string> Messages(IEnumerable<string> lines)
+    /// <summary>
+    /// 1 回の検査で 1 通。冒頭に合計、リポジトリごとに 1 行 (件数・重さごとの内訳・issue・多い規則)。
+    /// text は素の本文 (hookshot は html があれば Markdown に直さない)、html は改行と箇条書きのある本文。
+    /// </summary>
+    internal static (string Text, string Html) Message(IReadOnlyList<News> news)
     {
-        const string head = "Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値";
-        var output = new List<string>();
-        var cur = new StringBuilder(head);
-        foreach (var l in lines)
+        // HtmlEncode は × なども &#215; にするので、要る 4 つだけ直す
+        static string H(string? s) => (s ?? "").Replace("&", "&amp;", StringComparison.Ordinal).Replace("<", "&lt;", StringComparison.Ordinal).Replace(">", "&gt;", StringComparison.Ordinal).Replace("\"", "&quot;", StringComparison.Ordinal);
+        static string Count(IEnumerable<Finding> l) => string.Join("・", l.GroupBy(x => x.Severity).OrderBy(g => SevIndex(g.Key)).Select(g => $"{g.Key} {g.Count()}"));
+        static string Rules(List<Finding> l)
         {
-            if (cur.Length > head.Length && cur.Length + 1 + l.Length > MaxMessage)
-            {
-                output.Add(cur.ToString());
-                cur.Clear().Append(head).Append("(続き)");
-            }
-            cur.Append('\n').Append(l);
+            var g = l.GroupBy(x => x.VulnerabilityID ?? x.ID ?? "?").OrderByDescending(x => x.Count()).ThenBy(x => x.Key, StringComparer.Ordinal).ToList();
+            var shown = g.Take(MaxRules).Select(x => x.Count() > 1 ? $"{Js.Head(x.Key, 60)} ×{x.Count()}" : Js.Head(x.Key, 60));
+            return string.Join("、", [.. shown, .. g.Count > MaxRules ? [$"ほか {g.Count - MaxRules} 種類"] : Array.Empty<string>()]);
         }
-        output.Add(cur.ToString());
-        return output;
+        var all = news.SelectMany(n => n.Added).ToList();
+        var worst = all.Select(x => x.Severity).OrderBy(SevIndex).First();
+        var head = $"Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: {news.Select(n => n.Repo).Distinct().Count()} リポジトリ・{all.Count} 件(一番重いのは {worst})";
+        // 上限で切られても重いものが残るよう、一番重い重さ・件数の多い順に並べる
+        var shown = news.OrderBy(n => n.Added.Min(x => SevIndex(x.Severity))).ThenByDescending(n => n.Added.Count).Take(MaxNews).ToList();
+        var rest = news.Count - shown.Count;
+        var text = new StringBuilder(head);
+        var html = new StringBuilder($"<p><strong>{H(head)}</strong></p>\n<ul>\n");
+        foreach (var n in shown)
+        {
+            var line = $"新しく {n.Added.Count} 件({Count(n.Added)})";
+            var rules = Rules(n.Added);
+            text.Append($"\n- {n.Name}: {line}{(n.Url is null ? "" : $" {n.Url}")}\n  {rules}");
+            html.Append($"<li>{(n.Url is null ? H(n.Name) : $"<a href=\"{H(n.Url)}\">{H(n.Name)}</a>")}: {H(line)}<br>{H(rules)}</li>\n");
+        }
+        html.Append("</ul>");
+        if (rest > 0)
+        {
+            text.Append($"\n…ほか {rest} 行 (それぞれの issue を見る)");
+            html.Append($"\n<p>…ほか {rest} 行 (それぞれの issue を見る)</p>");
+        }
+        return (text.ToString(), html.ToString());
     }
 }
+
+/// <summary>Matrix に知らせる 1 か所 (リポジトリの issue) の新しいもの。</summary>
+sealed record News(string Repo, string Name, string? Url, List<Finding> Added);
 
 /// <summary>新しい版。<see cref="Latest"/> は今のタグが一番新しい。</summary>
 sealed record Newer(string Tag)
