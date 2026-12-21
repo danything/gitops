@@ -186,15 +186,17 @@ data:
   clips.py: |
     # 録画ごとに、本編の中で字幕がいちばん多い 150 秒をいくつか選び、16 kHz モノラルの WAV と字幕の正解を作る
     import json
+    import os
     import pathlib
     import re
     import subprocess
 
     W = pathlib.Path("/work")
     CLIP = 150.0
-    TARGET = 20
-    MAXWIN = 16
-    NOCAP = 2
+    TARGET = int(os.environ.get("TARGET", "20"))
+    MAXWIN = int(os.environ.get("MAXWIN", "16"))
+    NOCAP = int(os.environ.get("NOCAP", "2"))
+    PREFIX = os.environ.get("PREFIX", "c")
     GENRE = {0: "ニュース", 1: "スポーツ", 2: "情報・ワイドショー", 3: "ドラマ", 4: "音楽", 5: "バラエティ",
              6: "映画", 7: "アニメ", 8: "ドキュメンタリー", 9: "劇場", 10: "趣味・教育", 15: "その他"}
     NAME = re.compile(r"^\s*[（(]([^（）()]{1,12})[）)]")
@@ -290,7 +292,7 @@ data:
     for c, segs, (best, best_s) in order:
         g = c["genre"]
         ref = best > 0
-        cid = f"c{len(clips):02d}" if ref else f"n{len(clips):02d}"
+        cid = f"{PREFIX}{len(clips):02d}" if ref else f"n{len(clips):02d}"
         wav = W / "clips" / f"{cid}.wav"
         r = subprocess.run(
             [W / "bin" / "ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(best_s), "-t", str(CLIP), "-i", c["path"],
@@ -303,14 +305,14 @@ data:
         window = [dict(x, s=round(x["s"] - best_s, 3), e=round(min(x["e"], best_s + CLIP) - best_s, 3))
                   for x in segs if best_s <= x["s"] < best_s + CLIP]
         clips.append({"cid": cid, "rid": c["rid"], "title": c["title"], "genre": g, "offset": best_s, "dur": CLIP,
-                      "ref": ref, "segs": window})
+                      "ref": ref, "cues": ref, "segs": window})
         colors = {x["fg"] for x in window}
         names = sum(1 for x in window if x["name"])
         print(f"{cid} rid {c['rid']} {GENRE.get(g, g)} 「{c['title']}」 offset {best_s:.0f}s ref chars {best} "
               f"segs {len(window)} colors {len(colors)} name tags {names}")
 
     # 公開データのクリップと合わせて public.py が clips.json を書く
-    (W / "clips_tv.json").write_text(json.dumps(clips, ensure_ascii=False))
+    (W / os.environ.get("TVCLIPS", "clips_tv.json")).write_text(json.dumps(clips, ensure_ascii=False))
     print("clips", len(clips), "with reference", sum(1 for c in clips if c["ref"]), "minutes", round(len(clips) * CLIP / 60, 1))
   public.py: |
     # 字幕のある録画が足りないので、正解は公開データで作る。ログに出すのは数だけ
@@ -452,6 +454,7 @@ data:
   vad.py: |
     # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
     import json
+    import os
     import pathlib
     import time
     import urllib.request
@@ -461,12 +464,15 @@ data:
     import soundfile as sf
 
     W = pathlib.Path("/work")
+    # 録画の字幕を正解にする 2 回目の測定は、クリップの一覧と結果の置き場を環境変数で分ける
+    CLIPS = W / os.environ.get("CLIPS", "clips.json")
+    OUT = W / os.environ.get("OUT", "out")
     (W / "vad").mkdir(exist_ok=True)
     model = W / "silero_vad.onnx"
     if not model.exists():
         urllib.request.urlretrieve("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx", model)
 
-    clips = [c for c in json.loads((W / "clips.json").read_text()) if not c.get("diar")]
+    clips = [c for c in json.loads(CLIPS.read_text()) if not c.get("diar")]
     total = 0.0
     t0 = time.time()
     for c in clips:
@@ -511,14 +517,17 @@ data:
 
     torch.set_num_threads(int(os.environ.get("THREADS", "12")))
     W = pathlib.Path("/work")
+    # 録画の字幕を正解にする 2 回目の測定は、クリップの一覧と結果の置き場を環境変数で分ける
+    CLIPS = W / os.environ.get("CLIPS", "clips.json")
+    OUT = W / os.environ.get("OUT", "out")
     outdir = W / "clips_vocals"
     outdir.mkdir(exist_ok=True)
-    stats_path = W / "out" / "_separation" / "stats.json"
+    stats_path = OUT / "_separation" / "stats.json"
     if stats_path.exists():
         print("separation already done")
         raise SystemExit(0)
 
-    clips = [c for c in json.loads((W / "clips.json").read_text()) if not c.get("diar")]
+    clips = [c for c in json.loads(CLIPS.read_text()) if not c.get("diar")]
     t0 = time.time()
     model = get_model("htdemucs")
     model.eval()
@@ -559,6 +568,9 @@ data:
 
     THREADS = int(os.environ.get("THREADS", "12"))
     W = pathlib.Path("/work")
+    # 録画の字幕を正解にする 2 回目の測定は、クリップの一覧と結果の置き場を環境変数で分ける
+    CLIPS = W / os.environ.get("CLIPS", "clips.json")
+    OUT = W / os.environ.get("OUT", "out")
     SR = 16000
     CHUNK = 28.0
     GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
@@ -851,12 +863,12 @@ data:
     def main():
         full = sys.argv[1]
         base, _, variant = full.partition("+")
-        out = W / "out" / full
+        out = OUT / full
         if (out / "stats.json").exists():
             print(f"{full}: already done")
             return
         driver, spec, license_ = MODELS[base]
-        clips = [c for c in json.loads((W / "clips.json").read_text()) if not c.get("diar")]
+        clips = [c for c in json.loads(CLIPS.read_text()) if not c.get("diar")]
         t0 = time.time()
         if driver == "fw-novad":
             run, size = load_fw(spec, vad=False)
@@ -900,6 +912,9 @@ data:
 
     THREADS = int(os.environ.get("THREADS", "12"))
     W = pathlib.Path("/work")
+    # 録画の字幕を正解にする 2 回目の測定は、クリップの一覧と結果の置き場を環境変数で分ける
+    CLIPS = W / os.environ.get("CLIPS", "clips.json")
+    OUT = W / os.environ.get("OUT", "out")
     REL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
     SYSTEMS = {
         "diar-sherpa-pyannote3+eres2net": ("sherpa", "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx", "MIT (pyannote seg) + Apache-2.0"),
@@ -964,12 +979,12 @@ data:
 
     def main():
         name = sys.argv[1]
-        out = W / "out" / name
+        out = OUT / name
         if (out / "stats.json").exists():
             print(f"{name}: already done")
             return
         driver, spec, license_ = SYSTEMS[name]
-        clips = [c for c in json.loads((W / "clips.json").read_text()) if c.get("diar")]
+        clips = [c for c in json.loads(CLIPS.read_text()) if c.get("diar") or c.get("cues")]
         t0 = time.time()
         run, size = globals()["load_" + driver](spec)
         load = time.time() - t0
@@ -993,6 +1008,7 @@ data:
   score.py: |
     # 採点。ログに出すのは数だけ (CER・固有名詞の一致率・RTF・メモリ・DER)。字幕と書き起こしの文字は出さない
     import json
+    import os
     import pathlib
     import re
     import statistics
@@ -1006,13 +1022,19 @@ data:
     from scipy.optimize import linear_sum_assignment
 
     W = pathlib.Path("/work")
+    # 録画の字幕を正解にする 2 回目の測定は、クリップの一覧と結果の置き場を環境変数で分ける
+    CLIPS = W / os.environ.get("CLIPS", "clips.json")
+    OUT = W / os.environ.get("OUT", "out")
     GENRE = {0: "news", 1: "sports", 2: "info", 3: "drama", 4: "music", 5: "variety", 6: "movie", 7: "anime",
              8: "docu", 10: "hobby", 15: "other"}
-    allclips = json.loads((W / "clips.json").read_text())
-    # 正解のあるクリップ (公開データ) で CER を出す。録画のクリップは正解が無いので、速さとモデルどうしの一致に使う
+    allclips = json.loads(CLIPS.read_text())
+    # 正解のあるクリップで CER を出す (1 回目は公開データ、2 回目は録画の字幕)。正解の無い録画のクリップは、速さとモデルどうしの一致に使う
     clips = [c for c in allclips if c.get("ref")]
     nocap = [c for c in allclips if not c.get("ref") and not c.get("diar")]
-    dclips = [c for c in allclips if c.get("diar")]
+    dclips = [c for c in allclips if c.get("diar") or c.get("cues")]
+    # 録画の字幕を正解にするとき (cues) は、白の字幕を入れる・外すの 2 通り。合成クリップ (JVNV) は collar の有無の 2 通り
+    CUES = any(c.get("cues") for c in dclips)
+    MODES = {True: (True, 0.5), False: (False, 0.5)} if CUES else {True: (True, 0.5), False: (True, 0.0)}
     kks = pykakasi.kakasi()
     tagger = fugashi.Tagger()
 
@@ -1089,7 +1111,7 @@ data:
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     per_genre = {}
     summary = {}
-    for d in sorted((W / "out").iterdir()):
+    for d in sorted((OUT).iterdir()):
         if not (d / "hyp.json").exists():
             continue
         hyp = json.loads((d / "hyp.json").read_text())
@@ -1189,15 +1211,16 @@ data:
         tot = sum(durs.values()) or 1
         if sum(1 for v in durs.values() if v / tot >= 0.1) >= 2:
             usable.append(c["cid"])
-    print(f"\n## diarization (synthetic JVNV mixes, no overlap; usable clips {len(usable)}/{len(dclips)}: "
+    print(f"\n## diarization ({"caption colours / name tags of the recordings" if CUES else "synthetic JVNV mixes, no overlap"}; usable clips {len(usable)}/{len(dclips)}: "
           f"{','.join(usable)})")
     systems = {"baseline-1spk": {c["cid"]: [[0, c["dur"], 0]] for c in dclips}}
     stats = {}
-    for d in sorted((W / "out").iterdir()):
+    for d in sorted((OUT).iterdir()):
         if (d / "diar.json").exists():
             systems[d.name] = json.loads((d / "diar.json").read_text())
             stats[d.name] = json.loads((d / "stats.json").read_text())
-    print("| system | DER (collar 0.5 s) | DER (no collar) | miss/fa/conf (collar 0.5) | speaker count error (mean abs) | RTF | peak RSS MB | model MB |")
+    print(("| system | DER all cues | DER coloured only |" if CUES else "| system | DER (collar 0.5 s) | DER (no collar) |") + " miss/fa/conf |"
+          " speaker count error (mean abs) | RTF | peak RSS MB | model MB |")
     print("|---|---|---|---|---|---|---|---|")
     for name, hyp in systems.items():
         acc = {True: np.zeros(4), False: np.zeros(4)}
@@ -1205,11 +1228,13 @@ data:
         for c in dclips:
             if c["cid"] not in usable or c["cid"] not in hyp:
                 continue
-            for with_collar in (True, False):
-                ref, nref = ref_labels(c, True)
-                r = der(ref, nref, hyp[c["cid"]], c["dur"], 0.5 if with_collar else 0.0)
+            for key, (use_white, collar) in MODES.items():
+                ref, nref = ref_labels(c, use_white)
+                if nref == 0:
+                    continue
+                r = der(ref, nref, hyp[c["cid"]], c["dur"], collar)
                 if r:
-                    acc[with_collar] += np.array(r)
+                    acc[key] += np.array(r)
             _, nref = ref_labels(c, True)
             durs = {}
             for s, e, k in hyp[c["cid"]]:
@@ -1229,13 +1254,13 @@ data:
     if nocap and summary:
         best = min((m for m in summary if "+" not in m and summary[m] == summary[m]), key=summary.get, default=None)
         if best:
-            pivot = json.loads((W / "out" / best / "hyp.json").read_text())
+            pivot = json.loads((OUT / best / "hyp.json").read_text())
             print(f"\n## agreement on uncaptioned clips ({len(nocap)} clips, {sum(c['dur'] for c in nocap) / 60:.1f} min), "
                   f"CER against {best}")
             print("| model | CER vs pivot |")
             print("|---|---|")
             for m in summary:
-                hyp = json.loads((W / "out" / m / "hyp.json").read_text())
+                hyp = json.loads((OUT / m / "hyp.json").read_text())
                 ks = [c["cid"] for c in nocap if c["cid"] in hyp and c["cid"] in pivot]
                 e = sum(Levenshtein.distance(norm(pivot[k]), norm(hyp[k])) for k in ks)
                 n = sum(len(norm(pivot[k])) for k in ks)

@@ -11,7 +11,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-5
+  name: asr-bench-6
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -29,7 +29,7 @@ spec:
       initContainers:
         - name: data-prep
           image: &py mirror.gcr.io/library/python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-          command: [sh, -c, 'mkdir -p /work/tmp /work/home && ([ -f /work/clips.json ] || python /scripts/prep.py)']
+          command: [sh, -c, 'mkdir -p /work/tmp /work/home && ([ -f /work/clips_tv2.json ] || python /scripts/prep.py)']
           env: &env
             - {name: HOME, value: /work/home}
             - {name: TMPDIR, value: /work/tmp}
@@ -45,6 +45,14 @@ spec:
             - {name: HF_HOME, value: /work/hf-home}
             - {name: NUMBA_CACHE_DIR, value: /work/tmp/numba}
             - {name: MPLCONFIGDIR, value: /work/tmp/mpl}
+            # 2 回目: 予約して録った字幕付きの番組を、字幕を正解にして測る。クリップの一覧と結果は 1 回目 (公開データ。clips.json・out/) と分ける
+            - {name: CLIPS, value: clips_tv2.json}
+            - {name: TVCLIPS, value: clips_tv2.json}
+            - {name: OUT, value: out_tv}
+            - {name: PREFIX, value: t}
+            - {name: TARGET, value: "16"}
+            - {name: MAXWIN, value: "2"}
+            - {name: NOCAP, value: "0"}
           securityContext: &sc {allowPrivilegeEscalation: false, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
           resources: &res
             requests: {cpu: "12", memory: 8Gi}
@@ -62,7 +70,7 @@ spec:
             - sh
             - -c
             - |
-              [ -f /work/clips.json ] && exit 0
+              [ -f /work/clips_tv2.json ] && exit 0
               set -e
               mkdir -p /work/js && cd /work/js && cp /scripts/captions.ts .
               [ -f package.json ] || echo '{}' > package.json
@@ -77,7 +85,7 @@ spec:
             - {name: encoded, mountPath: /media/encoded, readOnly: true}
         - name: data-clips
           image: *py
-          command: [sh, -c, '[ -f /work/clips.json ] || python /scripts/clips.py']
+          command: [sh, -c, '[ -f /work/clips_tv2.json ] || python /scripts/clips.py']
           env: *env
           securityContext: *sc
           resources: *res
@@ -246,6 +254,7 @@ spec:
               V=/work/venv/score
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q rapidfuzz pykakasi numpy scipy fugashi unidic-lite \
                 && touch $V/.ok; }
+              CLIPS=clips.json OUT=out $V/bin/python /scripts/score.py
               $V/bin/python /scripts/score.py
           env: *env
           securityContext: *sc
