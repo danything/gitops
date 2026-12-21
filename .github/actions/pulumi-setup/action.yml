@@ -22,4 +22,4 @@ runs:
     # bun は .ts を走らせるだけで型は見ない
     - shell: bash
       working-directory: pulumi
-      run: bun run typecheck
+      run: bun check
