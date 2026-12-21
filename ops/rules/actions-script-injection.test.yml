@@ -77,3 +77,13 @@ jobs:
       - run: echo "${{ secrets.GITHUB_TOKEN }} ${{ env.github }} ${{ forgejo.sha }} ${{ toJSON(github.event.issue.labels) }}"
       # ok: actions-script-injection
       - run: echo "${{ format('{0}', inputs.target) }} github.head_ref ${{ github.event.issue.number }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{github.event.issue.title}}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ github.event.head_commit.committer.name }} ${{ github.event.pull_request.head.repo.description }}"
+      # ruleid: actions-script-injection
+      - run: echo '${{ toJSON(github.event.workflow_run.head_repository) }}'
+      # ok: actions-script-injection
+      - run: echo "${{ inputs.kind == 'github' }} ${{ format('{0}', 'github.head_ref') }} ${{ steps.x-github.event.issue.title }}"
+      # ok: actions-script-injection
+      - run: echo "${{ github.event.workflow_run.head_repository.full_name }} ${{ github.event.head_commit.committer.username }}"
