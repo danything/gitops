@@ -83,7 +83,7 @@ jobs:
           fi
           cp uptimeflare/deploy_override.tf upstream/
 
-      # 設定を置き換え、目印を secret で埋める。PR はダミーの値 (下の漏れの確かめも同じように通す)
+      # 設定を置き換え、通知をまとめる入口 (uptimeflare/worker.ts) を置き、目印を secret で埋める。PR はダミーの値 (下の漏れの確かめも同じように通す)
       - name: Render config
         env:
           DEPLOY: ${{ steps.mode.outputs.deploy }}
@@ -95,27 +95,34 @@ jobs:
           fi
           for v in "$STATUS_PASSWORD" "$MATRIX_HOOK"; do echo "::add-mask::$v"; done
           cp uptimeflare/uptime.config.ts upstream/uptime.config.ts
+          mkdir upstream/worker/src/doany
+          cp uptimeflare/worker.ts upstream/worker/src/doany/index.ts
           export STATUS_PASSWORD MATRIX_HOOK
           node -e '
-            const fs = require("fs"), f = "upstream/uptime.config.ts";
-            let s = fs.readFileSync(f, "utf8");
-            for (const k of ["STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, () => process.env[k]);
-            if (/__[A-Z_]+__/.test(s)) { console.error("埋めていない目印がある"); process.exit(1); }
-            fs.writeFileSync(f, s);
+            const fs = require("fs");
+            for (const f of ["upstream/uptime.config.ts", "upstream/worker/src/doany/index.ts"]) {
+              let s = fs.readFileSync(f, "utf8");
+              for (const k of ["STATUS_PASSWORD", "MATRIX_HOOK"]) s = s.replaceAll(`__${k}__`, () => process.env[k]);
+              if (/__[A-Z_]+__/.test(s)) { console.error(`埋めていない目印がある (${f})`); process.exit(1); }
+              fs.writeFileSync(f, s);
+            }
           '
           # 漏れの確かめ (下) で使う
           printf '%s\n' "$STATUS_PASSWORD" "$MATRIX_HOOK" > "$RUNNER_TEMP/secrets.txt"
 
-      # ここから上流の deploy.yml と同じ (npm install は lock どおりの npm ci にした)
+      # ここから上流の deploy.yml と同じ (npm install は lock どおりの npm ci にした。worker の入口は上を包む worker.ts)
       - name: Install packages
         working-directory: upstream
         run: |
           npm ci
           cd worker
           npm ci
+      # 上流の deploy.tf は dist/index.js を出すので、入口のファイル名は index.ts のまま (worker/src/doany/index.ts)
       - name: Build worker
         working-directory: upstream/worker
-        run: npx wrangler deploy src/index.ts --outdir dist --dry-run
+        run: |
+          npx tsc -p . --noEmit
+          npx wrangler deploy src/doany/index.ts --outdir dist --dry-run
       - name: Build page
         working-directory: upstream
         run: npx @cloudflare/next-on-pages
