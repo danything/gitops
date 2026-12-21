@@ -11,7 +11,8 @@
 #   Actions のワークフローの自前のルール(ops/rules/)。ERROR と WARNING を書く(INFO は書かない。sast-rules の javascript は全部 WARNING で、11 件のうち 8 件は TypeScript にも当たる)。
 #   Opengrep とルールは ops のイメージに入っている(ops/Dockerfile。Renovate が版を上げる)
 # - **公開リポジトリは、コードの脆弱性と秘密の値の件数だけを issue に書く**(CodeQL のアラートや秘密の検出を見られるのはメンテナだけだったのと同じにする)。
-#   場所(ルールとファイル:行。値は無い)は新しく見つかったときに Matrix に送る(1 回に 1 リポジトリ 30 件まで。残りは次の回)。公開かどうかは API の private
+#   場所(ファイル:行)はどこにも書かない(手元で Opengrep・Trivy を回して見る)。公開かどうかは API の private
+# - 新しく見つかったものは 1 回に 1 通 Matrix に送る(合計と、リポジトリごとに件数・重さの内訳・issue・多い規則を 1 行。hookshot の html で改行と箇条書き)
 # - 中身は運用の道具 ops の `trivy`(ops/src/Ops/Trivy.cs。外すものの一覧は ImageIgnore.cs。リポジトリの .trivyignore.yaml も読む)。GitHub のトークンは App の鍵から ops が作り、
 #   Trivy・Opengrep には渡さない
 # - **renovate の namespace に置く。** 使う秘密(GitHub App doa-renovate の鍵・Forgejo の renovate のトークン)が同じで、

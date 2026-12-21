@@ -36,7 +36,8 @@
     "method": "POST",
     "url": "https://m.doany.io/webhook/trivy",
     "body": {
-      "text": "Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値\n脆弱性と設定ミス (Trivy・Opengrep) danything/app: 新しく 12 件(一番重いのは WEIRD) https://github.com/danything/app/issues/9\n脆弱性と設定ミス (Trivy・Opengrep) doa/tool: 新しく 3 件(一番重いのは CRITICAL) https://fj.doany.io/doa/tool/issues/2\n  コード ERROR actions-permissions-missing .forgejo/workflows/build.yml:5\n  秘密の値 CRITICAL aws-access-key-id deploy/values.yaml:7\n動いているイメージの脆弱性 (Trivy) danything/gitops: 新しく 5 件(一番重いのは CRITICAL) https://github.com/danything/gitops/issues/100"
+      "text": "Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: 3 リポジトリ・20 件(一番重いのは WEIRD)\n- danything/app: 新しく 12 件(WEIRD 1・CRITICAL 3・HIGH 3・ERROR 3・MEDIUM 1・WARNING 1) https://github.com/danything/app/issues/9\n  c_buffer_rule-strcpy ×2、CVE-2026-1、CVE-2026-2、ほか 8 種類\n- doa/tool: 新しく 3 件(CRITICAL 1・ERROR 1・LOW 1) https://fj.doany.io/doa/tool/issues/2\n  CVE-2026-11、actions-permissions-missing、aws-access-key-id\n- danything/gitops の動いているイメージ: 新しく 5 件(CRITICAL 2・HIGH 3) https://github.com/danything/gitops/issues/100\n  CVE-2026-20、CVE-2026-21、CVE-2026-30、ほか 2 種類",
+      "html": "<p><strong>Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: 3 リポジトリ・20 件(一番重いのは WEIRD)</strong></p>\n<ul>\n<li><a href=\"https://github.com/danything/app/issues/9\">danything/app</a>: 新しく 12 件(WEIRD 1・CRITICAL 3・HIGH 3・ERROR 3・MEDIUM 1・WARNING 1)<br>c_buffer_rule-strcpy ×2、CVE-2026-1、CVE-2026-2、ほか 8 種類</li>\n<li><a href=\"https://fj.doany.io/doa/tool/issues/2\">doa/tool</a>: 新しく 3 件(CRITICAL 1・ERROR 1・LOW 1)<br>CVE-2026-11、actions-permissions-missing、aws-access-key-id</li>\n<li><a href=\"https://github.com/danything/gitops/issues/100\">danything/gitops の動いているイメージ</a>: 新しく 5 件(CRITICAL 2・HIGH 3)<br>CVE-2026-20、CVE-2026-21、CVE-2026-30、ほか 2 種類</li>\n</ul>"
     }
   }
 ]
