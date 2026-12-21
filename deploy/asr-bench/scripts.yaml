@@ -261,10 +261,13 @@ data:
             options.append((c, segs, picked))
             continue
         print(f"rid {c['rid']}: no captioned window, used without reference")
+        # 本編 (allowed) の中で、尺の 30% と 65% にいちばん近い窓
+        starts = [s for _, s in scored]
         span = c["duration"] - c["start"]
         for frac in (0.3, 0.65)[:NOCAP]:
-            s = max(0.0, min(span - CLIP, round(span * frac / 10) * 10))
-            nocap.append((c, [], (0, s)))
+            if starts:
+                s = min(starts, key=lambda x: abs(x - span * frac))
+                nocap.append((c, [], (0, s)))
 
     # 種別を順に回し、録画の 1 つ目の窓から使う。足りなければ 2 つ目、3 つ目…
     order = []
@@ -1083,7 +1086,7 @@ data:
 
     # 字幕の無い録画のクリップでは、CER がいちばん低いモデルの書き起こしを仮の正解にして、ほかのモデルとの差を見る
     if nocap and summary:
-        best = min((m for m in summary if "+" not in m), key=summary.get, default=None)
+        best = min((m for m in summary if "+" not in m and summary[m] == summary[m]), key=summary.get, default=None)
         if best:
             pivot = json.loads((W / "out" / best / "hyp.json").read_text())
             print(f"\n## agreement on uncaptioned clips ({len(nocap)} clips, {sum(c['dur'] for c in nocap) / 60:.1f} min), "
