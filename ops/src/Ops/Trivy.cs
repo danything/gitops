@@ -783,7 +783,8 @@ sealed partial class Trivy(TrivyDeps d)
         var all = news.SelectMany(n => n.Added).ToList();
         var worst = all.Select(x => x.Severity).OrderBy(SevIndex).First();
         var head = $"Trivy・Opengrep: 新しい脆弱性・設定ミス・秘密の値: {news.Select(n => n.Repo).Distinct().Count()} リポジトリ・{all.Count} 件(一番重いのは {worst})";
-        var shown = news.Take(MaxNews).ToList();
+        // 上限で切られても重いものが残るよう、一番重い重さ・件数の多い順に並べる
+        var shown = news.OrderBy(n => n.Added.Min(x => SevIndex(x.Severity))).ThenByDescending(n => n.Added.Count).Take(MaxNews).ToList();
         var rest = news.Count - shown.Count;
         var text = new StringBuilder(head);
         var html = new StringBuilder($"<p><strong>{H(head)}</strong></p>\n<ul>\n");
@@ -791,8 +792,8 @@ sealed partial class Trivy(TrivyDeps d)
         {
             var line = $"新しく {n.Added.Count} 件({Count(n.Added)})";
             var rules = Rules(n.Added);
-            text.Append($"\n- {n.Name}: {line} {n.Url}\n  {rules}");
-            html.Append($"<li><a href=\"{H(n.Url)}\">{H(n.Name)}</a>: {H(line)}<br>{H(rules)}</li>\n");
+            text.Append($"\n- {n.Name}: {line}{(n.Url is null ? "" : $" {n.Url}")}\n  {rules}");
+            html.Append($"<li>{(n.Url is null ? H(n.Name) : $"<a href=\"{H(n.Url)}\">{H(n.Name)}</a>")}: {H(line)}<br>{H(rules)}</li>\n");
         }
         html.Append("</ul>");
         if (rest > 0)

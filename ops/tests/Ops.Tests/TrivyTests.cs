@@ -242,10 +242,13 @@ public sealed class TrivyTests
     public void MessageStopsAtMaxRepos()
     {
         var news = Enumerable.Range(0, 45).Select(i => new News($"o/r{i}", $"o/r{i}", $"https://x/{i}", [new Finding { Severity = "LOW", ID = "a" }])).ToList();
+        // 最後に積んだ重いものも上限で切られず先頭に来る。issue の URL が無ければリンクにしない
+        news.Add(new News("o/heavy", "o/heavy", null, [new Finding { Severity = "CRITICAL", ID = "c" }]));
         var (text, html) = Trivy.Message(news);
         Assert.AreEqual(40, html.Split("<li>").Length - 1);
-        Assert.EndsWith("…ほか 5 行 (それぞれの issue を見る)", text);
-        Assert.Contains("45 リポジトリ・45 件", text);
+        Assert.EndsWith("…ほか 6 行 (それぞれの issue を見る)", text);
+        Assert.Contains("46 リポジトリ・46 件(一番重いのは CRITICAL)\n- o/heavy: 新しく 1 件(CRITICAL 1)\n  c\n- o/r0:", text);
+        Assert.Contains("<ul>\n<li>o/heavy: ", html);
     }
 }
 
