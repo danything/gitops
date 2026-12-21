@@ -39,3 +39,15 @@ misconfigurations:
   - id: KSV-0009
     paths: [deploy/adguardhome/deployment.yaml]
     statement: LAN の DHCP サーバーはブロードキャストを受けるのでノードの網が要る
+  - id: KSV-0121
+    paths: [deploy/generic-device-plugin/daemonset.yaml]
+    statement: /dev/mei* はあるとは限らず番号も決まらないので、/dev を見て探す(上流の manifest と同じ。特権・capability は無し)
+  - id: KSV-0109
+    paths:
+      - deploy/forgejo/runner.yaml # start.sh が Secret の環境変数から token を書く
+      - deploy/matrix/hookshot.yaml # ${AS_TOKEN} などの置き場。initContainer が Secret から差し込む
+      - deploy/matrix/tuwunel.yaml # 秘密はファイルと環境変数(Secret)。設定の名前に secret・password が入るだけ
+      - deploy/netbird/server-config.yaml # @...@ の置き場。initContainer が Secret から差し込む
+      - deploy/twenty/patches.yaml # Twenty の JS のパッチ。コードに secret・token の語が入るだけ
+      - deploy/twenty/twenty.yaml # AUTH_PASSWORD_ENABLED などの設定名だけ。秘密は Secret から env で入れる
+    statement: 秘密の値は入っていない(名前やプレースホルダだけで、値は Secret から入れる)

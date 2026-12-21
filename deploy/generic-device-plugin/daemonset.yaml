@@ -24,6 +24,10 @@ spec:
     spec:
       automountServiceAccountToken: false
       priorityClassName: system-node-critical
+      # kubelet の device-plugins に socket を作るので root のまま。capability は下の container で全部落とす
+      securityContext:
+        seccompProfile:
+          type: RuntimeDefault
       containers:
         - name: generic-device-plugin
           image: squat/generic-device-plugin:0.3.0@sha256:6c3365006b4319e95ee76fd3bf0fab3230262843d4b6643575533b407756c598
