@@ -314,7 +314,7 @@ CI に請求のロール(Azure subscription creator)は付けない。サブス�
 
 ```shell
 cd pulumi && pulumi install    # NetBird の SDK を作って bun install まで (tools/t.ps1 なら tools/t.ps1 sh -c 'cd pulumi && pulumi install')
-bun run typecheck
+bun check
 export CLOUDFLARE_ACCOUNT_ID=… CLOUDFLARE_API_TOKEN=… AWS_ACCESS_KEY_ID=… AWS_SECRET_ACCESS_KEY=…
 export PULUMI_CONFIG_PASSPHRASE_FILE=~/.config/doany/pulumi-passphrase
 pulumi login "s3://doany-pulumi?endpoint=https://<アカウント ID>.r2.cloudflarestorage.com&region=auto"
@@ -324,7 +324,7 @@ pulumi preview --stack prod --diff
 **`up` は手元から打たない。** main に入れれば CI が当てる。手元から当てると git と state がずれる。
 
 **TypeScript だがビルドは無い。** Pulumi のランタイムも bun(`Pulumi.yaml` の `runtime: bun`)。
-bun は型を見ないので `bun run typecheck` で別に見る(CI も流す)。
+bun は型を見ないので `bun check` で別に見る(CI も流す)。
 
 `report.ts` は `cf` を bun の上で起動する(`cf` の bin は `#!/usr/bin/env node` なので、そのまま起動すると
 node を探しに行く)。**`cf` の出力は API の封筒を外した `result` だけ**(beta.12)だが、両方の形を読める。
