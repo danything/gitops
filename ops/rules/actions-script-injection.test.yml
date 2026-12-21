@@ -87,3 +87,9 @@ jobs:
       - run: echo "${{ inputs.kind == 'github' }} ${{ format('{0}', 'github.head_ref') }} ${{ steps.x-github.event.issue.title }}"
       # ok: actions-script-injection
       - run: echo "${{ github.event.workflow_run.head_repository.full_name }} ${{ github.event.head_commit.committer.username }}"
+      # ruleid: actions-script-injection
+      - run: echo "${{ format('{{0}}', github.event.issue.title) }} ${{ format('{0}}}', github.event.issue.body) }}"
+      # ruleid: actions-script-injection
+      - run: echo '${{ github.event }} ${{ join(github.event.commits, ', ') }}'
+      # ok: actions-script-injection
+      - run: echo "${{ format('{0}', 'see github.head_ref') }} ${{ github.event.pull_request && 'pr' || 'push' }} ${{ github.event.issue == null }}"
