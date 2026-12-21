@@ -1,0 +1,1040 @@
+# 文字起こしと話者分離のモデルを比べる一度きりの測定 (job.yaml) が使うスクリプト。測り終えたら asr-bench/ ごと消す
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: asr-bench-scripts
+  namespace: denpa
+data:
+  prep.py: |
+    # 準備: ffmpeg を取り、DB の写しから字幕のある録画を選ぶ。DB の写しは選んだらすぐ消す
+    import json
+    import os
+    import pathlib
+    import random
+    import shutil
+    import sqlite3
+    import subprocess
+    import tarfile
+    import urllib.request
+
+    W = pathlib.Path("/work")
+    BIN = W / "bin"
+    BIN.mkdir(parents=True, exist_ok=True)
+
+    FFMPEG = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz"
+    if not (BIN / "ffprobe").exists():
+        with urllib.request.urlopen(FFMPEG) as res, tarfile.open(fileobj=res, mode="r|xz") as tar:
+            for m in tar:
+                name = m.name.rsplit("/", 1)[-1]
+                if m.isfile() and m.name.endswith("/bin/" + name) and name in ("ffmpeg", "ffprobe"):
+                    with tar.extractfile(m) as src, open(BIN / name, "wb") as dst:
+                        shutil.copyfileobj(src, dst)
+                    os.chmod(BIN / name, 0o755)
+    print("ffmpeg", subprocess.run([BIN / "ffmpeg", "-version"], capture_output=True, text=True).stdout.splitlines()[0])
+
+    db = W / "db"
+    db.mkdir(exist_ok=True)
+    for suffix in ("", "-wal"):
+        src = pathlib.Path("/data/denpa.db" + suffix)
+        if src.exists():
+            shutil.copyfile(src, db / ("denpa.db" + suffix))
+    con = sqlite3.connect(db / "denpa.db")
+    rows = con.execute(
+        """
+        SELECT r.id, r.name, r.series, r.genre_detail, r.library_path, ci.lines
+        FROM recordings r JOIN caption_index ci ON ci.recording_id = r.id
+        WHERE r.deleted_at IS NULL AND r.error IS NULL AND r.library_path IS NOT NULL
+          AND r.cm_kept IS NULL AND ci.state = 'done' AND ci.lines >= 80
+        """
+    ).fetchall()
+    con.close()
+    shutil.rmtree(db)
+    print("captioned recordings", len(rows))
+
+    # 録画は多くないので、字幕のある録画を全部候補にする (同じシリーズは 2 本まで)。並びは固定の種で混ぜる
+    rng = random.Random(20261221)
+    rows = list(rows)
+    rng.shuffle(rows)
+    per_series: dict[str, int] = {}
+    cands = []
+    for rid, name, series, genre, path, lines in rows:
+        if len(cands) >= 60:
+            break
+        try:
+            lv1 = int(json.loads(genre)[0]["lv1"]) if genre else 15
+        except Exception:
+            lv1 = 15
+        key = series or name
+        if per_series.get(key, 0) >= 2:
+            continue
+        full = pathlib.Path("/media/encoded") / path
+        if not full.exists() or full.suffix != ".mkv":
+            continue
+        probe = subprocess.run(
+            [BIN / "ffprobe", "-v", "error", "-show_streams", "-show_chapters", "-show_format", "-of", "json", full],
+            capture_output=True, text=True,
+        )
+        try:
+            info = json.loads(probe.stdout)
+        except Exception:
+            continue
+        kinds = [s.get("codec_type") for s in info.get("streams", [])]
+        if "subtitle" not in kinds or "audio" not in kinds:
+            continue
+        duration = float(info["format"].get("duration", 0))
+        if duration < 300:
+            continue
+        per_series[key] = per_series.get(key, 0) + 1
+        cands.append({
+            "rid": rid,
+            "title": name,
+            "genre": lv1,
+            "path": str(full),
+            "duration": duration,
+            "start": float(info["format"].get("start_time", 0) or 0),
+            "chapters": [
+                {"start": float(c["start_time"]), "end": float(c["end_time"]), "title": c.get("tags", {}).get("title", "")}
+                for c in info.get("chapters", [])
+            ],
+        })
+    (W / "cand.json").write_text(json.dumps(cands, ensure_ascii=False))
+    genres: dict[int, int] = {}
+    for c in cands:
+        genres[c["genre"]] = genres.get(c["genre"], 0) + 1
+    print("candidates", len(cands), "by genre", dict(sorted(genres.items())))
+  captions.ts: |
+    // 候補の録画の字幕 (S_ARIBSUB) を ffprobe でコマごとに取り出し、@danything/arib でデコードする。
+    // 出力は /work/cap/<録画の ID>.json (時刻・字・色・ルビか)。字の中身はログに出さない
+    import { mkdirSync } from "node:fs";
+    import { B24CaptionDecoder } from "@danything/arib/b24caption";
+
+    type Cand = { rid: number; path: string };
+    const cands: Cand[] = await Bun.file("/work/cand.json").json();
+    mkdirSync("/work/cap", { recursive: true });
+
+    // ffprobe の -show_data の 1 行は「8 桁の位置: 」のあとに 40 字の 16 進 (2 バイトごとに空白)、そのあとに ASCII
+    function hexdump(dump: string): Uint8Array {
+      const out: number[] = [];
+      for (const line of dump.split("\n")) {
+        if (!/^[0-9a-f]{8}: /.test(line)) continue;
+        const hex = line.slice(10, 50).replace(/ /g, "");
+        for (let i = 0; i + 1 < hex.length; i += 2) out.push(parseInt(hex.slice(i, i + 2), 16));
+      }
+      return Uint8Array.from(out);
+    }
+
+    for (const c of cands) {
+      const p = Bun.spawn(
+        ["/work/bin/ffprobe", "-v", "error", "-select_streams", "s:0", "-show_entries", "packet=pts_time,data", "-show_data", "-of", "json", c.path],
+        { stdout: "pipe", stderr: "ignore" },
+      );
+      const text = await new Response(p.stdout).text();
+      await p.exited;
+      let packets: { pts_time?: string; data?: string }[] = [];
+      try {
+        packets = JSON.parse(text).packets ?? [];
+      } catch {
+        console.log(`rid ${c.rid}: ffprobe の出力を読めませんでした`);
+      }
+      const decoder = new B24CaptionDecoder(1);
+      const pages: unknown[] = [];
+      let errors = 0;
+      for (const pk of packets) {
+        if (pk.data === undefined || pk.pts_time === undefined) continue;
+        const bytes = hexdump(pk.data);
+        if (bytes.length <= 3) continue;
+        let page = null;
+        try {
+          page = decoder.decode(bytes);
+        } catch {
+          errors++;
+        }
+        if (page === null) continue;
+        pages.push({
+          at: Number(pk.pts_time),
+          d: page.duration,
+          runs: page.runs.map((r) => ({ t: r.text, fg: r.fg, ruby: r.ruby === true, x: r.x, y: r.y })),
+        });
+      }
+      await Bun.write(`/work/cap/${c.rid}.json`, JSON.stringify(pages));
+      console.log(`rid ${c.rid}: packets ${packets.length} pages ${pages.length} errors ${errors}`);
+    }
+  clips.py: |
+    # 録画ごとに、本編の中で字幕がいちばん多い 150 秒をいくつか選び、16 kHz モノラルの WAV と字幕の正解を作る
+    import json
+    import pathlib
+    import re
+    import subprocess
+
+    W = pathlib.Path("/work")
+    CLIP = 150.0
+    TARGET = 20
+    GENRE = {0: "ニュース", 1: "スポーツ", 2: "情報・ワイドショー", 3: "ドラマ", 4: "音楽", 5: "バラエティ",
+             6: "映画", 7: "アニメ", 8: "ドキュメンタリー", 9: "劇場", 10: "趣味・教育", 15: "その他"}
+    NAME = re.compile(r"^\s*[（(]([^（）()]{1,12})[）)]")
+
+    cands = json.loads((W / "cand.json").read_text())
+    (W / "clips").mkdir(exist_ok=True)
+
+
+    def segments(c):
+        path = W / "cap" / f"{c['rid']}.json"
+        if not path.exists():
+            return []
+        pages = json.loads(path.read_text())
+        out = []
+        for i, p in enumerate(pages):
+            start = p["at"] - c["start"]
+            end = pages[i + 1]["at"] - c["start"] if i + 1 < len(pages) else start + 5
+            if p["d"]:
+                end = min(end, start + p["d"] / 1000)
+            end = min(end, start + 15)
+            runs = [r for r in p["runs"] if not r["ruby"] and r["t"].strip()]
+            if not runs or end <= start:
+                continue
+            runs.sort(key=lambda r: (r["y"], r["x"]))
+            text = "".join(r["t"] for r in runs)
+            colors: dict[str, int] = {}
+            for r in runs:
+                n = len(re.sub(r"[\s♪（）()［］\[\]〈〉]", "", r["t"]))
+                colors[r["fg"][:7]] = colors.get(r["fg"][:7], 0) + n
+            total = sum(colors.values()) or 1
+            major = max(colors, key=colors.get)
+            m = NAME.match(text)
+            out.append({
+                "s": round(start, 3), "e": round(end, 3), "text": text, "fg": major,
+                "multi": sorted(colors.values())[-2] / total > 0.25 if len(colors) > 1 else False,
+                "name": m.group(1) if m else None,
+            })
+        return out
+
+
+    def allowed(c, s):
+        main = [ch for ch in c["chapters"] if ch["title"] == "本編"]
+        if not main:
+            return 60 <= s <= c["duration"] - CLIP - 60
+        return any(ch["start"] - c["start"] + 5 <= s and s + CLIP <= ch["end"] - c["start"] - 5 for ch in main)
+
+
+    # 録画ごとに、字幕の多い順に重ならない窓を 3 つまで挙げる
+    options = []
+    for c in cands:
+        segs = segments(c)
+        scored = []
+        s = 0.0
+        while s + CLIP <= c["duration"] - c["start"]:
+            if allowed(c, s):
+                scored.append((sum(len(x["text"]) for x in segs if s <= x["s"] < s + CLIP), s))
+            s += 10
+        scored.sort(reverse=True)
+        picked = []
+        for n, s in scored:
+            if n < 150 or len(picked) >= 3:
+                break
+            if all(abs(s - p) >= CLIP for _, p in picked):
+                picked.append((n, s))
+        if not picked:
+            print(f"skip rid {c['rid']}: too few captions")
+        options.append((c, segs, picked))
+
+    # 種別を順に回し、録画の 1 つ目の窓から使う。足りなければ 2 つ目、3 つ目
+    order = []
+    for rank in range(3):
+        by_genre: dict[int, list] = {}
+        for c, segs, picked in options:
+            if rank < len(picked):
+                by_genre.setdefault(c["genre"], []).append((c, segs, picked[rank]))
+        while any(by_genre.values()):
+            for g in sorted(by_genre):
+                if by_genre[g]:
+                    order.append(by_genre[g].pop(0))
+
+    clips = []
+    for c, segs, (best, best_s) in order:
+        if len(clips) >= TARGET:
+            break
+        g = c["genre"]
+        cid = f"c{len(clips):02d}"
+        wav = W / "clips" / f"{cid}.wav"
+        r = subprocess.run(
+            [W / "bin" / "ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(best_s), "-t", str(CLIP), "-i", c["path"],
+             "-map", "0:a:0", "-ac", "1", "-ar", "16000", "-c:a", "pcm_s16le", wav],
+            capture_output=True, text=True,
+        )
+        if r.returncode != 0 or not wav.exists():
+            print(f"skip rid {c['rid']}: ffmpeg {r.returncode}")
+            continue
+        window = [dict(x, s=round(x["s"] - best_s, 3), e=round(min(x["e"], best_s + CLIP) - best_s, 3))
+                  for x in segs if best_s <= x["s"] < best_s + CLIP]
+        clips.append({"cid": cid, "rid": c["rid"], "title": c["title"], "genre": g, "offset": best_s, "dur": CLIP,
+                      "segs": window})
+        colors = {x["fg"] for x in window}
+        names = sum(1 for x in window if x["name"])
+        print(f"{cid} rid {c['rid']} {GENRE.get(g, g)} 「{c['title']}」 ref chars {best} segs {len(window)} colors {len(colors)} name tags {names}")
+
+    (W / "clips.json").write_text(json.dumps(clips, ensure_ascii=False))
+    print("clips", len(clips), "minutes", round(len(clips) * CLIP / 60, 1))
+  vad.py: |
+    # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
+    import json
+    import pathlib
+    import time
+    import urllib.request
+
+    import numpy as np
+    import sherpa_onnx
+    import soundfile as sf
+
+    W = pathlib.Path("/work")
+    (W / "vad").mkdir(exist_ok=True)
+    model = W / "silero_vad.onnx"
+    if not model.exists():
+        urllib.request.urlretrieve("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx", model)
+
+    clips = json.loads((W / "clips.json").read_text())
+    total = 0.0
+    t0 = time.time()
+    for c in clips:
+        samples, sr = sf.read(str(W / "clips" / f"{c['cid']}.wav"), dtype="float32")
+        cfg = sherpa_onnx.VadModelConfig()
+        cfg.silero_vad.model = str(model)
+        cfg.silero_vad.min_silence_duration = 0.25
+        cfg.silero_vad.max_speech_duration = 20
+        cfg.sample_rate = sr
+        vad = sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=400)
+        win = cfg.silero_vad.window_size
+        ranges = []
+
+        def take():
+            while not vad.empty():
+                seg = vad.front
+                ranges.append([int(seg.start), int(seg.start) + len(seg.samples)])
+                vad.pop()
+        for i in range(0, len(samples), win):
+            vad.accept_waveform(samples[i:i + win])
+            take()
+        vad.flush()
+        take()
+        (W / "vad" / f"{c['cid']}.json").write_text(json.dumps(ranges))
+        speech = sum(e - s for s, e in ranges) / sr
+        total += speech
+        print(f"vad {c['cid']} segments {len(ranges)} speech {speech:.0f}s of {len(samples) / sr:.0f}s")
+    print(f"vad done: speech {total / 60:.1f} min, {time.time() - t0:.1f}s")
+  sep.py: |
+    # Demucs (htdemucs) で声だけを抜く。/work/clips_vocals/<cid>.wav (16 kHz モノラル)。かかった時間も残す
+    import json
+    import os
+    import pathlib
+    import time
+
+    import numpy as np
+    import soundfile as sf
+    import torch
+    from demucs.apply import apply_model
+    from demucs.pretrained import get_model
+    from scipy.signal import resample_poly
+
+    torch.set_num_threads(int(os.environ.get("THREADS", "12")))
+    W = pathlib.Path("/work")
+    outdir = W / "clips_vocals"
+    outdir.mkdir(exist_ok=True)
+    stats_path = W / "out" / "_separation" / "stats.json"
+    if stats_path.exists():
+        print("separation already done")
+        raise SystemExit(0)
+
+    clips = json.loads((W / "clips.json").read_text())
+    t0 = time.time()
+    model = get_model("htdemucs")
+    model.eval()
+    load = time.time() - t0
+    vocals = model.sources.index("vocals")
+    per = {}
+    for c in clips:
+        audio, sr = sf.read(str(W / "clips" / f"{c['cid']}.wav"), dtype="float32")
+        t0 = time.time()
+        x = resample_poly(audio, model.samplerate // 100, sr // 100).astype(np.float32)
+        wav = torch.from_numpy(np.stack([x, x]))[None]
+        with torch.inference_mode():
+            y = apply_model(model, wav, device="cpu", shifts=1, split=True, overlap=0.25)[0, vocals].mean(0).numpy()
+        y = resample_poly(y, sr // 100, model.samplerate // 100).astype(np.float32)
+        per[c["cid"]] = time.time() - t0
+        sf.write(str(outdir / f"{c['cid']}.wav"), y[: len(audio)], sr, subtype="PCM_16")
+        print(f"sep {c['cid']} {per[c['cid']]:.1f}s", flush=True)
+    stats_path.parent.mkdir(parents=True, exist_ok=True)
+    stats_path.write_text(json.dumps({"name": "htdemucs", "load_s": load, "proc_s": per,
+                                      "audio_s": sum(c["dur"] for c in clips)}))
+    print(f"separation RTF {sum(per.values()) / sum(c['dur'] for c in clips):.3f}")
+  asr_run.py: |
+    # 文字起こしのモデルを 1 つ動かす。引数: モデルの名前 (下の MODELS。末尾の +vocals は声だけを抜いた音声、+vad は Silero VAD の区間ごと)
+    # 出力は /work/out/<名前>/hyp.json と stats.json。stats.json があれば何もしない (やり直しのときに済んだものを飛ばす)
+    import glob
+    import json
+    import os
+    import pathlib
+    import resource
+    import shutil
+    import sys
+    import tarfile
+    import time
+    import urllib.request
+
+    import numpy as np
+    import soundfile as sf
+
+    THREADS = int(os.environ.get("THREADS", "12"))
+    W = pathlib.Path("/work")
+    SR = 16000
+    CHUNK = 28.0
+    GH = "https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/"
+
+    MODELS = {
+        "whisper-small": ("fw", "Systran/faster-whisper-small", "mit"),
+        "whisper-medium": ("fw", "Systran/faster-whisper-medium", "mit"),
+        "whisper-large-v3": ("fw", "Systran/faster-whisper-large-v3", "mit"),
+        "whisper-large-v3-novad": ("fw-novad", "Systran/faster-whisper-large-v3", "mit"),
+        "whisper-large-v3-turbo": ("fw", "deepdml/faster-whisper-large-v3-turbo-ct2", "mit"),
+        "kotoba-whisper-v2.0": ("fw", "kotoba-tech/kotoba-whisper-v2.0-faster", "mit"),
+        "kotoba-whisper-bilingual-v1.0": ("fw", "kotoba-tech/kotoba-whisper-bilingual-v1.0-faster", "mit"),
+        "anime-whisper": ("fw", "quantumcookie/anime-whisper-ct2-int8", "mit"),
+        "parakeet-ja-ctc-sherpa": ("sherpa_gh", ("nemo_ctc", "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2"), "cc-by-4.0"),
+        "reazonspeech-k2-v2": ("sherpa_gh", ("transducer", "sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01.tar.bz2"), "apache-2.0"),
+        "sensevoice-small": ("sherpa_gh", ("sense_voice", "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"), "FunASR model license"),
+        "haas-ja-v1.0": ("sherpa_hf", ("nemo_transducer", "csukuangfj/sherpa-onnx-nemo-haas-ja-v1.0-int8", None,
+                                       {"encoder": "encoder.int8.onnx", "decoder": "decoder.int8.onnx",
+                                        "joiner": "joiner.int8.onnx", "tokens": "tokens.txt"}), "apache-2.0"),
+        "kanaria-v1.0": ("sherpa_hf", ("transducer", "Parakeet-Inc/kanaria", "v1.0",
+                                       {"encoder": "onnx/v1_0/encoder.q8.onnx", "decoder": "onnx/v1_0/decoder.onnx",
+                                        "joiner": "onnx/v1_0/joiner.onnx", "tokens": "onnx/v1_0/tokens.txt"}), "apache-2.0"),
+        "haas-ja-v1.5": ("haas15", "third-intelligence/Haas-ja-v1.5-ONNX", "apache-2.0"),
+        "cohere-transcribe-2.0": ("cohere", "CohereLabs/cohere-transcribe-2.0", "apache-2.0"),
+        "cohere-transcribe-2.0-nano": ("cohere", "CohereLabs/cohere-transcribe-2.0-nano", "apache-2.0"),
+        "qwen3-asr-1.7b": ("qwenhf", "Qwen/Qwen3-ASR-1.7B-hf", "apache-2.0"),
+        "qwen3-asr-0.6b": ("qwenhf", "Qwen/Qwen3-ASR-0.6B-hf", "apache-2.0"),
+        "granite-speech-5.0-470m-turboctc": ("granitectc", "ibm-granite/granite-speech-5.0-470m-turboctc", "apache-2.0"),
+        "granite-speech-5.0-2b": ("granite2b", "ibm-granite/granite-speech-5.0-2b", "apache-2.0"),
+        "funasr-nano-2512": ("funasr", "FunAudioLLM/Fun-ASR-Nano-2512-hf", "apache-2.0"),
+        "neosophie-qwen3-asr-1.7b-ja": ("qwenasr", ("neosophie/Qwen3-ASR-1.7B-JA", None), "apache-2.0"),
+        "ruby-asr-1.7b-subtitle": ("qwenasr", ("hshispeech/Ruby-ASR-1.7B", "subtitle"), "apache-2.0"),
+        "parakeet-ja-tdt": ("nemo", "nvidia/parakeet-tdt_ctc-0.6b-ja", "cc-by-4.0"),
+        "klab-asr-v1.0": ("nemo", "TUT-SLP-lab/KLab-ASR-v1.0", "cc-by-nc-4.0"),
+        "dena-parakeet-ja-dialogue": ("nemo", "dena-ai/parakeet-tdt_ctc-0.6b-ja-dialogue", "cc-by-4.0"),
+        "dena-nemotron-3.5-ja-dialogue": ("nemo", "dena-ai/nemotron-3.5-asr-streaming-0.6b-ja-dialogue", "OpenMDW-1.1"),
+        "reazonspeech-nemo-v2": ("nemo", "reazon-research/reazonspeech-nemo-v2", "apache-2.0"),
+    }
+
+
+    def dir_size(path):
+        return sum(p.stat().st_size for p in pathlib.Path(path).rglob("*") if p.is_file())
+
+
+    def hf(repo, **kw):
+        from huggingface_hub import snapshot_download
+        return snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
+
+
+    def split(audio, max_s=CHUNK):
+        """無音に近い所で max_s 秒以下に切る (VAD を持たないモデル向け)。返すのは (開始, 終了) のサンプル位置"""
+        hop = SR // 10
+        energy = np.array([np.sqrt(np.mean(audio[i:i + hop] ** 2) + 1e-12) for i in range(0, len(audio), hop)])
+        out, start = [], 0
+        while len(audio) - start > max_s * SR:
+            lo = start // hop + int(max_s * 0.6 * 10)
+            hi = start // hop + int(max_s * 10)
+            cut = (lo + int(np.argmin(energy[lo:hi]))) * hop
+            out.append((start, cut))
+            start = cut
+        out.append((start, len(audio)))
+        return out
+
+
+    def vad_ranges(cid):
+        return [tuple(x) for x in json.loads((W / "vad" / f"{cid}.json").read_text())]
+
+
+    def chunked(one):
+        def run(audio, ranges):
+            return "".join(one(audio[s:e]) for s, e in (ranges if ranges is not None else split(audio)))
+        return run
+
+
+    # ---- 読み込み。どれも (音声, 区間か None) -> 文字列 の関数と、モデルの大きさを返す ----
+
+    def load_fw(repo, vad=True):
+        from faster_whisper import WhisperModel
+        path = hf(repo)
+        model = WhisperModel(path, device="cpu", compute_type="int8", cpu_threads=THREADS, num_workers=1)
+
+        def run(audio, ranges):
+            if ranges is not None:
+                texts = []
+                for s, e in ranges:
+                    segs, _ = model.transcribe(audio[s:e], language="ja", beam_size=5, vad_filter=False,
+                                               condition_on_previous_text=False)
+                    texts.append("".join(x.text for x in segs))
+                return "".join(texts)
+            segs, _ = model.transcribe(audio, language="ja", beam_size=5, vad_filter=vad)
+            return "".join(x.text for x in segs)
+        return run, dir_size(path)
+
+
+    def sherpa_recognizer(kind, files, tokens):
+        import sherpa_onnx
+        if kind == "nemo_ctc":
+            return sherpa_onnx.OfflineRecognizer.from_nemo_ctc(model=files["model"], tokens=tokens, num_threads=THREADS)
+        if kind == "sense_voice":
+            return sherpa_onnx.OfflineRecognizer.from_sense_voice(model=files["model"], tokens=tokens, num_threads=THREADS,
+                                                                  language="ja", use_itn=True)
+        return sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=files["encoder"], decoder=files["decoder"], joiner=files["joiner"], tokens=tokens,
+            num_threads=THREADS, model_type=kind)
+
+
+    def sherpa_run(rec):
+        def run(audio, ranges):
+            streams = []
+            for s, e in ranges:
+                st = rec.create_stream()
+                st.accept_waveform(SR, audio[s:e])
+                streams.append(st)
+            if streams:
+                rec.decode_streams(streams)
+            return "".join(st.result.text for st in streams)
+        return run
+
+
+    def load_sherpa_gh(spec):
+        kind, archive = spec
+        mdir = W / "models" / archive.split(".tar")[0]
+        if not mdir.exists():
+            mdir.mkdir(parents=True)
+            with urllib.request.urlopen(GH + archive) as res, tarfile.open(fileobj=res, mode="r|bz2") as tar:
+                for m in tar:
+                    base = m.name.rsplit("/", 1)[-1]
+                    if m.isfile() and (base == "tokens.txt" or (base.endswith(".onnx") and "int8" in base)):
+                        with tar.extractfile(m) as src, open(mdir / base, "wb") as dst:
+                            shutil.copyfileobj(src, dst)
+        names = sorted(p.name for p in mdir.iterdir())
+        pick = {k: str(mdir / next(n for n in names if n.startswith(k)))
+                for k in ("model", "encoder", "decoder", "joiner") if any(n.startswith(k) for n in names)}
+        return sherpa_run(sherpa_recognizer(kind, pick, str(mdir / "tokens.txt"))), dir_size(mdir)
+
+
+    def load_sherpa_hf(spec):
+        kind, repo, rev, files = spec
+        path = pathlib.Path(hf(repo, revision=rev, allow_patterns=list(files.values())))
+        pick = {k: str(path / v) for k, v in files.items() if k != "tokens"}
+        return sherpa_run(sherpa_recognizer(kind, pick, str(path / files["tokens"]))), dir_size(path)
+
+
+    def load_haas15(repo):
+        src = W / "src" / "Haas-ASR"
+        if not src.exists():
+            src.parent.mkdir(parents=True, exist_ok=True)
+            with urllib.request.urlopen("https://codeload.github.com/third-intelligence/Haas-ASR/tar.gz/refs/heads/main") as res, \
+                    tarfile.open(fileobj=res, mode="r|gz") as tar:
+                tar.extractall(src.parent, filter="data")
+            os.rename(next(p for p in src.parent.iterdir() if p.name.startswith("Haas-ASR-")), src)
+        sys.path.insert(0, str(src))
+        from ondevice.onnx.run import OnnxTranscriber
+        path = pathlib.Path(hf(repo, allow_patterns=["Haas-ja-v1.5-int8/*"])) / "Haas-ja-v1.5-int8"
+        asr = OnnxTranscriber(path, provider="cpu", threads=THREADS)
+
+        def run(audio, ranges):
+            if ranges is not None:
+                return "".join(asr.transcribe(audio[s:e]) for s, e in ranges)
+            return asr.transcribe(audio)
+        return run, dir_size(path)
+
+
+    def torch_setup():
+        import torch
+        torch.set_num_threads(THREADS)
+        return torch
+
+
+    def load_cohere(repo):
+        torch = torch_setup()
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        path = hf(repo)
+        proc = AutoProcessor.from_pretrained(path)
+        model = AutoModelForSpeechSeq2Seq.from_pretrained(path, device_map="cpu", dtype=torch.float32).eval()
+
+        def one(x):
+            inp = proc.apply_transcription_request(x, language="ja").to(model.device, dtype=model.dtype)
+            with torch.inference_mode():
+                out = model.generate(**inp)
+            return proc.decode(out, skip_special_tokens=True, audio_chunk_index=inp["audio_chunk_index"])[0]
+
+        def run(audio, ranges):
+            if ranges is not None:
+                return "".join(one(audio[s:e]) for s, e in ranges)
+            return one(audio)
+        return run, dir_size(path)
+
+
+    def load_qwenhf(repo):
+        torch = torch_setup()
+        from transformers import AutoModelForMultimodalLM, AutoProcessor
+        path = hf(repo)
+        proc = AutoProcessor.from_pretrained(path)
+        model = AutoModelForMultimodalLM.from_pretrained(path, device_map="cpu", dtype=torch.float32).eval()
+
+        def one(x):
+            inp = proc.apply_transcription_request(audio=x, language="Japanese").to(model.device, model.dtype)
+            with torch.inference_mode():
+                out = model.generate(**inp, max_new_tokens=512)
+            return proc.decode(out[:, inp["input_ids"].shape[1]:], return_format="transcription_only")[0]
+        return chunked(one), dir_size(path)
+
+
+    def load_granitectc(repo):
+        torch = torch_setup()
+        from transformers import AutoModelForCTC, AutoProcessor
+        path = hf(repo)
+        proc = AutoProcessor.from_pretrained(path)
+        model = AutoModelForCTC.from_pretrained(path, device_map="cpu", dtype=torch.float32).eval()
+
+        def one(x):
+            inp = proc([x], sampling_rate=SR, device=model.device)
+            inp.to(model.device, dtype=model.dtype)
+            with torch.inference_mode():
+                out = model.generate(**inp)
+            return proc.batch_decode(out, skip_special_tokens=True)[0]
+        return chunked(one), dir_size(path)
+
+
+    def load_granite2b(repo):
+        torch = torch_setup()
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        path = hf(repo, allow_patterns=["*.json", "*.safetensors", "*.txt", "*.model", "*.jinja", "*.py"])
+        proc = AutoProcessor.from_pretrained(path)
+        tok = proc.tokenizer
+        model = AutoModelForSpeechSeq2Seq.from_pretrained(path, device_map="cpu", dtype=torch.float32).eval()
+        prompt = tok.apply_chat_template(
+            [{"role": "user", "content": "<|audio|>transcribe the speech with proper punctuation and capitalization."}],
+            tokenize=False, add_generation_prompt=True)
+
+        def one(x):
+            inp = proc(prompt, torch.from_numpy(x)[None], device="cpu", return_tensors="pt")
+            with torch.inference_mode():
+                out = model.generate(**inp, max_new_tokens=400, do_sample=False, num_beams=1)
+            return tok.batch_decode(out[:, inp["input_ids"].shape[-1]:], add_special_tokens=False, skip_special_tokens=True)[0]
+        return chunked(one), dir_size(path)
+
+
+    def load_funasr(repo):
+        torch = torch_setup()
+        from transformers import AutoModelForSpeechSeq2Seq, AutoProcessor
+        path = hf(repo)
+        proc = AutoProcessor.from_pretrained(path)
+        model = AutoModelForSpeechSeq2Seq.from_pretrained(path, dtype=torch.float32).to("cpu").eval()
+
+        def one(x):
+            inp = proc.apply_transcription_request(audio=x, language="ja", processor_kwargs={
+                "return_tensors": "pt", "audio_kwargs": {"sampling_rate": SR}})
+            with torch.inference_mode():
+                out = model.generate(**inp, max_new_tokens=400, do_sample=False)
+            return proc.batch_decode(out[:, inp.input_ids.shape[1]:], skip_special_tokens=True)[0]
+        return chunked(one), dir_size(path)
+
+
+    def load_qwenasr(spec):
+        torch = torch_setup()
+        from qwen_asr import Qwen3ASRModel
+        repo, sub = spec
+        path = hf(repo, allow_patterns=[f"{sub}/*"] if sub else None)
+        model = Qwen3ASRModel.from_pretrained(f"{path}/{sub}" if sub else path, dtype=torch.float32, device_map="cpu",
+                                              max_inference_batch_size=1, max_new_tokens=512)
+
+        def one(x):
+            return model.transcribe(audio=(x, SR), language="Japanese")[0].text
+        return chunked(one), dir_size(path)
+
+
+    def load_nemo(repo):
+        torch = torch_setup()
+        from nemo.collections.asr.models import ASRModel
+        path = hf(repo, allow_patterns=["*.nemo"])
+        nemo = sorted(glob.glob(f"{path}/**/*.nemo", recursive=True))[0]
+        model = ASRModel.restore_from(nemo, map_location="cpu").eval()
+
+        def one(x):
+            with torch.inference_mode():
+                r = model.transcribe([x], batch_size=1, verbose=False)
+            r = r[0] if isinstance(r, tuple) else r
+            h = r[0]
+            return h.text if hasattr(h, "text") else str(h)
+        return chunked(one), dir_size(path)
+
+
+    def main():
+        full = sys.argv[1]
+        base, _, variant = full.partition("+")
+        out = W / "out" / full
+        if (out / "stats.json").exists():
+            print(f"{full}: already done")
+            return
+        driver, spec, license_ = MODELS[base]
+        clips = json.loads((W / "clips.json").read_text())
+        t0 = time.time()
+        if driver == "fw-novad":
+            run, size = load_fw(spec, vad=False)
+        else:
+            run, size = globals()["load_" + driver](spec)
+        load = time.time() - t0
+        hyp, per = {}, {}
+        clipdir = W / ("clips_vocals" if variant == "vocals" else "clips")
+        for c in clips:
+            audio, sr = sf.read(str(clipdir / f"{c['cid']}.wav"), dtype="float32")
+            assert sr == SR
+            ranges = vad_ranges(c["cid"]) if (variant == "vad" or driver.startswith("sherpa")) else None
+            t0 = time.time()
+            hyp[c["cid"]] = run(audio, ranges)
+            per[c["cid"]] = time.time() - t0
+            print(f"{full} {c['cid']} {per[c['cid']]:.1f}s", flush=True)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "hyp.json").write_text(json.dumps(hyp, ensure_ascii=False))
+        stats = {"name": full, "repo": str(spec), "license": license_, "driver": driver, "load_s": load, "proc_s": per,
+                 "audio_s": sum(c["dur"] for c in clips), "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
+                 "model_bytes": size}
+        (out / "stats.json").write_text(json.dumps(stats))
+        print(json.dumps({k: v for k, v in stats.items() if k != "proc_s"}))
+
+
+    if __name__ == "__main__":
+        main()
+  diar_run.py: |
+    # 話者分離を 1 つ動かす。引数: 名前 (下の SYSTEMS)。出力は /work/out/<名前>/diar.json と stats.json
+    import json
+    import os
+    import pathlib
+    import resource
+    import shutil
+    import sys
+    import tarfile
+    import time
+    import urllib.request
+
+    import soundfile as sf
+
+    THREADS = int(os.environ.get("THREADS", "12"))
+    W = pathlib.Path("/work")
+    REL = "https://github.com/k2-fsa/sherpa-onnx/releases/download/"
+    SYSTEMS = {
+        "diar-sherpa-pyannote3+eres2net": ("sherpa", "3dspeaker_speech_eres2net_base_sv_zh-cn_3dspeaker_16k.onnx", "MIT (pyannote seg) + Apache-2.0"),
+        "diar-sherpa-pyannote3+eres2netv2": ("sherpa", "3dspeaker_speech_eres2netv2_sv_zh-cn_16k-common.onnx", "MIT + Apache-2.0"),
+        "diar-sherpa-pyannote3+titanet-small": ("sherpa", "nemo_en_titanet_small.onnx", "MIT + CC-BY-4.0"),
+        "diar-sherpa-pyannote3+wespeaker-cnceleb": ("sherpa", "wespeaker_zh_cnceleb_resnet34.onnx", "MIT + Apache-2.0"),
+        "diar-nemotron-3-diarization": ("nemo", "nvidia/Nemotron-3-Diarization", "OpenMDW-1.1"),
+        "diar-sortformer-4spk-v2": ("nemo", "nvidia/diar_streaming_sortformer_4spk-v2", "CC-BY-4.0"),
+    }
+
+
+    def load_sherpa(emb):
+        import sherpa_onnx
+        mdir = W / "models" / "diar"
+        mdir.mkdir(parents=True, exist_ok=True)
+        seg = mdir / "segmentation.onnx"
+        if not seg.exists():
+            with urllib.request.urlopen(REL + "speaker-segmentation-models/sherpa-onnx-pyannote-segmentation-3-0.tar.bz2") as res, \
+                    tarfile.open(fileobj=res, mode="r|bz2") as tar:
+                for m in tar:
+                    if m.isfile() and m.name.endswith("/model.onnx"):
+                        with tar.extractfile(m) as src, open(seg, "wb") as dst:
+                            shutil.copyfileobj(src, dst)
+        embp = mdir / emb
+        if not embp.exists():
+            urllib.request.urlretrieve(REL + "speaker-recongition-models/" + emb, embp)
+        config = sherpa_onnx.OfflineSpeakerDiarizationConfig(
+            segmentation=sherpa_onnx.OfflineSpeakerSegmentationModelConfig(
+                pyannote=sherpa_onnx.OfflineSpeakerSegmentationPyannoteModelConfig(model=str(seg)), num_threads=THREADS),
+            embedding=sherpa_onnx.SpeakerEmbeddingExtractorConfig(model=str(embp), num_threads=THREADS),
+            clustering=sherpa_onnx.FastClusteringConfig(num_clusters=-1, threshold=0.5),
+            min_duration_on=0.3, min_duration_off=0.5)
+        if not config.validate():
+            raise SystemExit("config.validate() failed")
+        sd = sherpa_onnx.OfflineSpeakerDiarization(config)
+
+        def run(path):
+            audio, _ = sf.read(path, dtype="float32")
+            return [[r.start, r.end, int(r.speaker)] for r in sd.process(audio).sort_by_start_time()]
+        return run, seg.stat().st_size + embp.stat().st_size
+
+
+    def load_nemo(repo):
+        import torch
+        torch.set_num_threads(THREADS)
+        from huggingface_hub import snapshot_download
+        from nemo.collections.asr.models import SortformerEncLabelModel
+        path = snapshot_download(repo, cache_dir=str(W / "hf"), allow_patterns=["*.nemo"])
+        nemo = sorted(pathlib.Path(path).rglob("*.nemo"))[0]
+        model = SortformerEncLabelModel.restore_from(str(nemo), map_location="cpu").eval()
+
+        def run(p):
+            with torch.inference_mode():
+                res = model.diarize(audio=[p], batch_size=1)
+            segs = []
+            for line in res[0]:
+                start, end, spk = str(line).split()[:3]
+                segs.append([float(start), float(end), int(spk.rsplit("_", 1)[-1])])
+            return segs
+        return run, nemo.stat().st_size
+
+
+    def main():
+        name = sys.argv[1]
+        out = W / "out" / name
+        if (out / "stats.json").exists():
+            print(f"{name}: already done")
+            return
+        driver, spec, license_ = SYSTEMS[name]
+        clips = json.loads((W / "clips.json").read_text())
+        t0 = time.time()
+        run, size = globals()["load_" + driver](spec)
+        load = time.time() - t0
+        hyp, per = {}, {}
+        for c in clips:
+            t0 = time.time()
+            hyp[c["cid"]] = run(str(W / "clips" / f"{c['cid']}.wav"))
+            per[c["cid"]] = time.time() - t0
+            print(f"{name} {c['cid']} {per[c['cid']]:.1f}s speakers {len({x[2] for x in hyp[c['cid']]})}", flush=True)
+        out.mkdir(parents=True, exist_ok=True)
+        (out / "diar.json").write_text(json.dumps(hyp))
+        stats = {"name": name, "repo": spec, "license": license_, "load_s": load, "proc_s": per,
+                 "audio_s": sum(c["dur"] for c in clips),
+                 "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024, "model_bytes": size}
+        (out / "stats.json").write_text(json.dumps(stats))
+        print(json.dumps({k: v for k, v in stats.items() if k != "proc_s"}))
+
+
+    if __name__ == "__main__":
+        main()
+  score.py: |
+    # 採点。ログに出すのは数だけ (CER・固有名詞の一致率・RTF・メモリ・DER)。字幕と書き起こしの文字は出さない
+    import json
+    import pathlib
+    import re
+    import statistics
+    from collections import Counter
+    import unicodedata
+
+    import fugashi
+    import numpy as np
+    import pykakasi
+    from rapidfuzz.distance import Levenshtein
+    from scipy.optimize import linear_sum_assignment
+
+    W = pathlib.Path("/work")
+    GENRE = {0: "news", 1: "sports", 2: "info", 3: "drama", 4: "music", 5: "variety", 6: "movie", 7: "anime",
+             8: "docu", 10: "hobby", 15: "other"}
+    clips = json.loads((W / "clips.json").read_text())
+    kks = pykakasi.kakasi()
+    tagger = fugashi.Tagger()
+
+    BRACKETS = re.compile(r"\([^()]{0,30}\)|\[[^\[\]]{0,30}\]|【[^【】]{0,30}】|〈[^〈〉]{0,30}〉|《[^《》]{0,30}》|≪[^≪≫]{0,30}≫|<[^<>]{0,30}>")
+    DIGITS = re.compile(r"\d+")
+    KANJI_DIGIT = "〇一二三四五六七八九"
+
+
+    def to_kanji(n: int) -> str:
+        if n == 0:
+            return "零"
+        out = ""
+        for unit, name in ((10 ** 12, "兆"), (10 ** 8, "億"), (10 ** 4, "万")):
+            if n >= unit:
+                out += to_kanji(n // unit) + name
+                n %= unit
+        for unit, name in ((1000, "千"), (100, "百"), (10, "十")):
+            if n >= unit:
+                q = n // unit
+                out += ("" if q == 1 else KANJI_DIGIT[q]) + name
+                n %= unit
+        if n:
+            out += KANJI_DIGIT[n]
+        return out
+
+
+    def norm(text: str) -> str:
+        text = unicodedata.normalize("NFKC", text)
+        text = BRACKETS.sub("", text)
+        return "".join(ch for ch in text if unicodedata.category(ch)[0] in "LN").lower()
+
+
+    def reading(text: str) -> str:
+        text = DIGITS.sub(lambda m: to_kanji(int(m.group())) if len(m.group()) <= 15 else m.group(), norm(text))
+        return norm("".join(x["hira"] for x in kks.convert(text)))
+
+
+    def proper_nouns(text: str) -> list[str]:
+        text = BRACKETS.sub("", unicodedata.normalize("NFKC", text))
+        terms, cur = [], ""
+        for w in tagger(text):
+            if w.feature.pos2 == "固有名詞":
+                cur += w.surface
+            else:
+                if len(norm(cur)) >= 2:
+                    terms.append(norm(cur))
+                cur = ""
+        if len(norm(cur)) >= 2:
+            terms.append(norm(cur))
+        return terms
+
+
+    ref = {c["cid"]: "".join(s["text"] for s in c["segs"]) for c in clips}
+    ref_n = {k: norm(v) for k, v in ref.items()}
+    ref_r = {k: reading(v) for k, v in ref.items()}
+    ref_pn = {k: proper_nouns(v) for k, v in ref.items()}
+    del ref
+
+    print("## clips")
+    for c in clips:
+        print(f"{c['cid']} {GENRE.get(c['genre'], c['genre'])} rid={c['rid']} 「{c['title']}」 ref_chars={len(ref_n[c['cid']])} "
+              f"proper_nouns={len(ref_pn[c['cid']])}")
+    print(f"total clips {len(clips)} minutes {sum(c['dur'] for c in clips) / 60:.1f}")
+
+
+    def cer_sum(cids, hyp, refs, f):
+        e = sum(Levenshtein.distance(refs[k], f(hyp.get(k, ""))) for k in cids)
+        n = sum(len(refs[k]) for k in cids)
+        return e / n if n else float("nan")
+
+
+    print("\n## ASR")
+    print("| model | CER | CER(kana) | news CER | median clip CER | PN hit | PN F1 | hyp/ref len | RTF | load s | peak RSS MB | model MB | license |")
+    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    per_genre = {}
+    for d in sorted((W / "out").iterdir()):
+        if not (d / "hyp.json").exists():
+            continue
+        hyp = json.loads((d / "hyp.json").read_text())
+        st = json.loads((d / "stats.json").read_text())
+        cids = [c["cid"] for c in clips if c["cid"] in hyp]
+        if not cids:
+            continue
+        news = [c["cid"] for c in clips if c["genre"] == 0 and c["cid"] in hyp]
+        cer = cer_sum(cids, hyp, ref_n, norm)
+        cer_k = cer_sum(cids, hyp, ref_r, reading)
+        cer_news = cer_sum(news, hyp, ref_n, norm)
+        med = statistics.median(Levenshtein.distance(ref_n[k], norm(hyp[k])) / max(1, len(ref_n[k])) for k in cids)
+        hits = total = 0
+        ref_c, hyp_c = Counter(), Counter()
+        for k in cids:
+            h = norm(hyp[k])
+            for t in ref_pn[k]:
+                total += 1
+                hits += t in h
+            ref_c += Counter(ref_pn[k])
+            hyp_c += Counter(proper_nouns(hyp[k]))
+        match = sum((ref_c & hyp_c).values())
+        p = match / max(1, sum(hyp_c.values()))
+        r = match / max(1, sum(ref_c.values()))
+        pn_f1 = 2 * p * r / (p + r) if p + r else 0.0
+        ratio = sum(len(norm(hyp[k])) for k in cids) / max(1, sum(len(ref_n[k]) for k in cids))
+        audio = sum(c["dur"] for c in clips if c["cid"] in cids)
+        rtf = sum(st["proc_s"][k] for k in cids) / audio
+        print(f"| {d.name} | {cer:.3f} | {cer_k:.3f} | {cer_news:.3f} | {med:.3f} | {hits / max(1, total):.3f} ({hits}/{total}) | {pn_f1:.3f} | "
+              f"{ratio:.2f} | {rtf:.3f} | {st['load_s']:.0f} | {st['maxrss_mb']:.0f} | {st["model_bytes"] / 1e6:.0f} | {st.get("license", "")} |")
+        for g in sorted({c["genre"] for c in clips}):
+            gc = [c["cid"] for c in clips if c["genre"] == g and c["cid"] in hyp]
+            per_genre.setdefault(d.name, {})[GENRE.get(g, g)] = cer_sum(gc, hyp, ref_n, norm)
+        print(f"<!-- {d.name}: {st['setup']} ({st['repo']}) clips {len(cids)}/{len(clips)} -->")
+
+    if per_genre:
+        genres = list(next(iter(per_genre.values())).keys())
+        print("\n## ASR CER by genre")
+        print("| model | " + " | ".join(genres) + " |")
+        print("|---" * (len(genres) + 1) + "|")
+        for m, v in per_genre.items():
+            print(f"| {m} | " + " | ".join(f"{v.get(g, float('nan')):.3f}" for g in genres) + " |")
+
+    # 話者分離。正解は字幕の色と (名前) の印から作る粗いもの
+    STEP = 0.01
+
+
+    def ref_labels(c, use_white):
+        segs = [s for s in c["segs"] if not s["multi"]]
+        labs, out = {}, []
+        for s in segs:
+            key = ("name:" + s["name"]) if s["name"] else s["fg"]
+            if not use_white and key in ("#ffffff",) and not s["name"]:
+                continue
+            out.append((s["s"], s["e"], labs.setdefault(key, len(labs))))
+        return out, len(labs)
+
+
+    def der(ref, nref, hyp, dur, collar=0.5):
+        n = int(dur / STEP)
+        R = np.full(n, -1)
+        for s, e, k in ref:
+            R[int(s / STEP):int(e / STEP)] = k
+        mask = R >= 0
+        for s, e, _ in ref:
+            for b in (s, e):
+                mask[max(0, int((b - collar) / STEP)):max(0, int((b + collar) / STEP))] = False
+        spk = sorted({k for _, _, k in hyp})
+        idx = {k: i for i, k in enumerate(spk)}
+        H = np.zeros((n, max(1, len(spk))), bool)
+        for s, e, k in hyp:
+            H[int(s / STEP):int(e / STEP), idx[k]] = True
+        total = mask.sum()
+        if total == 0:
+            return None
+        C = np.zeros((nref, H.shape[1]))
+        for i in range(nref):
+            C[i] = H[mask & (R == i)].sum(0)
+        rows, cols = linear_sum_assignment(-C)
+        correct = C[rows, cols].sum()
+        nh = H[mask].sum(1)
+        miss = np.maximum(0, 1 - nh).sum()
+        fa = np.maximum(0, nh - 1).sum()
+        conf = np.minimum(1, nh).sum() - correct
+        return miss, fa, conf, total
+
+
+    usable = []
+    for c in clips:
+        ref, nref = ref_labels(c, True)
+        durs = {}
+        for s, e, k in ref:
+            durs[k] = durs.get(k, 0) + e - s
+        tot = sum(durs.values()) or 1
+        if sum(1 for v in durs.values() if v / tot >= 0.1) >= 2:
+            usable.append(c["cid"])
+    print(f"\n## diarization (reference from caption colours / name tags; usable clips {len(usable)}/{len(clips)}: "
+          f"{','.join(usable)})")
+    systems = {"baseline-1spk": {c["cid"]: [[0, c["dur"], 0]] for c in clips}}
+    stats = {}
+    for d in sorted((W / "out").iterdir()):
+        if (d / "diar.json").exists():
+            systems[d.name] = json.loads((d / "diar.json").read_text())
+            stats[d.name] = json.loads((d / "stats.json").read_text())
+    print("| system | DER all cues | DER coloured only | miss/fa/conf (all) | speakers found vs cue labels (mean abs diff) | RTF | peak RSS MB | model MB |")
+    print("|---|---|---|---|---|---|---|---|")
+    for name, hyp in systems.items():
+        acc = {True: np.zeros(4), False: np.zeros(4)}
+        diffs = []
+        for c in clips:
+            if c["cid"] not in usable or c["cid"] not in hyp:
+                continue
+            for use_white in (True, False):
+                ref, nref = ref_labels(c, use_white)
+                if nref == 0:
+                    continue
+                r = der(ref, nref, hyp[c["cid"]], c["dur"])
+                if r:
+                    acc[use_white] += np.array(r)
+            _, nref = ref_labels(c, True)
+            durs = {}
+            for s, e, k in hyp[c["cid"]]:
+                durs[k] = durs.get(k, 0) + e - s
+            tot = sum(durs.values()) or 1
+            diffs.append(abs(sum(1 for v in durs.values() if v / tot >= 0.05) - nref))
+        a, b = acc[True], acc[False]
+        st = stats.get(name)
+        rtf = f"{sum(st['proc_s'].values()) / st['audio_s']:.3f}" if st else "-"
+        rss = f"{st['maxrss_mb']:.0f}" if st else "-"
+        size = f"{st['model_bytes'] / 1e6:.0f}" if st else "-"
+        print(f"| {name} | {(a[:3].sum() / a[3]) if a[3] else float('nan'):.3f} | {(b[:3].sum() / b[3]) if b[3] else float('nan'):.3f} | "
+              f"{a[0] / max(1, a[3]):.2f}/{a[1] / max(1, a[3]):.2f}/{a[2] / max(1, a[3]):.2f} | "
+              f"{statistics.mean(diffs) if diffs else float('nan'):.2f} | {rtf} | {rss} | {size} |")

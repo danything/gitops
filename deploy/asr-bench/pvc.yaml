@@ -1,0 +1,14 @@
+# 測定の作業場所 (クリップ・モデル・venv・結果)。ノードの /var は空きが 19 GB ほどで、モデルを置くと
+# kubelet の追い出し (imagefs.available 15%) に近づくので、thin プールの PVC に置く。書いた分だけプールを使う。
+# 測り終えたら asr-bench/ ごと消し、この PVC も消える (録画の字幕と書き起こしもここにしか無い)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: asr-bench
+  namespace: denpa
+spec:
+  accessModes: [ReadWriteOnce]
+  storageClassName: local-path
+  resources:
+    requests:
+      storage: 40Gi
