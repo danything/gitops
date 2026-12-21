@@ -309,7 +309,7 @@ spec:
       containers:
         - name: adguardhome
           # 版を上げる Renovate の PR では renovate-post-upgrade.sh が `CONFIG` も移行する(上の注記)。その PR は自動マージする
-          image: adguard/adguardhome:v1.0.2
+          image: adguard/adguardhome:v1.0.3
           securityContext:
             allowPrivilegeEscalation: false
             readOnlyRootFilesystem: true
