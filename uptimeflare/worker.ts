@@ -32,7 +32,8 @@ export default {
       // callbacks には上流が受けた env がそのまま渡るので、集める先を足して渡す
       await Worker.scheduled(event, Object.create(env, { seen: { value: seen } }), ctx)
     } finally {
-      if (seen.length) await notify(env, seen)
+      // 知らせの失敗で上流の例外を隠さない
+      if (seen.length) await notify(env, seen).catch((e) => console.log('知らせられなかった', e))
     }
   },
 }
@@ -62,18 +63,21 @@ async function notify(env: MailEnv, seen: Seen[]) {
   const fresh = down.filter((s) => now - s.start >= GRACE - 30 && now - s.start < GRACE + 30 && !quiet(s))
   const back = seen.filter((s) => s.up && now - s.start >= GRACE + 60 - 30 && !quiet(s))
 
-  const state: State = JSON.parse((await getFromStore(env, STATE_KEY)) ?? '{}')
+  // 読めなければ家の状態を忘れて続ける (「落ちた: 家」が 2 度出ても、知らせが止まるよりよい)
+  const state: State = await getFromStore(env, STATE_KEY)
+    .then((v) => JSON.parse(v ?? '{}'))
+    .catch((e) => (console.log('まとめの状態を読めなかった', e), {}))
   const before = JSON.stringify(state)
   const out: { subject: string; text: string }[] = []
 
   if (state.home) {
-    // 家が落ちたと知らせ済み。戻ったものは溜め、全部戻るか HOLD が過ぎたら 1 通。
+    // 家が落ちたと知らせ済み。戻ったものは (3 分に達する前に戻ったものも) 溜め、全部戻るか HOLD が過ぎたら 1 通。
     // 家が落ちた知らせより後に始まったものは別の出来事なので、ふつうに知らせる
     const home = state.home
     const later = fresh.filter((s) => s.start > home.at)
     if (later.length) out.push({ subject: title('落ちた', later), text: later.map(downLine).join('\n') })
-    home.back.push(...back)
-    if (!down.length || (home.back.length && now - home.back[0].now >= HOLD)) {
+    home.back.push(...seen.filter((s) => s.up && !quiet(s)))
+    if (home.back.length && (!down.length || now - home.back[0].now >= HOLD)) {
       const still = down.filter((s) => !quiet(s))
       out.push({
         subject: `戻った: 家 (${home.back.length}/${workerConfig.monitors.length} 件)`,
@@ -84,7 +88,7 @@ async function notify(env: MailEnv, seen: Seen[]) {
         ].join('\n'),
       })
       delete state.home
-    }
+    } else if (!down.length) delete state.home // 戻ったものが全部メンテナンス中だった
   } else if (fresh.length && down.length === workerConfig.monitors.length) {
     // 監視先は全部家にある (README.md)。全部落ちていたら家 (サーバーか回線) が落ちたと見て 1 通
     const reasons = new Map<string, number>()

@@ -37,5 +37,6 @@ secret が揃うまでは、main でもビルドだけで通る。
   1 日の上限に数えない。上流が `callbacks` を呼ぶのは状態が変わったときと落ちている間だけなので、試しに送る口は無い
 - Workers の cron は無料プランで足りる。D1 への書き込みは状態が変わったときと 3 分おき(上流の既定)
 - **上流を上げるときは worker.ts も見る。** 上流の `worker/src/index.ts` の既定の export(`scheduled`)・`store.ts` の
-  `getFromStore`/`setToStore`・callbacks の呼び方(`onIncident` は落ちている間の毎回)に頼っている。型が変わればビルドで止まる
+  `getFromStore`/`setToStore`・callbacks の呼び方(`onIncident` は落ちている間の毎回、`env` は受けたものをそのまま渡す。
+  入口は集める先を `Object.create(env)` で足すので、上流が `env` を写すようになると集められない)に頼っている。型が変わればビルドで止まる
 - 何か落ちている間は、毎分 D1 を 1 回読む(まとめの状態)。書くのは家が丸ごと落ちてから戻るまでの間で、状態が変わったときだけ
