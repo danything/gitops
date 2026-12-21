@@ -500,7 +500,7 @@
  },
  {
   "method": "POST",
-  "url": "https://m.doany.io/webhook/trivy",
+  "url": "http://hookshot.matrix.svc:9000/webhook/trivy",
   "responses": [
    {
     "status": 200,

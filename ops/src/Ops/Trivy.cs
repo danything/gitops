@@ -48,8 +48,7 @@ sealed partial class Trivy(TrivyDeps d)
             Kube = () => Kube.InCluster(),
             GitHubToken = key is null ? null : new GitHubApp(http, GitHubApp.ClientId, key, TimeProvider.System).TokenAsync,
             ForgejoToken = Env.Optional("FORGEJO_TOKEN"),
-            // backup・restore-check と同じく、クラスタの中の hookshot へ直接送る (外の名前解決が落ちても届く)
-            MatrixWebhook = Env.Optional("MATRIX_WEBHOOK") is { } hook ? Webhook.InCluster(hook) : null,
+            MatrixWebhook = Env.Optional("MATRIX_WEBHOOK"),
             TrivyPath = "/tools/trivy",
             OpengrepPath = "/opt/opengrep/opengrep",
             RulesDir = "/opt/rules",
@@ -756,7 +755,9 @@ sealed partial class Trivy(TrivyDeps d)
             var (text, html) = Message(news);
             try
             {
-                using var r = await Webhook.PostAsync(d.Http, d.MatrixWebhook, text, html: html);
+                // backup・restore-check と同じく、クラスタの中の hookshot へ直接送る (外の名前解決が落ちても届く)。
+                // 書き換えるのは送るときだけ (MatrixWebhook は公開リポジトリの発見の鍵にも使うので変えない)
+                using var r = await Webhook.PostAsync(d.Http, Webhook.InCluster(d.MatrixWebhook), text, html: html);
                 if (r.IsSuccessStatusCode) await d.Out.WriteLineAsync($"Matrix に送った:\n{text}");
                 else await d.Err.WriteLineAsync($"Matrix に送れなかった: {(int)r.StatusCode}\n{text}");
             }
