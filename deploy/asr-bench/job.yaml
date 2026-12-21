@@ -1,7 +1,8 @@
-# **文字起こしと話者分離のモデルを、denpa の録画で比べる一度きりの測定。** 字幕の無い録画に字幕を付けるモデルを選ぶため。
+# **文字起こしと話者分離のモデルを、公開データと denpa の録画で比べる一度きりの測定。** 字幕の無い録画に字幕を付けるモデルを選ぶため。
 #
 # - 録画 (denpa-encoded) と DB (denpa-data) は読み取り専用でマウントする。DB は写しを作って字幕のある録画を選んだらすぐ消す
-# - 正解は録画の ARIB 字幕 (@danything/arib でデコード)。話者の正解は字幕の色と (名前) の印から作る粗いもの
+# - CER の正解は公開データ (ReazonSpeech test・FLEURS)、話者分離の正解は JVNV の発話をつないだ合成クリップ。録画は字幕が
+#   足りないので、正解なしで速さとモデルどうしの一致に使う (字幕は @danything/arib でデコードして量を数える)
 # - 音声・字幕・書き起こしは PVC (pvc.yaml) の中だけに置き、ログには数 (CER・RTF・メモリ・DER) と番組名・ジャンルだけを出す
 # - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 16Gi までにする。init container は 1 つずつ動く
 # - 段 (グループ) ごとに venv を分ける (transformers・qwen-asr・NeMo の版がぶつかるため)。済んだモデルは stats.json を見て飛ばすので、
@@ -10,7 +11,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-4
+  name: asr-bench-5
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -48,7 +49,7 @@ spec:
           resources: &res
             requests: {cpu: "12", memory: 8Gi}
             limits: {cpu: "12", memory: 16Gi}
-          # DB を読めるのは data-prep だけ、録画を読めるのは data- の 3 つだけ。モデルを動かす段 (外から取ったコードが動く) には渡さない
+          # DB を読めるのは data-prep だけ、録画を読めるのは data-prep・data-captions・data-clips だけ。モデルを動かす段 (外から取ったコードが動く) には渡さない
           volumeMounts: &datamounts
             - {name: work, mountPath: /work}
             - {name: scripts, mountPath: /scripts, readOnly: true}
@@ -81,6 +82,26 @@ spec:
           securityContext: *sc
           resources: *res
           volumeMounts: *encmounts
+        # 字幕のある録画が足りないので、CER と話者分離の正解は公開データ (ReazonSpeech test・FLEURS・JVNV) で作る。
+        # 録画のクリップは正解なしで、速さとモデルどうしの一致に使う
+        - name: data-public
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              [ -f /work/clips.json ] && exit 0
+              set -e
+              V=/work/venv/pub
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q pyarrow numpy scipy soundfile huggingface_hub && touch $V/.ok; }
+              HF_HOME=/work/pub $V/bin/python /scripts/public.py
+              rm -rf /work/pub
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
         # 声だけを抜く (Demucs)。上位のモデルで、抜く前と後を比べる
         - name: separation
           image: *py
