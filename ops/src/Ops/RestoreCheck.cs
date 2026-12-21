@@ -43,6 +43,7 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
         foreach (var a in cmd[1..]) psi.ArgumentList.Add(a);
         psi.Environment.Clear();
         foreach (var (k, v) in runEnv) psi.Environment[k] = v;
+        // nosemgrep: csharp_injection_rule-CommandInjection -- 動かすのはコードに書いた restic だけ。シェルを通さず引数は ArgumentList で渡す
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();

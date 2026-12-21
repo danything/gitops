@@ -198,6 +198,7 @@ sealed partial class Trivy(TrivyDeps d)
         int code;
         try
         {
+            // nosemgrep: csharp_injection_rule-CommandInjection -- 動かすのはイメージの中の trivy・opengrep だけ。シェルを通さず引数は ArgumentList で渡す
             using var proc = Process.Start(psi)!;
             var stdout = proc.StandardOutput.ReadToEndAsync();
             var stderr = proc.StandardError.ReadToEndAsync();
@@ -247,6 +248,7 @@ sealed partial class Trivy(TrivyDeps d)
 
     // コードの脆弱性。ルールは RulesDir (GitLab の sast-rules と gitops の ops/rules) の ERROR と WARNING。
     // 並列は 1 つ、1 つのルールとファイルで 1.5 GiB まで (Pod の上限 4Gi に収める。超えるとコンテナごと止められ Pod が失敗になる。CPU の request は 250m なので並列にしても速くならない)
+    // テストのコード (TestPaths) は見ない。出荷しないうえ、乱数や作った値の正規表現を使うので誤検知ばかりになる
     async Task<List<Finding>> OpengrepScan(string src)
     {
         var output = Path.Join(d.Tmp, "opengrep.json");
@@ -254,7 +256,7 @@ sealed partial class Trivy(TrivyDeps d)
         try
         {
             await Run("opengrep", d.OpengrepPath, ["scan", "--config", d.RulesDir, "--severity", "ERROR", "--severity", "WARNING", "--no-rewrite-rule-ids", "--json", "--output", output, "--quiet",
-                "--jobs", "1", "--max-memory", "1536", "--timeout", "30", "."], src, TimeSpan.FromMinutes(30));
+                "--jobs", "1", "--max-memory", "1536", "--timeout", "30", .. TestPaths.SelectMany(p => new[] { "--exclude", p }), "."], src, TimeSpan.FromMinutes(30));
             return Code(JsonSerializer.Deserialize(await File.ReadAllTextAsync(output), OpengrepJson.Default.OgReport)!, RuleLinks());
         }
         finally
@@ -262,6 +264,9 @@ sealed partial class Trivy(TrivyDeps d)
             File.Delete(output);
         }
     }
+
+    // Opengrep の --exclude (ファイルかフォルダの名前に当てる glob)
+    static readonly string[] TestPaths = ["*.Tests", "*.test.*", "*.spec.*", "test", "tests", "__tests__", "e2e"];
 
     [GeneratedRegex("""^\s*-\s*id:\s*"?([^"\s]+)"?\s*$""", RegexOptions.Multiline)]
     private static partial Regex RuleId();
