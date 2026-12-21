@@ -6,11 +6,11 @@
 # - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 16Gi までにする。init container は 1 つずつ動く
 # - 段 (グループ) ごとに venv を分ける (transformers・qwen-asr・NeMo の版がぶつかるため)。済んだモデルは stats.json を見て飛ばすので、
 #   直してやり直すときは Job の名前の番号を上げる
-# - 結果は score コンテナのログ (`kubectl -n denpa logs job/asr-bench-1 -c score`)。測り終えたら asr-bench/ ごと消す
+# - 結果は score コンテナのログ (`kubectl -n denpa logs job/asr-bench-<番号> -c score`)。測り終えたら asr-bench/ ごと消す
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-1
+  name: asr-bench-2
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -237,7 +237,9 @@ spec:
           persistentVolumeClaim: {claimName: asr-bench}
         - name: scripts
           configMap: {name: asr-bench-scripts}
+        # 読み取り専用にするのはコンテナのマウント (volumeMounts の readOnly) の側。ボリュームに readOnly を付けると、
+        # denpa が読み書きでマウントしている xfs を ro でもう一度マウントしようとして失敗する (would change RO state)
         - name: data
-          persistentVolumeClaim: {claimName: denpa-data, readOnly: true}
+          persistentVolumeClaim: {claimName: denpa-data}
         - name: encoded
-          persistentVolumeClaim: {claimName: denpa-encoded, readOnly: true}
+          persistentVolumeClaim: {claimName: denpa-encoded}
