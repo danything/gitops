@@ -25,13 +25,13 @@ rules:
       - metavariable-regex:
           metavariable: $SCRIPT
           # 誰でも書ける値だけ: issue・PR・discussion のタイトルと本文、コメント・レビューの本文、PR の head のブランチ・ラベル、
-          # フォークの既定のブランチと説明、コミットのメッセージと作者・コミッタの名前・メール、Wiki のページ名、
+          # フォークの既定のブランチ・説明・ホームページ、コミットのメッセージと作者・コミッタの名前・メール、Wiki のページ名、
           # workflow_run のブランチ・タイトル・コミット・フォークの説明。
           # inputs (workflow_dispatch など) と、リリース・リポジトリの名前のように書ける人が限られる値は見ない。
           # 1 つの ${{ }} の中なら、format・join・toJSON のような関数で包んでいても当てる (' で囲んだ文字列の中の } と }} は読み飛ばす)。
           # それらの値を含むオブジェクト (github・github.event・github.event.pull_request など) を関数に渡したものや、そのまま置いたものも当てる。
-          # toJSON で文字列にすると、中のタイトルや本文がそのまま入るため。真偽値として使う形 (&& や ==) は当てない。' で囲んだ文字列の中の名前も当てない。
+          # toJSON で文字列にすると、中のタイトルや本文がそのまま入るため。後ろに && や == が続く形 (真偽値として使うもの) は当てない。' で囲んだ文字列の中の名前も当てない。
           # forgejo.* と forge.* は Forgejo Runner で github.* と同じもの (act/exprparser/interpreter.go の evaluateVariable)。
           # 式の名前は大文字と小文字を区別しない。. で書いた参照だけを見る (github['event'] の形は見ない)
           regex: >-
-            (?si).*?\$\{\{(?:(?:'[^']*'|[^'}]|\}[^}'])*?[^\w.}'-])?(?:github|forgejo|forge)(?:\.(?:event\.(?:issue|pull_request|discussion)\.(?:title|body)|event\.(?:comment|review)\.body|event\.pull_request\.head\.(?:ref|label|repo\.(?:default_branch|description))|head_ref|event\.(?:head_commit|commits(?:\[[^\]]*\]|\.\*))\.(?:message|(?:author|committer)\.(?:name|email))|event\.pages(?:\[[^\]]*\]|\.\*)\.page_name|event\.workflow_run\.(?:head_branch|display_title|head_repository\.description|head_commit\.(?:message|(?:author|committer)\.(?:name|email))))\b|(?:\.event(?:\.(?:issue|discussion|comment|review|pull_request(?:\.head(?:\.repo)?)?|head_commit(?:\.(?:author|committer))?|commits(?:(?:\[[^\]]*\]|\.\*)(?:\.(?:author|committer))?)?|pages(?:\[[^\]]*\]|\.\*)?|workflow_run(?:\.head_repository|\.head_commit(?:\.(?:author|committer))?)?))?)?(?=\s*(?:[),\]]|\}\}|$)))
+            (?si).*?\$\{\{(?:(?:'[^']*'|[^'}]|\}[^}'])*?[^\w.}'-])?(?:github|forgejo|forge)(?:\.(?:event\.(?:issue|pull_request|discussion)\.(?:title|body)|event\.(?:comment|review)\.body|event\.pull_request\.head\.(?:ref|label|repo\.(?:default_branch|description|homepage))|head_ref|event\.(?:head_commit|commits(?:\[[^\]]*\]|\.\*))\.(?:message|(?:author|committer)\.(?:name|email))|event\.pages(?:\[[^\]]*\]|\.\*)\.page_name|event\.workflow_run\.(?:head_branch|display_title|head_repository\.description|head_commit\.(?:message|(?:author|committer)\.(?:name|email))))\b|(?:\.event(?:\.(?:issue|discussion|comment|review|pull_request(?:\.head(?:\.repo)?)?|head_commit(?:\.(?:author|committer))?|commits(?:(?:\[[^\]]*\]|\.\*)(?:\.(?:author|committer))?)?|pages(?:\[[^\]]*\]|\.\*)?|workflow_run(?:\.head_repository|\.head_commit(?:\.(?:author|committer))?)?))?)?(?=\s*(?:[),\]]|\|\||\}\}|$)))

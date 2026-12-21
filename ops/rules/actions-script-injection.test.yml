@@ -93,3 +93,5 @@ jobs:
       - run: echo '${{ github.event }} ${{ join(github.event.commits, ', ') }}'
       # ok: actions-script-injection
       - run: echo "${{ format('{0}', 'see github.head_ref') }} ${{ github.event.pull_request && 'pr' || 'push' }} ${{ github.event.issue == null }}"
+      # ruleid: actions-script-injection
+      - run: echo '${{ github.event.pull_request || 'x' }} ${{ github.event.pull_request.head.repo.homepage }}'
