@@ -260,6 +260,10 @@ data:
         if picked:
             options.append((c, segs, picked))
             continue
+        if "【字幕】" in c["title"]:
+            # 字幕付きの洋画は音声が日本語でないので使わない
+            print(f"rid {c['rid']}: subtitled foreign film, skipped")
+            continue
         print(f"rid {c['rid']}: no captioned window, used without reference")
         # 本編 (allowed) の中で、尺の 30% と 65% にいちばん近い窓
         starts = [s for _, s in scored]
@@ -305,10 +309,139 @@ data:
         print(f"{cid} rid {c['rid']} {GENRE.get(g, g)} 「{c['title']}」 offset {best_s:.0f}s ref chars {best} "
               f"segs {len(window)} colors {len(colors)} name tags {names}")
 
-    if sum(1 for c in clips if c["ref"]) < 5:
-        raise SystemExit(f"too few captioned clips: {sum(1 for c in clips if c['ref'])}")
-    (W / "clips.json").write_text(json.dumps(clips, ensure_ascii=False))
+    # 公開データのクリップと合わせて public.py が clips.json を書く
+    (W / "clips_tv.json").write_text(json.dumps(clips, ensure_ascii=False))
     print("clips", len(clips), "with reference", sum(1 for c in clips if c["ref"]), "minutes", round(len(clips) * CLIP / 60, 1))
+  public.py: |
+    # 字幕のある録画が足りないので、正解は公開データで作る。ログに出すのは数だけ
+    # - ReazonSpeech test (テレビ放送の音声。japanese-asr のミラー) と FLEURS ja_jp test (読み上げ): 文字起こしの CER
+    # - JVNV (話者 4 人): 発話を話者が入れ替わるようにつないだ、話者分離の合成クリップ
+    # 録画のクリップ (clips_tv.json) は正解なしで、速さとモデルどうしの一致に使う
+    import csv
+    import io
+    import json
+    import pathlib
+    import random
+    import tarfile
+
+    import numpy as np
+    import pyarrow.parquet as pq
+    import soundfile as sf
+    from huggingface_hub import hf_hub_download, list_repo_files
+    from scipy.signal import resample_poly
+
+    W = pathlib.Path("/work")
+    SR = 16000
+    CLIP = 150.0
+    GAP = 0.5
+    rng = random.Random(20261222)
+    (W / "clips").mkdir(exist_ok=True)
+    cache = W / "pub"
+    clips = []
+
+
+    def to16k(audio, sr):
+        if audio.ndim > 1:
+            audio = audio.mean(1)
+        if sr != SR:
+            g = np.gcd(sr, SR)
+            audio = resample_poly(audio, SR // g, sr // g)
+        return audio.astype(np.float32)
+
+
+    def pack(prefix, source, genre, utts, count):
+        """発話 (audio, text) を 0.5 秒の無音を挟んで 150 秒以内のクリップにつなぐ"""
+        made = 0
+        while utts and made < count:
+            parts, segs, t = [], [], 0.0
+            while utts and t + len(utts[0][0]) / SR <= CLIP:
+                audio, text = utts.pop(0)
+                segs.append({"s": round(t, 3), "e": round(t + len(audio) / SR, 3), "text": text, "fg": "", "multi": False,
+                             "name": ""})
+                parts += [audio, np.zeros(int(GAP * SR), np.float32)]
+                t += len(audio) / SR + GAP
+            if not segs:
+                utts.pop(0)
+                continue
+            cid = f"{prefix}{made:02d}"
+            sf.write(W / "clips" / f"{cid}.wav", np.concatenate(parts), SR, subtype="PCM_16")
+            clips.append({"cid": cid, "rid": source, "title": source, "genre": genre, "offset": 0, "dur": round(t, 3),
+                          "ref": True, "segs": segs})
+            made += 1
+        print(f"{genre}: {made} clips, {sum(c['dur'] for c in clips if c['genre'] == genre) / 60:.1f} min")
+
+
+    # ReazonSpeech test: 1 つ目の parquet から無作為に選ぶ
+    repo = "japanese-asr/ja_asr.reazonspeech_test"
+    table = pq.read_table(hf_hub_download(repo, "data/test-00000-of-00002.parquet", repo_type="dataset", cache_dir=cache))
+    rows = list(range(table.num_rows))
+    rng.shuffle(rows)
+    utts = []
+    for i in rows[:700]:
+        audio, sr = sf.read(io.BytesIO(table["audio"][i].as_py()["bytes"]), dtype="float32")
+        text = table["transcription"][i].as_py()
+        if text and 1.0 <= len(audio) / sr <= 20:
+            utts.append((to16k(audio, sr), text))
+    del table
+    pack("r", repo, "reazonspeech", utts, 12)
+
+    # FLEURS ja_jp test
+    repo = "google/fleurs"
+    tsv = hf_hub_download(repo, "data/ja_jp/test.tsv", repo_type="dataset", cache_dir=cache)
+    texts = {}
+    with open(tsv, encoding="utf-8") as f:
+        for row in csv.reader(f, delimiter="\t", quoting=csv.QUOTE_NONE):
+            texts[row[1]] = row[2]
+    names = sorted(texts)
+    rng.shuffle(names)
+    want = set(names[:150])
+    found = {}
+    with tarfile.open(hf_hub_download(repo, "data/ja_jp/audio/test.tar.gz", repo_type="dataset", cache_dir=cache), "r|gz") as tar:
+        for m in tar:
+            name = m.name.rsplit("/", 1)[-1]
+            if m.isfile() and name in want:
+                audio, sr = sf.read(io.BytesIO(tar.extractfile(m).read()), dtype="float32")
+                found[name] = to16k(audio, sr)
+    pack("f", repo, "fleurs", [(found[n], texts[n]) for n in names[:150] if n in found], 4)
+
+    # JVNV: 話者 2〜4 人が交互に話す合成クリップ (重なりなし、間は 0.2〜0.8 秒)
+    repo = "litagin/jvnv_corpus_v1_no_nv"
+    files = [f for f in list_repo_files(repo, repo_type="dataset") if f.endswith(".wav")]
+    by_spk = {}
+    for f in sorted(files):
+        by_spk.setdefault(f.split("/")[0], []).append(f)
+    for v in by_spk.values():
+        rng.shuffle(v)
+    speakers = sorted(by_spk)
+    for n, k in enumerate([2, 3, 4, 2, 3, 4]):
+        spk = rng.sample(speakers, k)
+        parts, segs, t, prev = [], [], 0.0, None
+        while True:
+            s = rng.choice([x for x in spk if x != prev])
+            if not by_spk[s]:
+                break
+            audio, sr = sf.read(hf_hub_download(repo, by_spk[s].pop(), repo_type="dataset", cache_dir=cache), dtype="float32")
+            audio = to16k(audio, sr)
+            gap = rng.uniform(0.2, 0.8)
+            if t + gap + len(audio) / SR > CLIP:
+                break
+            parts += [np.zeros(int(gap * SR), np.float32), audio]
+            t += gap
+            segs.append({"s": round(t, 3), "e": round(t + len(audio) / SR, 3), "text": "", "fg": s, "multi": False, "name": ""})
+            t += len(audio) / SR
+            prev = s
+        cid = f"d{n:02d}"
+        sf.write(W / "clips" / f"{cid}.wav", np.concatenate(parts), SR, subtype="PCM_16")
+        clips.append({"cid": cid, "rid": repo, "title": repo, "genre": "jvnv-mix", "offset": 0, "dur": round(t, 3),
+                      "ref": False, "diar": True, "segs": segs})
+        print(f"{cid}: speakers {k} turns {len(segs)} dur {t:.0f}s")
+
+    tv = json.loads((W / "clips_tv.json").read_text()) if (W / "clips_tv.json").exists() else []
+    if sum(1 for c in clips if c["ref"]) < 5:
+        raise SystemExit("too few reference clips")
+    (W / "clips.json").write_text(json.dumps(clips + tv, ensure_ascii=False))
+    print("clips", len(clips) + len(tv), "asr ref", sum(1 for c in clips if c["ref"]), "diar", sum(1 for c in clips if c.get("diar")),
+          "tv (no ref)", len(tv))
   vad.py: |
     # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
     import json
@@ -326,7 +459,7 @@ data:
     if not model.exists():
         urllib.request.urlretrieve("https://github.com/k2-fsa/sherpa-onnx/releases/download/asr-models/silero_vad.onnx", model)
 
-    clips = json.loads((W / "clips.json").read_text())
+    clips = [c for c in json.loads((W / "clips.json").read_text()) if not c.get("diar")]
     total = 0.0
     t0 = time.time()
     for c in clips:
@@ -378,7 +511,7 @@ data:
         print("separation already done")
         raise SystemExit(0)
 
-    clips = json.loads((W / "clips.json").read_text())
+    clips = [c for c in json.loads((W / "clips.json").read_text()) if not c.get("diar")]
     t0 = time.time()
     model = get_model("htdemucs")
     model.eval()
@@ -716,7 +849,7 @@ data:
             print(f"{full}: already done")
             return
         driver, spec, license_ = MODELS[base]
-        clips = json.loads((W / "clips.json").read_text())
+        clips = [c for c in json.loads((W / "clips.json").read_text()) if not c.get("diar")]
         t0 = time.time()
         if driver == "fw-novad":
             run, size = load_fw(spec, vad=False)
@@ -829,7 +962,7 @@ data:
             print(f"{name}: already done")
             return
         driver, spec, license_ = SYSTEMS[name]
-        clips = json.loads((W / "clips.json").read_text())
+        clips = [c for c in json.loads((W / "clips.json").read_text()) if c.get("diar")]
         t0 = time.time()
         run, size = globals()["load_" + driver](spec)
         load = time.time() - t0
@@ -869,9 +1002,10 @@ data:
     GENRE = {0: "news", 1: "sports", 2: "info", 3: "drama", 4: "music", 5: "variety", 6: "movie", 7: "anime",
              8: "docu", 10: "hobby", 15: "other"}
     allclips = json.loads((W / "clips.json").read_text())
-    # 正解 (字幕) のあるクリップだけで CER を出す。正解の無いクリップは速さとモデルどうしの一致に使う
-    clips = [c for c in allclips if c.get("ref", True)]
-    nocap = [c for c in allclips if not c.get("ref", True)]
+    # 正解のあるクリップ (公開データ) で CER を出す。録画のクリップは正解が無いので、速さとモデルどうしの一致に使う
+    clips = [c for c in allclips if c.get("ref")]
+    nocap = [c for c in allclips if not c.get("ref") and not c.get("diar")]
+    dclips = [c for c in allclips if c.get("diar")]
     kks = pykakasi.kakasi()
     tagger = fugashi.Tagger()
 
@@ -944,7 +1078,7 @@ data:
 
 
     print("\n## ASR")
-    print("| model | CER | CER(kana) | news CER | median clip CER | PN hit | PN F1 | hyp/ref len | RTF | load s | peak RSS MB | model MB | license |")
+    print("| model | CER | CER(kana) | ReazonSpeech CER | FLEURS CER | median clip CER | PN hit | PN F1 | hyp/ref len | RTF | load s | peak RSS MB | model MB | license |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     per_genre = {}
     summary = {}
@@ -956,10 +1090,12 @@ data:
         cids = [c["cid"] for c in clips if c["cid"] in hyp]
         if not cids:
             continue
-        news = [c["cid"] for c in clips if c["genre"] == 0 and c["cid"] in hyp]
+        news = [c["cid"] for c in clips if c["genre"] == "reazonspeech" and c["cid"] in hyp]
+        fl = [c["cid"] for c in clips if c["genre"] == "fleurs" and c["cid"] in hyp]
         cer = cer_sum(cids, hyp, ref_n, norm)
         cer_k = cer_sum(cids, hyp, ref_r, reading)
         cer_news = cer_sum(news, hyp, ref_n, norm)
+        cer_fl = cer_sum(fl, hyp, ref_n, norm)
         med = statistics.median(Levenshtein.distance(ref_n[k], norm(hyp[k])) / max(1, len(ref_n[k])) for k in cids)
         hits = total = 0
         ref_c, hyp_c = Counter(), Counter()
@@ -975,10 +1111,10 @@ data:
         r = match / max(1, sum(ref_c.values()))
         pn_f1 = 2 * p * r / (p + r) if p + r else 0.0
         ratio = sum(len(norm(hyp[k])) for k in cids) / max(1, sum(len(ref_n[k]) for k in cids))
-        timed = [c for c in allclips if c["cid"] in st["proc_s"]]
+        timed = [c for c in allclips if c["cid"] in st["proc_s"] and not c.get("diar")]
         rtf = sum(st["proc_s"][c["cid"]] for c in timed) / sum(c["dur"] for c in timed)
         summary[d.name] = cer
-        print(f"| {d.name} | {cer:.3f} | {cer_k:.3f} | {cer_news:.3f} | {med:.3f} | {hits / max(1, total):.3f} ({hits}/{total}) | {pn_f1:.3f} | "
+        print(f"| {d.name} | {cer:.3f} | {cer_k:.3f} | {cer_news:.3f} | {cer_fl:.3f} | {med:.3f} | {hits / max(1, total):.3f} ({hits}/{total}) | {pn_f1:.3f} | "
               f"{ratio:.2f} | {rtf:.3f} | {st['load_s']:.0f} | {st['maxrss_mb']:.0f} | {st["model_bytes"] / 1e6:.0f} | {st.get("license", "")} |")
         for g in sorted({c["genre"] for c in clips}):
             gc = [c["cid"] for c in clips if c["genre"] == g and c["cid"] in hyp]
@@ -993,7 +1129,7 @@ data:
         for m, v in per_genre.items():
             print(f"| {m} | " + " | ".join(f"{v.get(g, float('nan')):.3f}" for g in genres) + " |")
 
-    # 話者分離。正解は字幕の色と (名前) の印から作る粗いもの
+    # 話者分離。正解は JVNV の発話を話者が入れ替わるようにつないだ合成クリップ (fg に話者名)
     STEP = 0.01
 
 
@@ -1038,7 +1174,7 @@ data:
 
 
     usable = []
-    for c in clips:
+    for c in dclips:
         ref, nref = ref_labels(c, True)
         durs = {}
         for s, e, k in ref:
@@ -1046,27 +1182,25 @@ data:
         tot = sum(durs.values()) or 1
         if sum(1 for v in durs.values() if v / tot >= 0.1) >= 2:
             usable.append(c["cid"])
-    print(f"\n## diarization (reference from caption colours / name tags; usable clips {len(usable)}/{len(clips)}: "
+    print(f"\n## diarization (synthetic JVNV mixes, no overlap; usable clips {len(usable)}/{len(dclips)}: "
           f"{','.join(usable)})")
-    systems = {"baseline-1spk": {c["cid"]: [[0, c["dur"], 0]] for c in clips}}
+    systems = {"baseline-1spk": {c["cid"]: [[0, c["dur"], 0]] for c in dclips}}
     stats = {}
     for d in sorted((W / "out").iterdir()):
         if (d / "diar.json").exists():
             systems[d.name] = json.loads((d / "diar.json").read_text())
             stats[d.name] = json.loads((d / "stats.json").read_text())
-    print("| system | DER all cues | DER coloured only | miss/fa/conf (all) | speakers found vs cue labels (mean abs diff) | RTF | peak RSS MB | model MB |")
+    print("| system | DER (collar 0.5 s) | DER (no collar) | miss/fa/conf (collar 0.5) | speaker count error (mean abs) | RTF | peak RSS MB | model MB |")
     print("|---|---|---|---|---|---|---|---|")
     for name, hyp in systems.items():
         acc = {True: np.zeros(4), False: np.zeros(4)}
         diffs = []
-        for c in clips:
+        for c in dclips:
             if c["cid"] not in usable or c["cid"] not in hyp:
                 continue
             for use_white in (True, False):
-                ref, nref = ref_labels(c, use_white)
-                if nref == 0:
-                    continue
-                r = der(ref, nref, hyp[c["cid"]], c["dur"])
+                ref, nref = ref_labels(c, True)
+                r = der(ref, nref, hyp[c["cid"]], c["dur"], 0.5 if use_white else 0.0)
                 if r:
                     acc[use_white] += np.array(r)
             _, nref = ref_labels(c, True)

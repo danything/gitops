@@ -10,7 +10,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-4
+  name: asr-bench-5
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -81,6 +81,26 @@ spec:
           securityContext: *sc
           resources: *res
           volumeMounts: *encmounts
+        # 字幕のある録画が足りないので、CER と話者分離の正解は公開データ (ReazonSpeech test・FLEURS・JVNV) で作る。
+        # 録画のクリップは正解なしで、速さとモデルどうしの一致に使う
+        - name: data-public
+          image: *py
+          command:
+            - sh
+            - -c
+            - |
+              [ -f /work/clips.json ] && exit 0
+              set -e
+              V=/work/venv/pub
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q pyarrow numpy scipy soundfile huggingface_hub && touch $V/.ok; }
+              HF_HOME=/work/pub $V/bin/python /scripts/public.py
+              rm -rf /work/pub
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
         # 声だけを抜く (Demucs)。上位のモデルで、抜く前と後を比べる
         - name: separation
           image: *py
