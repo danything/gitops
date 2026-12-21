@@ -618,8 +618,13 @@ data:
     REVISIONS = {}
 
 
-    def hf(repo, **kw):
-        from huggingface_hub import snapshot_download
+    def hf(repo, local=False, **kw):
+        from huggingface_hub import HfApi, snapshot_download
+        if local:
+            # 実ファイルで置く。onnxruntime は外部データ (encoder_weights.bin) がモデルと同じディレクトリの外 (キャッシュの blobs/) を
+            # 指すと読まない
+            REVISIONS[repo] = HfApi().model_info(repo).sha
+            return snapshot_download(repo, revision=REVISIONS[repo], local_dir=str(W / "models" / repo.replace("/", "__")), **kw)
         path = snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
         REVISIONS[repo] = pathlib.Path(path).name
         return path
@@ -729,7 +734,7 @@ data:
             os.rename(next(p for p in src.parent.iterdir() if p.name.startswith("Haas-ASR-")), src)
         sys.path.insert(0, str(src))
         from ondevice.onnx.run import OnnxTranscriber
-        path = pathlib.Path(hf(repo, allow_patterns=["Haas-ja-v1.5-int8/*"])) / "Haas-ja-v1.5-int8"
+        path = pathlib.Path(hf(repo, local=True, allow_patterns=["Haas-ja-v1.5-int8/*"])) / "Haas-ja-v1.5-int8"
         asr = OnnxTranscriber(path, provider="cpu", threads=THREADS)
 
         def run(audio, ranges):
