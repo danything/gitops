@@ -7,14 +7,14 @@ namespace Ops;
 /// </summary>
 static class ImageIgnore
 {
-    const string Glibc = "CVE-2026-136270";
-
     public sealed record Entry(string Image, string[] Ids, string Why, string[]? Tags = null);
 
     public static readonly Entry[] List =
     [
-        new("quay.io/cilium/cilium-envoy", [Glibc],
-            "glibc(Ubuntu 24.04)。版は cilium v1.20.5 が決める(cilium は最新)",
-            ["v1.39.6-1794557904-dee711ff0e84b106edd0abcdd71961af1b870359"]),
+        // Ubuntu の shadow(login・passwd)は 1:4.13+dfsg1-4ubuntu3.4 で直っている。envoy のイメージは cilium の版が決めるので、
+        // cilium の次の版で envoy のタグが替わると外れる(cilium v1.20.6 は最新)
+        new("quay.io/cilium/cilium-envoy", ["CVE-2026-150246"],
+            "shadow(Ubuntu 24.04)。版は cilium v1.20.6 が決める(cilium は最新)",
+            ["v1.39.6-1797429936-be3ad306cce229ce1db92133f22896ce20ebaae8"]),
     ];
 }
