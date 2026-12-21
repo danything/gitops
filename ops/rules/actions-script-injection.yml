@@ -26,6 +26,11 @@ rules:
           metavariable: $SCRIPT
           # 誰でも書ける値だけ: issue・PR・discussion のタイトルと本文、コメント・レビューの本文、PR の head の枝・ラベル・既定の枝、
           # コミットのメッセージと作者の名前・メール、Wiki のページ名、workflow_run の枝・タイトル・コミット。
-          # inputs (workflow_dispatch など) と、リリース・リポジトリの名前のように書ける人が限られる値は見ない
+          # inputs (workflow_dispatch など) と、リリース・リポジトリの名前のように書ける人が限られる値は見ない。
+          # 1 つの ${{ }} の中なら、format・join・toJSON のような関数で包んでいても当てる (中の '{0}' の } も読み飛ばす)。
+          # それらの値を含むオブジェクト (github・github.event・github.event.pull_request など) をそのまま置いたものも当てる。
+          # 文字列にすると JSON になり、中のタイトルや本文がそのまま入るため。
+          # forgejo.* と forge.* は Forgejo Runner で github.* と同じもの (act/exprparser/interpreter.go の evaluateVariable)。
+          # 式の名前は大文字と小文字を区別しない
           regex: >-
-            (?s).*?\$\{\{[^}]*(github\.event\.(issue|pull_request|discussion)\.(title|body)|github\.event\.(comment|review)\.body|github\.event\.pull_request\.head\.(ref|label|repo\.default_branch)|github\.head_ref|github\.event\.(head_commit|commits(\[[^\]]*\]|\.\*))\.(message|author\.(name|email))|github\.event\.pages(\[[^\]]*\]|\.\*)\.page_name|github\.event\.workflow_run\.(head_branch|display_title|head_commit\.(message|author\.(name|email))))\b
+            (?si).*?\$\{\{(?:[^}]|\}[^}])*?[^\w.}](?:github|forgejo|forge)(?:\.(?:event\.(?:issue|pull_request|discussion)\.(?:title|body)|event\.(?:comment|review)\.body|event\.pull_request\.head\.(?:ref|label|repo\.default_branch)|head_ref|event\.(?:head_commit|commits(?:\[[^\]]*\]|\.\*))\.(?:message|author\.(?:name|email))|event\.pages(?:\[[^\]]*\]|\.\*)\.page_name|event\.workflow_run\.(?:head_branch|display_title|head_commit\.(?:message|author\.(?:name|email))))\b|(?:\.event(?:\.(?:issue|discussion|comment|review|pull_request(?:\.head(?:\.repo)?)?|head_commit(?:\.author)?|commits(?:(?:\[[^\]]*\]|\.\*)(?:\.author)?)?|pages(?:\[[^\]]*\]|\.\*)?|workflow_run(?:\.head_commit(?:\.author)?)?))?)?(?:[^\w.\[]|$))
