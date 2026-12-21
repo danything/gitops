@@ -62,17 +62,17 @@ data:
             print(label, con.execute(sql).fetchone()[0])
         rows = con.execute(
             """
-            SELECT r.id, r.name, r.series, r.genre_detail, r.library_path, ci.lines
+            SELECT r.id, r.name, r.series, r.genre_detail, r.library_path, coalesce(ci.lines, 0)
             FROM recordings r LEFT JOIN caption_index ci ON ci.recording_id = r.id
             WHERE r.deleted_at IS NULL AND r.library_path IS NOT NULL AND r.cm_kept IS NULL
-              AND (ci.state IS NULL OR ci.state = 'waiting' OR (ci.state = 'done' AND ci.lines >= 40))
+              AND (ci.state IS NULL OR ci.state IN ('waiting', 'missing') OR (ci.state = 'done' AND ci.lines >= 40))
             """
         ).fetchall()
         con.close()
     finally:
         # 写しは選んだらすぐ消す (失敗しても残さない)
         shutil.rmtree(db, ignore_errors=True)
-    print("captioned recordings", len(rows))
+    print("recordings to probe", len(rows))
 
     # 録画は多くないので、字幕のある録画を全部候補にする (同じシリーズは 2 本まで)。並びは固定の種で混ぜる
     rng = random.Random(20261221)
@@ -102,7 +102,7 @@ data:
         except Exception:
             continue
         kinds = [s.get("codec_type") for s in info.get("streams", [])]
-        if "subtitle" not in kinds or "audio" not in kinds:
+        if "audio" not in kinds:
             continue
         duration = float(info["format"].get("duration", 0))
         if duration < 300:
@@ -112,6 +112,7 @@ data:
             "rid": rid,
             "title": name,
             "genre": lv1,
+            "captioned": "subtitle" in kinds,
             "path": str(full),
             "duration": duration,
             "start": float(info["format"].get("start_time", 0) or 0),
@@ -124,7 +125,7 @@ data:
     genres: dict[int, int] = {}
     for c in cands:
         genres[c["genre"]] = genres.get(c["genre"], 0) + 1
-    print("candidates", len(cands), "by genre", dict(sorted(genres.items())))
+    print("candidates", len(cands), "captioned", sum(c["captioned"] for c in cands), "by genre", dict(sorted(genres.items())))
   captions.ts: |
     // 候補の録画の字幕 (S_ARIBSUB) を ffprobe でコマごとに取り出し、@danything/arib でデコードする。
     // 出力は /work/cap/<録画の ID>.json (時刻・字・色・ルビか)。字の中身はログに出さない
@@ -192,6 +193,8 @@ data:
     W = pathlib.Path("/work")
     CLIP = 150.0
     TARGET = 20
+    MAXWIN = 16
+    NOCAP = 2
     GENRE = {0: "ニュース", 1: "スポーツ", 2: "情報・ワイドショー", 3: "ドラマ", 4: "音楽", 5: "バラエティ",
              6: "映画", 7: "アニメ", 8: "ドキュメンタリー", 9: "劇場", 10: "趣味・教育", 15: "その他"}
     NAME = re.compile(r"^\s*[（(]([^（）()]{1,12})[）)]")
@@ -237,10 +240,8 @@ data:
         if not main:
             return 60 <= s <= c["duration"] - CLIP - 60
         return any(ch["start"] - c["start"] + 5 <= s and s + CLIP <= ch["end"] - c["start"] - 5 for ch in main)
-
-
-    # 録画ごとに、字幕の多い順に重ならない窓を 3 つまで挙げる
-    options = []
+    # 録画ごとに、字幕の多い順に重ならない窓を MAXWIN まで挙げる。字幕の無い録画は、正解なしの窓 (速さとモデルどうしの一致を見る) を NOCAP 本
+    options, nocap = [], []
     for c in cands:
         segs = segments(c)
         scored = []
@@ -252,17 +253,22 @@ data:
         scored.sort(reverse=True)
         picked = []
         for n, s in scored:
-            if n < 150 or len(picked) >= 3:
+            if n < 150 or len(picked) >= MAXWIN:
                 break
             if all(abs(s - p) >= CLIP for _, p in picked):
                 picked.append((n, s))
-        if not picked:
-            print(f"skip rid {c['rid']}: too few captions")
-        options.append((c, segs, picked))
+        if picked:
+            options.append((c, segs, picked))
+            continue
+        print(f"rid {c['rid']}: no captioned window, used without reference")
+        span = c["duration"] - c["start"]
+        for frac in (0.3, 0.65)[:NOCAP]:
+            s = max(0.0, min(span - CLIP, round(span * frac / 10) * 10))
+            nocap.append((c, [], (0, s)))
 
-    # 種別を順に回し、録画の 1 つ目の窓から使う。足りなければ 2 つ目、3 つ目
+    # 種別を順に回し、録画の 1 つ目の窓から使う。足りなければ 2 つ目、3 つ目…
     order = []
-    for rank in range(3):
+    for rank in range(MAXWIN):
         by_genre: dict[int, list] = {}
         for c, segs, picked in options:
             if rank < len(picked):
@@ -271,13 +277,13 @@ data:
             for g in sorted(by_genre):
                 if by_genre[g]:
                     order.append(by_genre[g].pop(0))
+    order = order[:TARGET] + nocap
 
     clips = []
     for c, segs, (best, best_s) in order:
-        if len(clips) >= TARGET:
-            break
         g = c["genre"]
-        cid = f"c{len(clips):02d}"
+        ref = best > 0
+        cid = f"c{len(clips):02d}" if ref else f"n{len(clips):02d}"
         wav = W / "clips" / f"{cid}.wav"
         r = subprocess.run(
             [W / "bin" / "ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(best_s), "-t", str(CLIP), "-i", c["path"],
@@ -290,15 +296,16 @@ data:
         window = [dict(x, s=round(x["s"] - best_s, 3), e=round(min(x["e"], best_s + CLIP) - best_s, 3))
                   for x in segs if best_s <= x["s"] < best_s + CLIP]
         clips.append({"cid": cid, "rid": c["rid"], "title": c["title"], "genre": g, "offset": best_s, "dur": CLIP,
-                      "segs": window})
+                      "ref": ref, "segs": window})
         colors = {x["fg"] for x in window}
         names = sum(1 for x in window if x["name"])
-        print(f"{cid} rid {c['rid']} {GENRE.get(g, g)} 「{c['title']}」 ref chars {best} segs {len(window)} colors {len(colors)} name tags {names}")
+        print(f"{cid} rid {c['rid']} {GENRE.get(g, g)} 「{c['title']}」 offset {best_s:.0f}s ref chars {best} "
+              f"segs {len(window)} colors {len(colors)} name tags {names}")
 
-    if len(clips) < 5:
-        raise SystemExit(f"too few clips: {len(clips)}")
+    if sum(1 for c in clips if c["ref"]) < 5:
+        raise SystemExit(f"too few captioned clips: {sum(1 for c in clips if c['ref'])}")
     (W / "clips.json").write_text(json.dumps(clips, ensure_ascii=False))
-    print("clips", len(clips), "minutes", round(len(clips) * CLIP / 60, 1))
+    print("clips", len(clips), "with reference", sum(1 for c in clips if c["ref"]), "minutes", round(len(clips) * CLIP / 60, 1))
   vad.py: |
     # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
     import json
@@ -858,7 +865,10 @@ data:
     W = pathlib.Path("/work")
     GENRE = {0: "news", 1: "sports", 2: "info", 3: "drama", 4: "music", 5: "variety", 6: "movie", 7: "anime",
              8: "docu", 10: "hobby", 15: "other"}
-    clips = json.loads((W / "clips.json").read_text())
+    allclips = json.loads((W / "clips.json").read_text())
+    # 正解 (字幕) のあるクリップだけで CER を出す。正解の無いクリップは速さとモデルどうしの一致に使う
+    clips = [c for c in allclips if c.get("ref", True)]
+    nocap = [c for c in allclips if not c.get("ref", True)]
     kks = pykakasi.kakasi()
     tagger = fugashi.Tagger()
 
@@ -934,6 +944,7 @@ data:
     print("| model | CER | CER(kana) | news CER | median clip CER | PN hit | PN F1 | hyp/ref len | RTF | load s | peak RSS MB | model MB | license |")
     print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
     per_genre = {}
+    summary = {}
     for d in sorted((W / "out").iterdir()):
         if not (d / "hyp.json").exists():
             continue
@@ -961,14 +972,15 @@ data:
         r = match / max(1, sum(ref_c.values()))
         pn_f1 = 2 * p * r / (p + r) if p + r else 0.0
         ratio = sum(len(norm(hyp[k])) for k in cids) / max(1, sum(len(ref_n[k]) for k in cids))
-        audio = sum(c["dur"] for c in clips if c["cid"] in cids)
-        rtf = sum(st["proc_s"][k] for k in cids) / audio
+        timed = [c for c in allclips if c["cid"] in st["proc_s"]]
+        rtf = sum(st["proc_s"][c["cid"]] for c in timed) / sum(c["dur"] for c in timed)
+        summary[d.name] = cer
         print(f"| {d.name} | {cer:.3f} | {cer_k:.3f} | {cer_news:.3f} | {med:.3f} | {hits / max(1, total):.3f} ({hits}/{total}) | {pn_f1:.3f} | "
               f"{ratio:.2f} | {rtf:.3f} | {st['load_s']:.0f} | {st['maxrss_mb']:.0f} | {st["model_bytes"] / 1e6:.0f} | {st.get("license", "")} |")
         for g in sorted({c["genre"] for c in clips}):
             gc = [c["cid"] for c in clips if c["genre"] == g and c["cid"] in hyp]
             per_genre.setdefault(d.name, {})[GENRE.get(g, g)] = cer_sum(gc, hyp, ref_n, norm)
-        print(f"<!-- {d.name}: {st['setup']} ({st['repo']}) clips {len(cids)}/{len(clips)} -->")
+        print(f"<!-- {d.name}: {st.get('driver')} {st['repo']} revisions {st.get('revisions')} clips {len(cids)}/{len(clips)} -->")
 
     if per_genre:
         genres = list(next(iter(per_genre.values())).keys())
@@ -1068,3 +1080,19 @@ data:
         print(f"| {name} | {(a[:3].sum() / a[3]) if a[3] else float('nan'):.3f} | {(b[:3].sum() / b[3]) if b[3] else float('nan'):.3f} | "
               f"{a[0] / max(1, a[3]):.2f}/{a[1] / max(1, a[3]):.2f}/{a[2] / max(1, a[3]):.2f} | "
               f"{statistics.mean(diffs) if diffs else float('nan'):.2f} | {rtf} | {rss} | {size} |")
+
+    # 字幕の無い録画のクリップでは、CER がいちばん低いモデルの書き起こしを仮の正解にして、ほかのモデルとの差を見る
+    if nocap and summary:
+        best = min((m for m in summary if "+" not in m), key=summary.get, default=None)
+        if best:
+            pivot = json.loads((W / "out" / best / "hyp.json").read_text())
+            print(f"\n## agreement on uncaptioned clips ({len(nocap)} clips, {sum(c['dur'] for c in nocap) / 60:.1f} min), "
+                  f"CER against {best}")
+            print("| model | CER vs pivot |")
+            print("|---|---|")
+            for m in summary:
+                hyp = json.loads((W / "out" / m / "hyp.json").read_text())
+                ks = [c["cid"] for c in nocap if c["cid"] in hyp and c["cid"] in pivot]
+                e = sum(Levenshtein.distance(norm(pivot[k]), norm(hyp[k])) for k in ks)
+                n = sum(len(norm(pivot[k])) for k in ks)
+                print(f"| {m} | {e / n if n else float('nan'):.3f} |")
