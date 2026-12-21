@@ -7,6 +7,7 @@ metadata:
 data:
   prep.py: |
     # 準備: ffmpeg を取り、DB の写しから字幕のある録画を選ぶ。DB の写しは選んだらすぐ消す
+    import hashlib
     import json
     import os
     import pathlib
@@ -21,15 +22,25 @@ data:
     BIN = W / "bin"
     BIN.mkdir(parents=True, exist_ok=True)
 
-    FFMPEG = "https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-n9.1-latest-linux64-gpl-9.1.tar.xz"
+    # 版とチェックサムを固定した静的ビルド
+    FFMPEG = ("https://github.com/BtbN/FFmpeg-Builds/releases/download/autobuild-2026-12-21-12-44/"
+              "ffmpeg-n9.1-55-g7b14643730-linux64-gpl-9.1.tar.xz")
+    FFMPEG_SHA256 = "5275b84d8a028681a927140c44e28d0d46fb9f2f15a9894bceb1daa074f1b211"
     if not (BIN / "ffprobe").exists():
-        with urllib.request.urlopen(FFMPEG) as res, tarfile.open(fileobj=res, mode="r|xz") as tar:
+        archive = W / "tmp" / "ffmpeg.tar.xz"
+        urllib.request.urlretrieve(FFMPEG, archive)
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        if digest != FFMPEG_SHA256:
+            archive.unlink()
+            raise SystemExit(f"ffmpeg checksum mismatch: {digest}")
+        with tarfile.open(archive, mode="r:xz") as tar:
             for m in tar:
                 name = m.name.rsplit("/", 1)[-1]
                 if m.isfile() and m.name.endswith("/bin/" + name) and name in ("ffmpeg", "ffprobe"):
                     with tar.extractfile(m) as src, open(BIN / name, "wb") as dst:
                         shutil.copyfileobj(src, dst)
                     os.chmod(BIN / name, 0o755)
+        archive.unlink()
     print("ffmpeg", subprocess.run([BIN / "ffmpeg", "-version"], capture_output=True, text=True).stdout.splitlines()[0])
 
     db = W / "db"
@@ -38,17 +49,20 @@ data:
         src = pathlib.Path("/data/denpa.db" + suffix)
         if src.exists():
             shutil.copyfile(src, db / ("denpa.db" + suffix))
-    con = sqlite3.connect(db / "denpa.db")
-    rows = con.execute(
-        """
-        SELECT r.id, r.name, r.series, r.genre_detail, r.library_path, ci.lines
-        FROM recordings r JOIN caption_index ci ON ci.recording_id = r.id
-        WHERE r.deleted_at IS NULL AND r.error IS NULL AND r.library_path IS NOT NULL
-          AND r.cm_kept IS NULL AND ci.state = 'done' AND ci.lines >= 80
-        """
-    ).fetchall()
-    con.close()
-    shutil.rmtree(db)
+    try:
+        con = sqlite3.connect(db / "denpa.db")
+        rows = con.execute(
+            """
+            SELECT r.id, r.name, r.series, r.genre_detail, r.library_path, ci.lines
+            FROM recordings r JOIN caption_index ci ON ci.recording_id = r.id
+            WHERE r.deleted_at IS NULL AND r.error IS NULL AND r.library_path IS NOT NULL
+              AND r.cm_kept IS NULL AND ci.state = 'done' AND ci.lines >= 80
+            """
+        ).fetchall()
+        con.close()
+    finally:
+        # 写しは選んだらすぐ消す (失敗しても残さない)
+        shutil.rmtree(db, ignore_errors=True)
     print("captioned recordings", len(rows))
 
     # 録画は多くないので、字幕のある録画を全部候補にする (同じシリーズは 2 本まで)。並びは固定の種で混ぜる
@@ -272,6 +286,8 @@ data:
         names = sum(1 for x in window if x["name"])
         print(f"{cid} rid {c['rid']} {GENRE.get(g, g)} 「{c['title']}」 ref chars {best} segs {len(window)} colors {len(colors)} name tags {names}")
 
+    if len(clips) < 5:
+        raise SystemExit(f"too few clips: {len(clips)}")
     (W / "clips.json").write_text(json.dumps(clips, ensure_ascii=False))
     print("clips", len(clips), "minutes", round(len(clips) * CLIP / 60, 1))
   vad.py: |
@@ -428,9 +444,14 @@ data:
         return sum(p.stat().st_size for p in pathlib.Path(path).rglob("*") if p.is_file())
 
 
+    REVISIONS = {}
+
+
     def hf(repo, **kw):
         from huggingface_hub import snapshot_download
-        return snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
+        path = snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
+        REVISIONS[repo] = pathlib.Path(path).name
+        return path
 
 
     def split(audio, max_s=CHUNK):
@@ -531,7 +552,7 @@ data:
         src = W / "src" / "Haas-ASR"
         if not src.exists():
             src.parent.mkdir(parents=True, exist_ok=True)
-            with urllib.request.urlopen("https://codeload.github.com/third-intelligence/Haas-ASR/tar.gz/refs/heads/main") as res, \
+            with urllib.request.urlopen("https://codeload.github.com/third-intelligence/Haas-ASR/tar.gz/e8764a8b01a3db66b1260eb43b424c3a3536828a") as res, \
                     tarfile.open(fileobj=res, mode="r|gz") as tar:
                 tar.extractall(src.parent, filter="data")
             os.rename(next(p for p in src.parent.iterdir() if p.name.startswith("Haas-ASR-")), src)
@@ -697,7 +718,7 @@ data:
         (out / "hyp.json").write_text(json.dumps(hyp, ensure_ascii=False))
         stats = {"name": full, "repo": str(spec), "license": license_, "driver": driver, "load_s": load, "proc_s": per,
                  "audio_s": sum(c["dur"] for c in clips), "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
-                 "model_bytes": size}
+                 "model_bytes": size, "revisions": REVISIONS}
         (out / "stats.json").write_text(json.dumps(stats))
         print(json.dumps({k: v for k, v in stats.items() if k != "proc_s"}))
 
