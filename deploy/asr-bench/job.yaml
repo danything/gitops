@@ -53,13 +53,14 @@ spec:
             - {name: TARGET, value: "16"}
             - {name: MAXWIN, value: "2"}
             - {name: NOCAP, value: "0"}
-          securityContext: &sc {allowPrivilegeEscalation: false, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
+          securityContext: &sc {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
           resources: &res
             requests: {cpu: "12", memory: 8Gi}
             limits: {cpu: "12", memory: 16Gi}
           # DB を読めるのは data-prep だけ、録画を読めるのは data-prep・data-captions・data-clips だけ。モデルを動かす段 (外から取ったコードが動く) には渡さない
           volumeMounts: &datamounts
             - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
             - {name: scripts, mountPath: /scripts, readOnly: true}
             - {name: data, mountPath: /data, readOnly: true}
             - {name: encoded, mountPath: /media/encoded, readOnly: true}
@@ -81,6 +82,7 @@ spec:
           resources: *res
           volumeMounts: &encmounts
             - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
             - {name: scripts, mountPath: /scripts, readOnly: true}
             - {name: encoded, mountPath: /media/encoded, readOnly: true}
         - name: data-clips
@@ -109,6 +111,7 @@ spec:
           resources: *res
           volumeMounts:
             - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
             - {name: scripts, mountPath: /scripts, readOnly: true}
         # 声だけを抜く (Demucs)。上位のモデルで、抜く前と後を比べる
         - name: separation
@@ -128,6 +131,7 @@ spec:
           resources: *res
           volumeMounts: &mounts
             - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
             - {name: scripts, mountPath: /scripts, readOnly: true}
         # onnxruntime だけで動くもの (sherpa-onnx・Haas の ONNX)。VAD の区間もここで作る
         - name: onnx
@@ -269,6 +273,9 @@ spec:
             limits: {cpu: "4", memory: 4Gi}
           volumeMounts: *mounts
       volumes:
+        # ルートは読み取り専用。書くのは /work (PVC) と /tmp だけ (HOME・TMPDIR・HF やライブラリのキャッシュは env で /work に向けてある)
+        - name: tmp
+          emptyDir: {sizeLimit: 2Gi}
         - name: work
           persistentVolumeClaim: {claimName: asr-bench}
         - name: scripts
