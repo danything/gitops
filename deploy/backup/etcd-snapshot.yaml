@@ -73,7 +73,9 @@ spec:
                   # 初めての回はリポジトリを作る
                   restic cat config >/dev/null 2>&1 || restic init
                   restic backup --host etcd --tag etcd etcd.snapshot
-                  # 中身の解放(prune)も自分でする(このリポジトリを触るのはこれだけ)
+                  # 中身の解放(prune)も自分でする(このリポジトリを触るのはこれだけ)。
+                  # 途中で殺された回のロックが残ると以後ずっと失敗するので、古いロック(30 分超)を先に外す
+                  restic unlock
                   restic forget --host etcd --tag etcd --keep-daily 7 --keep-weekly 4 --prune
               env:
                 # HOME が / のままなので、既定の ~/.cache には 65532 で書けない
