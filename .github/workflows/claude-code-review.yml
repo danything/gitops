@@ -5,6 +5,9 @@ on:
     # `labeled` は、あとから needs-review を貼った bot の PR を拾うため
     types: [opened, synchronize, reopened, ready_for_review, labeled]
 
+# ジョブごとに要るものだけ書く
+permissions: {}
+
 jobs:
   claude-review:
     # Draft と fork(secrets が渡らない)はスキップ。bot の PR は needs-review が付いたもの
