@@ -35,6 +35,11 @@ spec:
             - {name: TMPDIR, value: /work/tmp}
             - {name: PIP_NO_CACHE_DIR, value: "1"}
             - {name: PIP_DISABLE_PIP_VERSION_CHECK, value: "1"}
+            # 12/22 の昼に外への接続が不安定で、pip と HF の取得が途中で切れた。待ち時間と再試行を増やす
+            - {name: PIP_RETRIES, value: "10"}
+            - {name: PIP_TIMEOUT, value: "120"}
+            - {name: HF_HUB_DOWNLOAD_TIMEOUT, value: "120"}
+            - {name: HF_HUB_ETAG_TIMEOUT, value: "60"}
             - {name: PYTHONUNBUFFERED, value: "1"}
             - {name: THREADS, value: "12"}
             - {name: OMP_NUM_THREADS, value: "12"}
