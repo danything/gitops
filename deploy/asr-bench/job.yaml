@@ -114,7 +114,7 @@ spec:
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q pyarrow numpy scipy soundfile huggingface_hub && touch $V/.ok; }
               if [ ! -f /work/clips.json ]; then HF_HOME=/work/pub $V/bin/python /scripts/public.py; rm -rf /work/pub; fi
               # 電話の音質の条件 (koukan の留守電に近い音)。公開データのクリップだけから作り、録画は使わない
-              [ -f /work/clips_phone.json ] || $V/bin/python /scripts/phone.py
+              [ -f /work/clips_phone.json ] || $V/bin/python /scripts/phone.py || echo "FAILED phone"
           env: *env
           securityContext: *sc
           resources: *res
