@@ -26,6 +26,8 @@ spec:
         operator:
           builtInTrivyServer: true
           scanJobsConcurrentLimit: 2
+          # 既定の 5m では、大きいイメージ(headlamp)や回線の遅いときに途中で打ち切られ、結果が残らない
+          scanJobTimeout: 15m
           scanJobTTL: 10m
           rbacAssessmentScannerEnabled: false
           infraAssessmentScannerEnabled: false
