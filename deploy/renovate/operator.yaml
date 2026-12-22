@@ -13,7 +13,7 @@ metadata:
   name: renovate
   namespace: renovate
 spec:
-  image: ghcr.io/renovatebot/renovate:45.47.4
+  image: ghcr.io/renovatebot/renovate:45.47.6
   # 15 分おき (H は RenovateJob の名前から決まる分)。push・マージ・チェックボックスは webhook ですぐ回る
   schedule: "H/15 * * * *"
   # 同じ RenovateJob のリポジトリは 1 本ずつ (キャッシュのディレクトリを 2 本で触らない)

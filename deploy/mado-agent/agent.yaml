@@ -39,7 +39,7 @@ spec:
       containers:
         - name: mado-agent
           # mado と同じイメージ(/app/mado-agent が入った版から)。版は ../mado/mado.yaml と揃える
-          image: ghcr.io/danything/mado:v0.23.0@sha256:643330e24ca7fef44736376a8705ea92493ae4da3aebd09fc4615e26061bb598
+          image: ghcr.io/danything/mado:v0.23.1@sha256:50416e93809d4d4684d0b4848707498f2ba3f8b6b90b7e3528737c9a88c38f3d
           command: ["/app/mado-agent", "--config", "/etc/mado-agent/agent.json", "--name", "$(NODE_NAME)"]
           env:
             - name: NODE_NAME

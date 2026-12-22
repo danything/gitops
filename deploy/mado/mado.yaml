@@ -83,7 +83,7 @@ spec:
                 fieldRef:
                   fieldPath: spec.nodeName
           # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。自動更新はしない(版はここで上げる。Renovate)
-          image: ghcr.io/danything/mado:v0.23.0@sha256:643330e24ca7fef44736376a8705ea92493ae4da3aebd09fc4615e26061bb598
+          image: ghcr.io/danything/mado:v0.23.1@sha256:50416e93809d4d4684d0b4848707498f2ba3f8b6b90b7e3528737c9a88c38f3d
           ports:
             - name: http
               containerPort: 8080
