@@ -65,10 +65,12 @@ const tokens = {
           group("Email Routing Addresses Read"),
           // トンネル doany を消したら外す(dns.ts が持っていた名残り)
           group("Cloudflare Tunnel Read"),
+          // dns.ts の Ruleset
+          group("Account Rulesets Read"),
         ],
       },
       { effect: "allow", resources: JSON.stringify(stateBucket), permissionGroups: [group("Workers R2 Storage Bucket Item Write")] },
-      { effect: "allow", resources: zoneResources, permissionGroups: [group("Zone Read"), group("DNS Read"), group("Zone Settings Read")] },
+      { effect: "allow", resources: zoneResources, permissionGroups: ["Zone Read", "DNS Read", "Zone Settings Read", "Zone Transform Rules Read", "Cache Settings Read"].map(group) },
     ],
   }),
   apply: new cloudflare.AccountToken("apply", {
@@ -85,10 +87,11 @@ const tokens = {
           group("Email Routing Addresses Write"),
           // トンネル doany を消してから外す(消すのにこの権限が要る)
           group("Cloudflare Tunnel Write"),
+          group("Account Rulesets Read"),
         ],
       },
       { effect: "allow", resources: JSON.stringify(stateBucket), permissionGroups: [group("Workers R2 Storage Bucket Item Write")] },
-      { effect: "allow", resources: zoneResources, permissionGroups: [group("Zone Read"), group("DNS Write"), group("Zone Settings Write")] },
+      { effect: "allow", resources: zoneResources, permissionGroups: ["Zone Read", "DNS Write", "Zone Settings Write", "Zone Transform Rules Write", "Cache Settings Write"].map(group) },
     ],
   }),
 };

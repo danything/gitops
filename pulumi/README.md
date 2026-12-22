@@ -162,7 +162,10 @@ rm ~/.config/doany/gh-token   # 終わったら
 ## DNS とゾーンの設定
 
 [dns.ts](dns.ts)。doany.io の DNS のうち **ExternalDNS が作らないもの**(apex・ワイルドカード・メール・CAA・ドメインの確認)と、
-ゾーンの設定(SSL・常に HTTPS・最低の TLS の版・HSTS)。
+ゾーンの設定(SSL・常に HTTPS・最低の TLS の版・HSTS)・ルール(Transform Rules・Cache Rules)。
+
+- **ルールはここだけに書く。** Ruleset は phase ごとに 1 つを丸ごと持つので、画面で足したルールは次の `up` で消える。
+  sonae の公開用のヘッダーの値は config の秘密 `sonaeFrontSecret`(無ければそのルールを作らない)
 
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
   **どちらもここには書かない**(二重に持つと取り合いになる)
