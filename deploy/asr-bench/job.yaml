@@ -11,7 +11,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-6
+  name: asr-bench-7
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -180,10 +180,10 @@ spec:
                 && touch $V/.ok; } || echo "FAILED install fw"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
               run whisper-large-v3 whisper-large-v3-novad whisper-large-v3+vad whisper-large-v3+vocals
-              run anime-whisper
-              run kotoba-whisper-v2.0
+              run anime-whisper anime-whisper+chunk
+              run kotoba-whisper-v2.0 kotoba-whisper-v2.0+chunk
               run whisper-large-v3-turbo
-              run kotoba-whisper-bilingual-v1.0
+              run kotoba-whisper-bilingual-v1.0 kotoba-whisper-bilingual-v1.0+chunk
               run whisper-medium
               run whisper-small
               exit 0
@@ -223,6 +223,8 @@ spec:
             - sh
             - -c
             - |
+              # Ruby-ASR の取得が 2 回とも本文のデコードで切れた (Xet の経路)。HTTP の経路で取る
+              export HF_HUB_DISABLE_XET=1
               V=/work/venv/qwenasr
               both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
@@ -242,9 +244,10 @@ spec:
             - sh
             - -c
             - |
-              V=/work/venv/nemo
+              # torch 2.10 以降は torch.jit.script が無く、NeMo 3.1.0 が読み込めない。動く 2.9 に固定し、venv も作り直す
+              V=/work/venv/nemo-t29
               both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
-              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q "nemo_toolkit[asr]==3.1.0" huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install nemo"
               for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
                 both $V/bin/python /scripts/diar_run.py "$d"
