@@ -451,6 +451,40 @@ data:
     (W / "clips.json").write_text(json.dumps(clips + tv, ensure_ascii=False))
     print("clips", len(clips) + len(tv), "asr ref", sum(1 for c in clips if c["ref"]), "diar", sum(1 for c in clips if c.get("diar")),
           "tv (no ref)", len(tv))
+  phone.py: |
+    # 電話の音質の条件 (koukan の留守電に近い音)。公開データのクリップ (正解のあるもの) を 8 kHz に落として μ-law (G.711) で
+    # 符号化・復号し、16 kHz に戻す。/work/clips/p<cid>.wav と /work/clips_phone.json を書く。録画のクリップは使わない
+    import json
+    import pathlib
+
+    import numpy as np
+    import soundfile as sf
+    from scipy.signal import resample_poly
+
+    W = pathlib.Path("/work")
+    MU = 255.0
+
+
+    def mulaw(x):
+        """G.711 μ-law の 8 bit に量子化して戻す"""
+        x = np.clip(x, -1.0, 1.0)
+        y = np.sign(x) * np.log1p(MU * np.abs(x)) / np.log1p(MU)
+        q = np.round((y + 1) / 2 * 255) / 255 * 2 - 1
+        return np.sign(q) * np.expm1(np.abs(q) * np.log1p(MU)) / MU
+
+
+    clips = [c for c in json.loads((W / "clips.json").read_text()) if c.get("ref") and str(c["genre"]) in ("reazonspeech", "fleurs")]
+    out = []
+    for c in clips:
+        audio, sr = sf.read(str(W / "clips" / f"{c['cid']}.wav"), dtype="float32")
+        assert sr == 16000
+        tel = mulaw(resample_poly(audio, 1, 2))
+        wide = resample_poly(tel, 2, 1).astype(np.float32)[: len(audio)]
+        cid = "p" + c["cid"]
+        sf.write(str(W / "clips" / f"{cid}.wav"), wide, sr, subtype="PCM_16")
+        out.append(dict(c, cid=cid, genre=f"phone-{c['genre']}"))
+    (W / "clips_phone.json").write_text(json.dumps(out, ensure_ascii=False))
+    print("phone clips", len(out), "minutes", round(sum(c["dur"] for c in out) / 60, 1))
   vad.py: |
     # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
     import json
@@ -586,6 +620,10 @@ data:
         "anime-whisper": ("fw", "quantumcookie/anime-whisper-ct2-int8", "mit"),
         "parakeet-ja-ctc-sherpa": ("sherpa_gh", ("nemo_ctc", "sherpa-onnx-nemo-parakeet-tdt_ctc-0.6b-ja-35000-int8.tar.bz2"), "cc-by-4.0"),
         "reazonspeech-k2-v2": ("sherpa_gh", ("transducer", "sherpa-onnx-zipformer-ja-reazonspeech-2024-08-01.tar.bz2"), "apache-2.0"),
+        # koukan の留守電の組み合わせ (sherpa-onnx 2.0.4 + reazonspeech-k2-v2 int8 + silero VAD。docs/architecture.md の「文字起こし」)
+        "koukan-reazonspeech-k2-v2-int8": ("koukan", ("reazon-research/reazonspeech-k2-v2", "291488c8151be24d7da4bf7af26e533fad96e407",
+                                                    {"encoder": "encoder-epoch-99-avg-1.int8.onnx", "decoder": "decoder-epoch-99-avg-1.int8.onnx",
+                                                     "joiner": "joiner-epoch-99-avg-1.int8.onnx", "tokens": "tokens.txt"}), "apache-2.0"),
         "sensevoice-small": ("sherpa_gh", ("sense_voice", "sherpa-onnx-sense-voice-zh-en-ja-ko-yue-int8-2025-09-09.tar.bz2"), "FunASR model license"),
         "haas-ja-v1.0": ("sherpa_hf", ("nemo_transducer", "csukuangfj/sherpa-onnx-nemo-haas-ja-v1.0-int8", None,
                                        {"encoder": "encoder.int8.onnx", "decoder": "decoder.int8.onnx",
@@ -722,6 +760,64 @@ data:
         path = pathlib.Path(hf(repo, revision=rev, allow_patterns=list(files.values())))
         pick = {k: str(path / v) for k, v in files.items() if k != "tokens"}
         return sherpa_run(sherpa_recognizer(kind, pick, str(path / files["tokens"]))), dir_size(path)
+
+
+    def load_koukan(spec):
+        """koukan (src/Koukan/Transcription/VoicemailStt.cs) と同じ流れ。8 kHz の音を silero VAD (しきい値 0.5、無音 0.5 秒、
+        声 0.25 秒、最長 20 秒) で区間に分け、前後を 0.4 秒延ばし (隣の区間との真ん中で止める)、前後に 0.9 秒の無音を足して
+        k2 (greedy) で読む。koukan は VAD に 8 kHz を線形に補った 16 kHz を渡す。ここも同じにする"""
+        import sherpa_onnx
+        from scipy.signal import resample_poly
+        repo, rev, files = spec
+        path = pathlib.Path(hf(repo, revision=rev, allow_patterns=list(files.values())))
+        rec = sherpa_onnx.OfflineRecognizer.from_transducer(
+            encoder=str(path / files["encoder"]), decoder=str(path / files["decoder"]), joiner=str(path / files["joiner"]),
+            tokens=str(path / files["tokens"]), num_threads=THREADS, decoding_method="greedy_search")
+        vad_model = W / "silero_vad.onnx"
+        rate, pad, silence = 8000, 3200, 7200
+
+        def run(audio, ranges):
+            x = resample_poly(audio, 1, 2).astype(np.float32)
+            wide = np.empty(len(x) * 2, np.float32)
+            wide[0::2] = x
+            wide[1::2] = np.append((x[:-1] + x[1:]) / 2, x[-1:])
+            cfg = sherpa_onnx.VadModelConfig()
+            cfg.silero_vad.model = str(vad_model)
+            cfg.silero_vad.threshold = 0.5
+            cfg.silero_vad.min_silence_duration = 0.5
+            cfg.silero_vad.min_speech_duration = 0.25
+            cfg.silero_vad.max_speech_duration = 20
+            cfg.silero_vad.window_size = 512
+            cfg.sample_rate = 16000
+            cfg.num_threads = 1
+            vad = sherpa_onnx.VoiceActivityDetector(cfg, buffer_size_in_seconds=600)
+            raw = []
+
+            def drain():
+                while not vad.empty():
+                    s = vad.front
+                    raw.append((s.start // 2, (s.start + len(s.samples)) // 2))
+                    vad.pop()
+            for i in range(0, len(wide) - 511, 512):
+                vad.accept_waveform(wide[i:i + 512])
+                drain()
+            vad.flush()
+            drain()
+            raw.sort()
+            segs = []
+            for i, (s, e) in enumerate(raw):
+                start = max(s - pad, (raw[i - 1][1] + s) // 2 if i > 0 else 0)
+                end = min(e + pad, (e + raw[i + 1][0]) // 2 if i + 1 < len(raw) else len(x))
+                segs.append((max(0, start), min(len(x), end)))
+            lines = []
+            for s, e in segs:
+                st = rec.create_stream()
+                st.accept_waveform(rate, np.concatenate([np.zeros(silence, np.float32), x[s:e], np.zeros(silence, np.float32)]))
+                rec.decode_stream(st)
+                if st.result.text.strip():
+                    lines.append(st.result.text.strip())
+            return "\n".join(lines)
+        return run, dir_size(path) + vad_model.stat().st_size
 
 
     def load_haas15(repo):
@@ -868,6 +964,10 @@ data:
     def main():
         full = sys.argv[1]
         base, _, variant = full.partition("+")
+        if variant[:1] == "t" and variant[1:].isdigit():
+            # +t1・+t4: スレッドの数を変えて速さを測る (koukan は 1 スレッドで動かしている)
+            global THREADS
+            THREADS = int(variant[1:])
         out = OUT / full
         if (out / "stats.json").exists():
             print(f"{full}: already done")
@@ -1115,8 +1215,8 @@ data:
 
 
     print("\n## ASR")
-    print("| model | CER | CER(kana) | ReazonSpeech CER | FLEURS CER | median clip CER | PN hit | PN F1 | hyp/ref len | RTF | load s | peak RSS MB | model MB | license |")
-    print("|---|---|---|---|---|---|---|---|---|---|---|---|---|")
+    print("| model | CER | CER(kana) | ReazonSpeech CER | FLEURS CER | median clip CER | PN hit | PN F1 | hyp/ref len | punct/100ch | RTF | load s | peak RSS MB | model MB | license |")
+    print("|---" * 15 + "|")
     per_genre = {}
     summary = {}
     for d in sorted((OUT).iterdir()):
@@ -1127,8 +1227,8 @@ data:
         cids = [c["cid"] for c in clips if c["cid"] in hyp]
         if not cids:
             continue
-        rs = [c["cid"] for c in clips if c["genre"] == "reazonspeech" and c["cid"] in hyp]
-        fl = [c["cid"] for c in clips if c["genre"] == "fleurs" and c["cid"] in hyp]
+        rs = [c["cid"] for c in clips if str(c["genre"]).endswith("reazonspeech") and c["cid"] in hyp]
+        fl = [c["cid"] for c in clips if str(c["genre"]).endswith("fleurs") and c["cid"] in hyp]
         cer = cer_sum(cids, hyp, ref_n, norm)
         cer_k = cer_sum(cids, hyp, ref_r, reading)
         cer_rs = cer_sum(rs, hyp, ref_n, norm)
@@ -1148,11 +1248,13 @@ data:
         r = match / max(1, sum(ref_c.values()))
         pn_f1 = 2 * p * r / (p + r) if p + r else 0.0
         ratio = sum(len(norm(hyp[k])) for k in cids) / max(1, sum(len(ref_n[k]) for k in cids))
+        # 句読点が付くか (koukan は 1 区間を 1 行にして出すので、付くなら読みやすくなる)
+        punct = 100 * sum(sum(ch in "。、．，？！?!,." for ch in hyp[k]) for k in cids) / max(1, sum(len(norm(hyp[k])) for k in cids))
         timed = [c for c in allclips if c["cid"] in st["proc_s"] and not c.get("diar")]
         rtf = sum(st["proc_s"][c["cid"]] for c in timed) / sum(c["dur"] for c in timed)
         summary[d.name] = cer
         print(f"| {d.name} | {cer:.3f} | {cer_k:.3f} | {cer_rs:.3f} | {cer_fl:.3f} | {med:.3f} | {hits / max(1, total):.3f} ({hits}/{total}) | {pn_f1:.3f} | "
-              f"{ratio:.2f} | {rtf:.3f} | {st['load_s']:.0f} | {st['maxrss_mb']:.0f} | {st["model_bytes"] / 1e6:.0f} | {st.get("license", "")} |")
+              f"{ratio:.2f} | {punct:.1f} | {rtf:.3f} | {st['load_s']:.0f} | {st['maxrss_mb']:.0f} | {st["model_bytes"] / 1e6:.0f} | {st.get("license", "")} |")
         for g in sorted({c["genre"] for c in clips}):
             gc = [c["cid"] for c in clips if c["genre"] == g and c["cid"] in hyp]
             per_genre.setdefault(d.name, {})[GENRE.get(g, g)] = cer_sum(gc, hyp, ref_n, norm)
