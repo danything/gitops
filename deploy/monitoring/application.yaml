@@ -74,7 +74,7 @@ spec:
                 - receiver: "null"
                   matchers:
                     - severity = "info"
-                # Trivy の調べる Job は、読めないイメージなどで落ちることがあり、10 分で消える(../trivy-operator/application.yaml の scanJobTTL)。
+                # Trivy の調べる Job は、読めないイメージなどで落ちることがあるが、operator が消す。
                 # 落ちても operator がやり直し、手を打つものではないので送らない(operator 自体が止まれば Deployment の警告が鳴る)
                 - receiver: "null"
                   matchers:

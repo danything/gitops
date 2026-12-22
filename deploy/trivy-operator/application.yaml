@@ -28,7 +28,7 @@ spec:
           scanJobsConcurrentLimit: 2
           # 既定の 5m では、大きいイメージ(headlamp)や回線の遅いときに途中で打ち切られ、結果が残らない
           scanJobTimeout: 15m
-          scanJobTTL: 10m
+          # scanJobTTL は付けない。付けると終わった Job がその間残って同時 2 本の枠をふさぎ、検査が追いつかない
           rbacAssessmentScannerEnabled: false
           infraAssessmentScannerEnabled: false
           exposedSecretScannerEnabled: false
