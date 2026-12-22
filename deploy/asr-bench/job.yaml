@@ -13,7 +13,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-8
+  name: asr-bench-9
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -42,6 +42,8 @@ spec:
             - {name: PIP_TIMEOUT, value: "120"}
             - {name: HF_HUB_DOWNLOAD_TIMEOUT, value: "120"}
             - {name: HF_HUB_ETAG_TIMEOUT, value: "60"}
+            # Xet の経路は 12/22 に本文のデコードで何度も切れた (Ruby-ASR・Haas)。どの段も HTTP の経路で取る
+            - {name: HF_HUB_DISABLE_XET, value: "1"}
             - {name: PYTHONUNBUFFERED, value: "1"}
             - {name: THREADS, value: "12"}
             - {name: OMP_NUM_THREADS, value: "12"}
@@ -53,8 +55,8 @@ spec:
             - {name: NUMBA_CACHE_DIR, value: /work/tmp/numba}
             - {name: MPLCONFIGDIR, value: /work/tmp/mpl}
             # 2 回目: 予約して録った字幕付きの番組を、字幕を正解にして測る。クリップの一覧と結果は 1 回目 (公開データ。clips.json・out/) と分ける
-            # TV=1 で録画のクリップを作る。録画とエンコードが全部終わるまでは 0 にして、1 回目で落ちたモデルだけを公開データにかけ直す
-            - {name: TV, value: "0"}
+            # TV=1 で録画のクリップを作る (予約した 9 本の録画とエンコードが 12/23 の朝に済んだので 1 にした)
+            - {name: TV, value: "1"}
             - {name: CLIPS, value: clips_tv2.json}
             - {name: TVCLIPS, value: clips_tv2.json}
             - {name: OUT, value: out_tv}
@@ -226,8 +228,6 @@ spec:
             - sh
             - -c
             - |
-              # Ruby-ASR の取得が 2 回とも本文のデコードで切れた (Xet の経路)。HTTP の経路で取る
-              export HF_HUB_DISABLE_XET=1
               V=/work/venv/qwenasr
               both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
