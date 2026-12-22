@@ -26,7 +26,9 @@ spec:
         operator:
           builtInTrivyServer: true
           scanJobsConcurrentLimit: 2
-          scanJobTTL: 10m
+          # 既定の 5m では、大きいイメージ(headlamp)や回線の遅いときに途中で打ち切られ、結果が残らない
+          scanJobTimeout: 15m
+          # scanJobTTL は付けない。付けると終わった Job がその間残って同時 2 本の枠をふさぎ、検査が追いつかない
           rbacAssessmentScannerEnabled: false
           infraAssessmentScannerEnabled: false
           exposedSecretScannerEnabled: false
@@ -35,6 +37,8 @@ spec:
         # 直った版が無い脆弱性は載せない(こちらで手を打てない。Renovate のイメージの Ubuntu のパッケージなどで数百件ある)
         trivy:
           ignoreUnfixed: true
+          # Trivy 自身の時間切れ(既定 5m)も scanJobTimeout にそろえる
+          timeout: 15m0s
   syncPolicy:
     automated:
       prune: true
