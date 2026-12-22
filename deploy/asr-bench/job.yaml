@@ -3,6 +3,8 @@
 # - 録画 (denpa-encoded) と DB (denpa-data) は読み取り専用でマウントする。DB は写しを作って字幕のある録画を選んだらすぐ消す
 # - CER の正解は公開データ (ReazonSpeech test・FLEURS)、話者分離の正解は JVNV の発話をつないだ合成クリップ。録画は字幕が
 #   足りないので、正解なしで速さとモデルどうしの一致に使う (字幕は @danything/arib でデコードして量を数える)
+# - koukan (家の電話の PBX) 向けに、公開データを 8 kHz・μ-law にした電話の音 (clips_phone.json・out_phone/) でも測る。
+#   koukan の今の組み合わせ (reazonspeech-k2-v2 int8 + silero VAD) を、1・4・12 スレッドで比べる基準にする
 # - 音声・字幕・書き起こしは PVC (pvc.yaml) の中だけに置き、ログには数 (CER・RTF・メモリ・DER) と番組名・ジャンルだけを出す
 # - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 16Gi までにする。init container は 1 つずつ動く
 # - 段 (グループ) ごとに venv を分ける (transformers・qwen-asr・NeMo の版がぶつかるため)。済んだモデルは stats.json を見て飛ばすので、
@@ -11,7 +13,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-7
+  name: asr-bench-8
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -107,12 +109,12 @@ spec:
             - sh
             - -c
             - |
-              [ -f /work/clips.json ] && exit 0
               set -e
               V=/work/venv/pub
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q pyarrow numpy scipy soundfile huggingface_hub && touch $V/.ok; }
-              HF_HOME=/work/pub $V/bin/python /scripts/public.py
-              rm -rf /work/pub
+              if [ ! -f /work/clips.json ]; then HF_HOME=/work/pub $V/bin/python /scripts/public.py; rm -rf /work/pub; fi
+              # 電話の音質の条件 (koukan の留守電に近い音)。公開データのクリップだけから作り、録画は使わない
+              [ -f /work/clips_phone.json ] || $V/bin/python /scripts/phone.py || echo "FAILED phone"
           env: *env
           securityContext: *sc
           resources: *res
@@ -128,7 +130,7 @@ spec:
             - -c
             - |
               V=/work/venv/sep
-              both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q demucs==4.1.0 soundfile scipy && touch $V/.ok; } || echo "FAILED install sep"
               both $V/bin/python /scripts/sep.py
@@ -148,7 +150,7 @@ spec:
             - -c
             - |
               V=/work/venv/onnx
-              both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q sherpa-onnx==2.0.4 onnxruntime==1.24.4 soundfile numpy scipy \
                 huggingface_hub kaldi-native-fbank==1.23.0 && touch $V/.ok; } || echo "FAILED install onnx"
               both $V/bin/python /scripts/vad.py
@@ -158,6 +160,7 @@ spec:
               run haas-ja-v1.0
               run parakeet-ja-ctc-sherpa
               run reazonspeech-k2-v2
+              run koukan-reazonspeech-k2-v2-int8 koukan-reazonspeech-k2-v2-int8+t1 koukan-reazonspeech-k2-v2-int8+t4
               run sensevoice-small
               for d in diar-sherpa-pyannote3+eres2net diar-sherpa-pyannote3+eres2netv2 diar-sherpa-pyannote3+titanet-small diar-sherpa-pyannote3+wespeaker-cnceleb; do
                 both $V/bin/python /scripts/diar_run.py "$d"
@@ -175,7 +178,7 @@ spec:
             - -c
             - |
               V=/work/venv/fw
-              both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q faster-whisper==1.2.1 huggingface_hub soundfile numpy \
                 && touch $V/.ok; } || echo "FAILED install fw"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
@@ -199,7 +202,7 @@ spec:
             - -c
             - |
               V=/work/venv/tf
-              both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q transformers==5.27.1 accelerate huggingface_hub soundfile librosa sentencepiece protobuf tiktoken \
                 && touch $V/.ok; } || echo "FAILED install tf"
@@ -226,7 +229,7 @@ spec:
               # Ruby-ASR の取得が 2 回とも本文のデコードで切れた (Xet の経路)。HTTP の経路で取る
               export HF_HUB_DISABLE_XET=1
               V=/work/venv/qwenasr
-              both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q qwen-asr==0.0.6 huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install qwen-asr"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
@@ -246,7 +249,7 @@ spec:
             - |
               # torch 2.10 以降は torch.jit.script が無く、NeMo 3.1.0 が読み込めない。動く 2.9 に固定し、venv も作り直す
               V=/work/venv/nemo-t29
-              both() { for s in clips.json:out clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q "nemo_toolkit[asr]==3.1.0" huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install nemo"
               for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
@@ -275,6 +278,7 @@ spec:
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q rapidfuzz pykakasi numpy scipy fugashi unidic-lite \
                 && touch $V/.ok; }
               CLIPS=clips.json OUT=out $V/bin/python /scripts/score.py
+              [ ! -d /work/out_phone ] || CLIPS=clips_phone.json OUT=out_phone $V/bin/python /scripts/score.py
               [ ! -f /work/clips_tv2.json ] || $V/bin/python /scripts/score.py
           env: *env
           securityContext: *sc
