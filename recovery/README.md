@@ -13,7 +13,7 @@
 **秘密のために復元ですることは無い。** アプリの秘密は git の SOPS(各 `deploy/` の `secrets.sops.yaml`)にあり、
 クラスタの中で復号する鍵は machine config([../bootstrap/sops-age.sops.yaml](../bootstrap/sops-age.sops.yaml))が入れる。
 
-**populator で戻す形(6)は、この形ではまだ入れ直して流していない。** 次の建て直しで最初に確かめる(VolSync の populator が OpenEBS LVM のスナップショットから PVC を作れることは、machine config の PR ごとの QEMU の起動テストで見ている)。
+**populator で戻す形(6)は、クラスタごと入れ直してはまだ流していない。** 次の建て直しで最初に確かめる。1 つの PVC(lgtm-db)では、2026-12-22 に空の namespace へ R2 から埋まることを確かめた(資格情報が来るまで `Pending` で待ち、来てから約 90 秒。SQLite の integrity_check も ok)。
 
 **手動のリハーサルは回さない。** 中身は月次の [restore-check](../deploy/backup/restore-check.yaml)、machine config は
 [talos-boot](../.github/workflows/talos-boot.yml) が確かめる。残るのはこの手順書の通し(道具そのもの)だけ。
