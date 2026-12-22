@@ -886,6 +886,9 @@ data:
             audio, sr = sf.read(str(clipdir / f"{c['cid']}.wav"), dtype="float32")
             assert sr == SR
             ranges = vad_ranges(c["cid"]) if (variant == "vad" or driver.startswith("sherpa")) else None
+            if variant == "chunk":
+                # 蒸留した Whisper (kotoba・anime-whisper) は長い音声の逐次デコードで途中から出力しなくなる。28 秒以下に切って渡す
+                ranges = split(audio)
             t0 = time.time()
             hyp[c["cid"]] = run(audio, ranges)
             per[c["cid"]] = time.time() - t0
