@@ -453,16 +453,17 @@ data:
           "tv (no ref)", len(tv))
   phone.py: |
     # 電話の音質の条件 (koukan の留守電に近い音)。公開データのクリップ (正解のあるもの) を 8 kHz に落として μ-law (G.711) で
-    # 符号化・復号し、16 kHz に戻す。/work/clips/p<cid>.wav と /work/clips_phone.json を書く。録画のクリップは使わない
+    # 符号化・復号し、16 kHz に戻す。電話の帯域 (300〜3400 Hz) に絞ってから符号化する。/work/clips/p<cid>.wav と /work/clips_phone.json を書く。録画のクリップは使わない
     import json
     import pathlib
 
     import numpy as np
     import soundfile as sf
-    from scipy.signal import resample_poly
+    from scipy.signal import butter, resample_poly, sosfilt
 
     W = pathlib.Path("/work")
     MU = 255.0
+    BAND = butter(4, [300, 3400], btype="bandpass", fs=8000, output="sos")
 
 
     def mulaw(x):
@@ -478,7 +479,8 @@ data:
     for c in clips:
         audio, sr = sf.read(str(W / "clips" / f"{c['cid']}.wav"), dtype="float32")
         assert sr == 16000
-        tel = mulaw(resample_poly(audio, 1, 2))
+        narrow = sosfilt(BAND, resample_poly(audio, 1, 2))
+        tel = mulaw(narrow)
         wide = resample_poly(tel, 2, 1).astype(np.float32)[: len(audio)]
         cid = "p" + c["cid"]
         sf.write(str(W / "clips" / f"{cid}.wav"), wide, sr, subtype="PCM_16")
@@ -1249,7 +1251,7 @@ data:
         pn_f1 = 2 * p * r / (p + r) if p + r else 0.0
         ratio = sum(len(norm(hyp[k])) for k in cids) / max(1, sum(len(ref_n[k]) for k in cids))
         # 句読点が付くか (koukan は 1 区間を 1 行にして出すので、付くなら読みやすくなる)
-        punct = 100 * sum(sum(ch in "。、．，？！?!,." for ch in hyp[k]) for k in cids) / max(1, sum(len(norm(hyp[k])) for k in cids))
+        punct = 100 * sum(sum(ch in "。、，？！?!" for ch in hyp[k]) for k in cids) / max(1, sum(len(norm(hyp[k])) for k in cids))
         timed = [c for c in allclips if c["cid"] in st["proc_s"] and not c.get("diar")]
         rtf = sum(st["proc_s"][c["cid"]] for c in timed) / sum(c["dur"] for c in timed)
         summary[d.name] = cer
