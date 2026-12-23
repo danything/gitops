@@ -133,7 +133,7 @@ new cloudflare.Ruleset("cache", {
       ref: "sonae_public_cache",
       description: "sonae の公開用: 画面・/api・/relay",
       expression:
-        `${sonaePublic} and http.request.uri.path ne "/api/stream" and (http.request.uri.path eq "/" ` +
+        `${sonaePublic} and not starts_with(http.request.uri.path, "/api/stream") and (http.request.uri.path eq "/" ` +
         'or starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/relay/"))',
       action: "set_cache_settings",
       actionParameters: { cache: true, edgeTtl: { mode: "bypass_by_default" } },
