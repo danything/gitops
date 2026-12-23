@@ -42,11 +42,13 @@ record("wildcard", { name: "*.doany.io", type: "CNAME", content: HOME, proxied: 
 //   ks: API サーバ。6443 は Cloudflare が通さないポート(CI の cilium-drift.yml が使う)
 //   px: 3proxy。hostPort の 3129 に直接来る
 //   *.s: 2 段の名前(deploy/auth の sub)。Cloudflare の無料の証明書は 1 段しか守れない
-//   nb.origin: NetBird の DNS の中の nb.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird のゾーンのワイルドカードに当たらない
+//   nb.origin・sn.origin: NetBird の DNS の中の nb.doany.io と sn.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird の
+//     ゾーンのワイルドカードに当たらない。sn.origin だけは proxied(sn は Cloudflare を通らないと 403。証明書は sn.doany.io の名前で出る)
 record("ks", { name: "ks.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("px", { name: "px.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("nb-origin", { name: "nb.origin.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
+record("sn-origin", { name: "sn.origin.doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 });
 
 // 証明書を出してよい認証局は Let's Encrypt だけ(Universal SSL のぶんは Cloudflare が自分で足す)
 record("caa-issue", { name: "doany.io", type: "CAA", ttl: 1, data: { flags: 0, tag: "issue", value: "letsencrypt.org" } });
@@ -122,6 +124,7 @@ if (sonaeFrontSecret) {
   });
 }
 
+// 地図の下地(gsi-vector)は外す: Cloudflare は覚える要求の Range を落として全体を取りに行くが、sonae は Range の無い要求を断る。
 // 既定では HTML と /api を覚えない。覚えてよいかと長さは sonae の Cache-Control で決め、無ければ覚えない(bypass_by_default)
 new cloudflare.Ruleset("cache", {
   zoneId,
@@ -134,7 +137,8 @@ new cloudflare.Ruleset("cache", {
       description: "sonae の公開用: 画面・/api・/relay",
       expression:
         `${sonaePublic} and not starts_with(http.request.uri.path, "/api/stream") and (http.request.uri.path eq "/" ` +
-        'or starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/relay/"))',
+        'or starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/relay/")) ' +
+        'and not starts_with(http.request.uri.path, "/relay/gsi-vector/")',
       action: "set_cache_settings",
       actionParameters: { cache: true, edgeTtl: { mode: "bypass_by_default" } },
     },

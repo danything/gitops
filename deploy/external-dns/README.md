@@ -43,7 +43,7 @@ metadata:
 - **直接つなぐ名前は IPv6(AAAA)でしか届かない。** GitHub の webhook は IPv6 に送れない(`failed to connect to host`)ので、GitHub から受けるものは Cloudflare を通す(例: `deploy/renovate/hook.yaml`)。ボット対策のチャレンジは GitHub の webhook には効かなかった(2026-12-04)
 - 応答が 100 秒を超えると 524、リクエストの本文は 100MB まで(無料プラン)
 - SSL は Full (strict)(`pulumi/dns.ts` の zone 設定)。Gateway の Let's Encrypt の証明書で足りる
-- NetBird につないでいる端末は、NetBird の DNS(`pulumi/netbird.ts`)で `*.doany.io` を 10.0.0.4 に引くので Cloudflare を通らない(`nb`・`autodiscover` を除く)
+- NetBird につないでいる端末は、NetBird の DNS(`pulumi/netbird.ts`)で `*.doany.io` を 10.0.0.4 に引くので Cloudflare を通らない(`nb`・`sn`・`autodiscover` を除く)
 
 ## 触るもの・触らないもの
 
