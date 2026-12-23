@@ -41,3 +41,5 @@ config:
         secure: v1:lhYlUjT1nNm3lLC0:1ZW+p+rj4wpVG8wI8Tod5LuqvYKB8BTvzlPtY/qIirtQ
       objectId:
         secure: v1:od2BVjRsmwoUynfR:Z1woE34eePfc3aYIqluZzKom8XGV3yLzsKki4O/1YcwxaxMS2CoyQwHf5SZW5aAeHL65Zg==
+  doany-cloudflare:sonaeFrontSecret:
+    secure: v1:0ZD/qrw6J8PtYcA1:NoRbLaKNXrWfSPEX2lEwYyZXubre7ALUAt70vr90OcK1F3WCFC/XKVqXrWMjCsnQJkVi26VPcwqMIlbo4pmzgw==
