@@ -121,6 +121,10 @@ data:
                 for c in info.get("chapters", [])
             ],
         })
+    # RIDS: 測る録画を ID で絞る (字幕を正解にするために予約した番組だけを使う)
+    RIDS = {int(x) for x in os.environ.get("RIDS", "").split(",") if x}
+    if RIDS:
+        cands = [c for c in cands if c["rid"] in RIDS]
     (W / "cand.json").write_text(json.dumps(cands, ensure_ascii=False))
     genres: dict[int, int] = {}
     for c in cands:
@@ -292,7 +296,7 @@ data:
     for c, segs, (best, best_s) in order:
         g = c["genre"]
         ref = best > 0
-        cid = f"{PREFIX}{len(clips):02d}" if ref else f"n{len(clips):02d}"
+        cid = f"{PREFIX}{len(clips):02d}" if ref else f"{PREFIX}n{len(clips):02d}"  # 公開データの n00〜 と重ならないように
         wav = W / "clips" / f"{cid}.wav"
         r = subprocess.run(
             [W / "bin" / "ffmpeg", "-nostdin", "-v", "error", "-y", "-ss", str(best_s), "-t", str(CLIP), "-i", c["path"],
@@ -487,6 +491,29 @@ data:
         out.append(dict(c, cid=cid, genre=f"phone-{c['genre']}"))
     (W / "clips_phone.json").write_text(json.dumps(out, ensure_ascii=False))
     print("phone clips", len(out), "minutes", round(sum(c["dur"] for c in out) / 60, 1))
+  check_tv.py: |
+    # 録画から切り出したクリップと字幕が /work にそろったかを確かめる。ログには録画の ID・数・秒だけを出す
+    import json
+    import os
+    import pathlib
+    import sys
+
+    W = pathlib.Path("/work")
+    clips = json.loads((W / os.environ["TVCLIPS"]).read_text())
+    want = {int(x) for x in os.environ.get("WANT", "").split(",") if x}
+    by_rid: dict[int, list] = {}
+    bad = 0
+    for c in clips:
+        wav = W / "clips" / f"{c['cid']}.wav"
+        ok = wav.exists() and wav.stat().st_size > 16000 * 2 * 60 and c["ref"] and len(c["segs"]) > 0
+        bad += not ok
+        by_rid.setdefault(c["rid"], []).append(ok)
+    for rid in sorted(by_rid):
+        cap = (W / "cap" / f"{rid}.json").exists()
+        print(f"rid {rid}: clips {len(by_rid[rid])} ok {sum(by_rid[rid])} captions file {cap}")
+    missing = sorted(want - set(by_rid))
+    print("clips", len(clips), "bad", bad, "missing rids", missing)
+    sys.exit(1 if bad or missing else 0)
   vad.py: |
     # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
     import json
