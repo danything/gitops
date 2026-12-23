@@ -12,7 +12,7 @@ ARG TARGETARCH
 # renovate: datasource=github-releases depName=kubernetes/kubernetes
 ARG KUBECTL_VERSION=v1.38.0
 # renovate: datasource=github-releases depName=siderolabs/talos
-ARG TALOSCTL_VERSION=v1.15.0-rc.0
+ARG TALOSCTL_VERSION=v1.15.0
 # renovate: datasource=github-releases depName=helm/helm
 ARG HELM_VERSION=v4.3.3
 # renovate: datasource=github-releases depName=getsops/sops
