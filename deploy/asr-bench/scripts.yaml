@@ -706,7 +706,29 @@ data:
     REVISIONS = {}
 
 
+    DOWNLOAD_S = 0.0
+    RETRY_WAIT = (60, 180, 540)
+
+
     def hf(repo, local=False, **kw):
+        """Hugging Face から取る。失敗したら 60・180・540 秒待って 3 回までやり直す (12/23 に名前解決が 1 分ほど失敗し、続くモデルが全部落ちた)。
+        取るのにかかった時間は DOWNLOAD_S に足し、読み込み時間 (load_s) からは引く"""
+        global DOWNLOAD_S
+        t0 = time.time()
+        try:
+            for attempt, wait in enumerate((*RETRY_WAIT, None)):
+                try:
+                    return _hf(repo, local, **kw)
+                except Exception as e:  # noqa: BLE001 (名前解決・接続・本文の途中切れは型がライブラリごとに違う)
+                    if wait is None:
+                        raise
+                    print(f"download retry {repo} {attempt + 1}/{len(RETRY_WAIT)} after {wait}s: {type(e).__name__}", flush=True)
+                    time.sleep(wait)
+        finally:
+            DOWNLOAD_S += time.time() - t0
+
+
+    def _hf(repo, local, **kw):
         from huggingface_hub import HfApi, snapshot_download
         if local:
             # 実ファイルで置く。onnxruntime は外部データ (encoder_weights.bin) がモデルと同じディレクトリの外 (キャッシュの blobs/) を
@@ -1031,7 +1053,7 @@ data:
             run, size = load_fw(spec, vad=False)
         else:
             run, size = globals()["load_" + driver](spec)
-        load = time.time() - t0
+        load = time.time() - t0 - DOWNLOAD_S
         hyp, per = {}, {}
         clipdir = W / ("clips_vocals" if variant == "vocals" else "clips")
         for c in clips:
@@ -1047,7 +1069,7 @@ data:
             print(f"{full} {c['cid']} {per[c['cid']]:.1f}s", flush=True)
         out.mkdir(parents=True, exist_ok=True)
         (out / "hyp.json").write_text(json.dumps(hyp, ensure_ascii=False))
-        stats = {"name": full, "repo": str(spec), "license": license_, "driver": driver, "load_s": load, "proc_s": per,
+        stats = {"name": full, "repo": str(spec), "license": license_, "driver": driver, "load_s": load, "download_s": DOWNLOAD_S, "proc_s": per,
                  "audio_s": sum(c["dur"] for c in clips), "maxrss_mb": resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024,
                  "model_bytes": size, "revisions": REVISIONS}
         (out / "stats.json").write_text(json.dumps(stats))
