@@ -25,6 +25,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["ps.doany.io", "/oauth2/callback", "Prometheus の前段(oauth2-proxy)"],
   ["ry.doany.io", "/api/auth/callback/microsoft-entra-id", "Rallly(deploy/rallly/)"],
   ["s.doany.io", "/auth/callback", "sonae(地震情報。danything/sonae)"],
+  ["sn.doany.io", "/auth/callback", "sonae の公開版の管理画面(danything/sonae)"],
 ];
 
 new azuread.ApplicationRedirectUris(
