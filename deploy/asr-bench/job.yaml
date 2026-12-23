@@ -163,7 +163,7 @@ spec:
               both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q faster-whisper==1.2.1 huggingface_hub soundfile numpy \
                 && touch $V/.ok; } || echo "FAILED install fw"
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; find /work/hf -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/hf; }
               run whisper-large-v3 whisper-large-v3-novad whisper-large-v3+vad whisper-large-v3+vocals
               run anime-whisper anime-whisper+chunk
               run kotoba-whisper-v2.0 kotoba-whisper-v2.0+chunk
@@ -191,8 +191,8 @@ spec:
               for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
                 both $V/bin/python /scripts/diar_run.py "$d"
               done
-              rm -rf /work/hf
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
+              find /work/hf -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/hf
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; find /work/hf -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/hf; }
               run parakeet-ja-tdt
               run klab-asr-v1.0
               run dena-parakeet-ja-dialogue
@@ -215,7 +215,7 @@ spec:
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q transformers==5.27.1 accelerate huggingface_hub soundfile librosa sentencepiece protobuf tiktoken \
                 && touch $V/.ok; } || echo "FAILED install tf"
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; find /work/hf -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/hf; }
               run cohere-transcribe-2.0 cohere-transcribe-2.0+vad cohere-transcribe-2.0+vocals
               run qwen3-asr-1.7b
               run granite-speech-5.0-470m-turboctc
@@ -239,7 +239,7 @@ spec:
               both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q qwen-asr==0.0.6 huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install qwen-asr"
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; find /work/hf -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/hf; }
               run neosophie-qwen3-asr-1.7b-ja
               run ruby-asr-1.7b-subtitle
               exit 0
@@ -259,7 +259,7 @@ spec:
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q sherpa-onnx==2.0.4 onnxruntime==1.24.4 soundfile numpy scipy \
                 huggingface_hub kaldi-native-fbank==1.23.0 && touch $V/.ok; } || echo "FAILED install onnx"
               both $V/bin/python /scripts/vad.py
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf /work/models; }
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; find /work/hf /work/models -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/hf /work/models; }
               run haas-ja-v1.5 haas-ja-v1.5+vad haas-ja-v1.5+vocals
               run kanaria-v1.0 kanaria-v1.0+vocals
               run haas-ja-v1.0
@@ -270,7 +270,7 @@ spec:
               for d in diar-sherpa-pyannote3+eres2net diar-sherpa-pyannote3+eres2netv2 diar-sherpa-pyannote3+titanet-small diar-sherpa-pyannote3+wespeaker-cnceleb; do
                 both $V/bin/python /scripts/diar_run.py "$d"
               done
-              rm -rf /work/models
+              find /work/models -name "*.incomplete" 2>/dev/null | grep -q . || rm -rf /work/models
               exit 0
           env: *env
           securityContext: *sc

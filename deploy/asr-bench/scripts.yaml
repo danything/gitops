@@ -730,6 +730,8 @@ data:
 
     def _hf(repo, local, **kw):
         from huggingface_hub import HfApi, snapshot_download
+        # 家の回線は 0.5〜2 MB/秒。ファイルを並べて取らず 1 つずつ取る。途中まで取ったもの (.incomplete) は、やり直しで続きから取る
+        kw.setdefault("max_workers", 1)
         if local:
             # 実ファイルで置く。onnxruntime は外部データ (encoder_weights.bin) がモデルと同じディレクトリの外 (キャッシュの blobs/) を
             # 指すと読まない
