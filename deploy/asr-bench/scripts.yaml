@@ -519,7 +519,8 @@ data:
     # コンテナのメモリの上限に当たると、カーネルがコンテナごと止め (OOMKilled)、残りの段も動かなくなるため
     "$@" &
     pid=$!
-    limit=$((MEM_GUARD_MB * 1024))
+    # MEM_GUARD_MB が無いときは止めない (1 TB にする)
+    limit=$((${MEM_GUARD_MB:-1048576} * 1024))
     while kill -0 "$pid" 2>/dev/null; do
       rss=0
       while read -r key value _; do
