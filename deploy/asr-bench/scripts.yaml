@@ -720,7 +720,9 @@ data:
                 try:
                     return _hf(repo, local, **kw)
                 except Exception as e:  # noqa: BLE001 (名前解決・接続・本文の途中切れは型がライブラリごとに違う)
-                    if wait is None:
+                    # 4xx (429 を除く) はやり直しても直らない (ゲート付き・消えたリポジトリ・無いリビジョン)。待たずに落とす
+                    status = getattr(getattr(e, "response", None), "status_code", None)
+                    if wait is None or (status is not None and 400 <= status < 500 and status != 429):
                         raise
                     print(f"download retry {repo} {attempt + 1}/{len(RETRY_WAIT)} after {wait}s: {type(e).__name__}", flush=True)
                     time.sleep(wait)
