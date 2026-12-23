@@ -1,0 +1,27 @@
+# 履歴の大きいリポジトリは、Argo CD が最新のコミットだけを取る(depth。資格情報は無い)。
+# repo-server の写しは emptyDir なので、Pod を作り直すと全履歴を取り直す(denpa 236 MB・sonae 94 MB)。家の回線では上限の 90 秒に
+# 収まらず、毎回最初からやり直して、アプリが Unknown のままになった(2026-12-24 の Talos の更新のあと)。
+# 大きくなったリポジトリはここに足す。
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-denpa
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: git
+  url: https://github.com/danything/denpa.git
+  depth: "1"
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: repo-sonae
+  namespace: argocd
+  labels:
+    argocd.argoproj.io/secret-type: repository
+stringData:
+  type: git
+  url: https://github.com/danything/sonae.git
+  depth: "1"
