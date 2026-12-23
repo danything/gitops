@@ -80,7 +80,11 @@ data:
     rng.shuffle(rows)
     per_series: dict[str, int] = {}
     cands = []
+    # RIDS: 測る録画を ID で絞る (字幕を正解にするために予約した番組だけを使う)。本数とシリーズの上限より先に見る
+    RIDS = {int(x) for x in os.environ.get("RIDS", "").split(",") if x}
     for rid, name, series, genre, path, lines in rows:
+        if RIDS and rid not in RIDS:
+            continue
         if len(cands) >= 60:
             break
         try:
@@ -121,10 +125,6 @@ data:
                 for c in info.get("chapters", [])
             ],
         })
-    # RIDS: 測る録画を ID で絞る (字幕を正解にするために予約した番組だけを使う)
-    RIDS = {int(x) for x in os.environ.get("RIDS", "").split(",") if x}
-    if RIDS:
-        cands = [c for c in cands if c["rid"] in RIDS]
     (W / "cand.json").write_text(json.dumps(cands, ensure_ascii=False))
     genres: dict[int, int] = {}
     for c in cands:
