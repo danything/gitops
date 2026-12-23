@@ -60,7 +60,7 @@ spec:
             - {name: CLIPS, value: clips_tv3.json}
             - {name: TVCLIPS, value: clips_tv3.json}
             # 字幕を正解にするために予約した 9 本 (おはよう日本・列島ニュース・サイエンスZERO・相棒21・名場面TOP30・ファミリーヒストリー・
-            # 超巡！超条先輩・上田と女DEEP・天皇杯ダイジェスト)。切り出しは prep-job.yaml が先に済ませる
+            # 超巡！超条先輩・上田と女DEEP・天皇杯ダイジェスト)。切り出しは別の Job (asr-bench-prep-1、#1418) で済ませた
             - {name: RIDS, value: "782,783,784,785,786,788,789,790,793"}
             - {name: OUT, value: out_tv}
             - {name: PREFIX, value: v}
