@@ -50,7 +50,6 @@ jobs:
       cancel-in-progress: true
     permissions:
       contents: read
-      pull-requests: write
       # Entra へ OIDC で入る
       id-token: write
     env:
@@ -70,8 +69,9 @@ jobs:
           work-dir: pulumi
           cloud-url: ${{ secrets.PULUMI_BACKEND_URL }}
           pulumi-version-file: pulumi/.pulumi-version
-          comment-on-pr: true
-          edit-pr-comment: true
+          # PR のコメントは秘密の値 (ゾーン ID など) を伏せない。Summary は伏せる
+          comment-on-pr: false
+          comment-on-summary: true
           # 週次と手動は実物を読み直し、差分があれば落とす
           refresh: ${{ github.event_name != 'pull_request' }}
           expect-no-changes: ${{ github.event_name != 'pull_request' }}
