@@ -529,6 +529,8 @@ data:
       if [ "$rss" -gt "$limit" ]; then
         echo "MEMORY LIMIT $*: rss $((rss / 1024)) MB > $MEM_GUARD_MB MB"
         kill -9 "$pid"
+        # 止めた子はゾンビの間も kill -0 が通るので、待たずにループを出て wait に任せる
+        break
       fi
       sleep 0.2
     done
