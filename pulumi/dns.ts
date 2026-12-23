@@ -125,7 +125,7 @@ if (sonaeFrontSecret) {
 }
 
 // 地図の下地(gsi-vector)は外す: Cloudflare は覚える要求の Range を落として全体を取りに行くが、sonae は Range の無い要求を断る。
-// 既定では HTML と /api を覚えない。覚えてよいかと長さは sonae の Cache-Control で決め、無ければ覚えない(bypass_by_default)
+// 既定では HTML・JSON と /api を覚えない。覚えてよいかと長さは sonae の Cache-Control で決め、無ければ覚えない(bypass_by_default)
 new cloudflare.Ruleset("cache", {
   zoneId,
   name: "cache",
@@ -134,10 +134,13 @@ new cloudflare.Ruleset("cache", {
   rules: [
     {
       ref: "sonae_public_cache",
-      description: "sonae の公開用: 画面・/api・/relay",
+      description: "sonae の公開用: 画面・/api・/relay・地図の形",
       expression:
         `${sonaePublic} and not starts_with(http.request.uri.path, "/api/stream") and (http.request.uri.path eq "/" ` +
-        'or starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/relay/")) ' +
+        'or starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/relay/") ' +
+        'or starts_with(http.request.uri.path, "/areas/") or starts_with(http.request.uri.path, "/plates/") ' +
+        'or starts_with(http.request.uri.path, "/cameras/") or starts_with(http.request.uri.path, "/traveltime/") ' +
+        'or starts_with(http.request.uri.path, "/map/")) ' +
         'and not starts_with(http.request.uri.path, "/relay/gsi-vector/")',
       action: "set_cache_settings",
       actionParameters: { cache: true, edgeTtl: { mode: "bypass_by_default" } },
