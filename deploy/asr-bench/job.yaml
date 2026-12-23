@@ -15,7 +15,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-11
+  name: asr-bench-12
   namespace: denpa
 spec:
   backoffLimit: 0

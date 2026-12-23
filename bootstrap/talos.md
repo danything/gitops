@@ -116,6 +116,16 @@ tools/t --admin talosctl upgrade --image factory.talos.dev/installer/<schematic>
 - 再起動の前に drain する。denpa は録画やエンコードが終わるまで止まらない(猶予 6 時間)ので、時間切れになったら Pod を消して進める
 - **A/B なので失敗すれば前のイメージに戻る。** ノードが 1 台なので再起動 = 全停止で、だから自動化しない
 - 再起動の待ちは長いので、Claude Code の `!` では裏に回る
+- **OD00 から打つときは、先に固定の IPv4 を足す。** DHCP はノードの AdGuard が配るので、再起動で OD00 の IPv4 が消える。すると talosctl が
+  ノードに届かず、最後の uncordon が済まないので AdGuard も起きず、止まったままになる(2026-12-24 に約 10 分)。管理者の PowerShell で:
+  ```powershell
+  netsh interface ipv4 set interface "Ethernet" dhcpstaticipcoexistence=enabled store=active
+  netsh interface ipv4 add address name="Ethernet" address=10.0.0.9 mask=255.255.255.0 store=active
+  # 終わったら
+  netsh interface ipv4 delete address name="Ethernet" address=10.0.0.9 store=active
+  netsh interface ipv4 set interface "Ethernet" dhcpstaticipcoexistence=disabled store=active
+  ipconfig /renew Ethernet
+  ```
 
 ### schematic(イメージ)
 
