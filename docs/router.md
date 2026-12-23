@@ -92,7 +92,7 @@ Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が
 | 固定のアドレス | **端末では設定せず、AdGuard の DHCP の予約で持つ**(`.2`〜`.99`)。作業用 PC `10.0.0.2`、プリンター `10.0.0.20`。MAC は公開しないので deploy/adguardhome/static-leases.sops.yaml(`tools/t sops edit` で直す。書き方はファイルの頭) |
 | 例外(機器の側で静的) | ノード `10.0.0.4`(DHCP を配る本人。Talos)、AMT `10.0.0.3`(MEBx。ノードの OS と同じ NIC・同じ MAC なので、予約するとノードと取り合う) |
 | 配る DNS | `10.0.0.4` だけ(公開の DNS を並べると、書き換えが効かず Cloudflare に回る端末が出る) |
-| 書き換え | LAN と NetBird の端末からの問い合わせだけ、`doany.io` と `*.doany.io` の A を `10.0.0.4`(ノードの Gateway)、AAAA と HTTPS(ECH)は空(中継 VM から来る外の DoT・DoH の客は書き換えない)。例外は `home`・`nb`・`nb.origin`・`autodiscover`(deployment.yaml の `user_rules`) |
+| 書き換え | LAN と NetBird の端末からの問い合わせだけ、`doany.io` と `*.doany.io` の A を `10.0.0.4`(ノードの Gateway)、AAAA と HTTPS(ECH)は空(中継 VM から来る外の DoT・DoH の客は書き換えない)。例外は `home`・`nb`・`nb.origin`・`autodiscover`・`sn`(deployment.yaml の `user_rules`) |
 
 - 当てる順: ルーターの LAN を `10.0.0.1/24` にする → ノードが新しい場所で動く → AdGuard の PR をマージ → 管理画面の DHCP に予約(`10.0.0.2`)が出ているのを見る(無ければ Secret ができる前に起動したので `tools/t --admin kubectl -n adguardhome rollout restart deploy/adguardhome`)→ 端末が AdGuard からリースをもらえたのを見る → ルーターの DHCP を切る
 - 配る口はブリッジ `lan0`(USB の `upl0` と内蔵の口 `nic0`)。Pocket を USB でつないでいるとき、`nic0` に挿した PC もこの LAN に入る
