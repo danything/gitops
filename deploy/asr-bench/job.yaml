@@ -13,7 +13,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-8
+  name: asr-bench-9
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -31,7 +31,7 @@ spec:
       initContainers:
         - name: data-prep
           image: &py mirror.gcr.io/library/python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
-          command: [sh, -c, 'mkdir -p /work/tmp /work/home && ([ "$TV" != 1 ] || [ -f /work/clips_tv2.json ] || python /scripts/prep.py)']
+          command: [sh, -c, 'mkdir -p /work/tmp /work/home && ([ "$TV" != 1 ] || [ -f /work/clips_tv3.json ] || python /scripts/prep.py)']
           env: &env
             - {name: HOME, value: /work/home}
             - {name: TMPDIR, value: /work/tmp}
@@ -42,6 +42,8 @@ spec:
             - {name: PIP_TIMEOUT, value: "120"}
             - {name: HF_HUB_DOWNLOAD_TIMEOUT, value: "120"}
             - {name: HF_HUB_ETAG_TIMEOUT, value: "60"}
+            # Xet の経路は 12/22 に本文のデコードで何度も切れた (Ruby-ASR・Haas)。どの段も HTTP の経路で取る
+            - {name: HF_HUB_DISABLE_XET, value: "1"}
             - {name: PYTHONUNBUFFERED, value: "1"}
             - {name: THREADS, value: "12"}
             - {name: OMP_NUM_THREADS, value: "12"}
@@ -53,13 +55,16 @@ spec:
             - {name: NUMBA_CACHE_DIR, value: /work/tmp/numba}
             - {name: MPLCONFIGDIR, value: /work/tmp/mpl}
             # 2 回目: 予約して録った字幕付きの番組を、字幕を正解にして測る。クリップの一覧と結果は 1 回目 (公開データ。clips.json・out/) と分ける
-            # TV=1 で録画のクリップを作る。録画とエンコードが全部終わるまでは 0 にして、1 回目で落ちたモデルだけを公開データにかけ直す
-            - {name: TV, value: "0"}
-            - {name: CLIPS, value: clips_tv2.json}
-            - {name: TVCLIPS, value: clips_tv2.json}
+            # TV=1 で録画のクリップを作る (予約した 9 本の録画とエンコードが 12/23 の朝に済んだので 1 にした)
+            - {name: TV, value: "1"}
+            - {name: CLIPS, value: clips_tv3.json}
+            - {name: TVCLIPS, value: clips_tv3.json}
+            # 字幕を正解にするために予約した 9 本 (おはよう日本・列島ニュース・サイエンスZERO・相棒21・名場面TOP30・ファミリーヒストリー・
+            # 超巡！超条先輩・上田と女DEEP・天皇杯ダイジェスト)。切り出しは別の Job (asr-bench-prep-1、#1418) で済ませた
+            - {name: RIDS, value: "782,783,784,785,786,788,789,790,793"}
             - {name: OUT, value: out_tv}
-            - {name: PREFIX, value: t}
-            - {name: TARGET, value: "16"}
+            - {name: PREFIX, value: v}
+            - {name: TARGET, value: "18"}
             - {name: MAXWIN, value: "2"}
             - {name: NOCAP, value: "0"}
           securityContext: &sc {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
@@ -80,7 +85,7 @@ spec:
             - sh
             - -c
             - |
-              { [ "$TV" != 1 ] || [ -f /work/clips_tv2.json ]; } && exit 0
+              { [ "$TV" != 1 ] || [ -f /work/clips_tv3.json ]; } && exit 0
               set -e
               mkdir -p /work/js && cd /work/js && cp /scripts/captions.ts .
               [ -f package.json ] || echo '{}' > package.json
@@ -96,7 +101,7 @@ spec:
             - {name: encoded, mountPath: /media/encoded, readOnly: true}
         - name: data-clips
           image: *py
-          command: [sh, -c, '[ "$TV" != 1 ] || [ -f /work/clips_tv2.json ] || python /scripts/clips.py']
+          command: [sh, -c, '[ "$TV" != 1 ] || [ -f /work/clips_tv3.json ] || python /scripts/clips.py']
           env: *env
           securityContext: *sc
           resources: *res
@@ -130,7 +135,7 @@ spec:
             - -c
             - |
               V=/work/venv/sep
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q demucs==4.1.0 soundfile scipy && touch $V/.ok; } || echo "FAILED install sep"
               both $V/bin/python /scripts/sep.py
@@ -150,7 +155,7 @@ spec:
             - -c
             - |
               V=/work/venv/onnx
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q sherpa-onnx==2.0.4 onnxruntime==1.24.4 soundfile numpy scipy \
                 huggingface_hub kaldi-native-fbank==1.23.0 && touch $V/.ok; } || echo "FAILED install onnx"
               both $V/bin/python /scripts/vad.py
@@ -178,7 +183,7 @@ spec:
             - -c
             - |
               V=/work/venv/fw
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q faster-whisper==1.2.1 huggingface_hub soundfile numpy \
                 && touch $V/.ok; } || echo "FAILED install fw"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
@@ -202,7 +207,7 @@ spec:
             - -c
             - |
               V=/work/venv/tf
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q transformers==5.27.1 accelerate huggingface_hub soundfile librosa sentencepiece protobuf tiktoken \
                 && touch $V/.ok; } || echo "FAILED install tf"
@@ -226,10 +231,8 @@ spec:
             - sh
             - -c
             - |
-              # Ruby-ASR の取得が 2 回とも本文のデコードで切れた (Xet の経路)。HTTP の経路で取る
-              export HF_HUB_DISABLE_XET=1
               V=/work/venv/qwenasr
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q qwen-asr==0.0.6 huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install qwen-asr"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
@@ -249,7 +252,7 @@ spec:
             - |
               # torch 2.10 以降は torch.jit.script が無く、NeMo 3.1.0 が読み込めない。動く 2.9 に固定し、venv も作り直す
               V=/work/venv/nemo-t29
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv2.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q "nemo_toolkit[asr]==3.1.0" huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install nemo"
               for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
@@ -279,7 +282,7 @@ spec:
                 && touch $V/.ok; }
               CLIPS=clips.json OUT=out $V/bin/python /scripts/score.py
               [ ! -d /work/out_phone ] || CLIPS=clips_phone.json OUT=out_phone $V/bin/python /scripts/score.py
-              [ ! -f /work/clips_tv2.json ] || $V/bin/python /scripts/score.py
+              [ ! -f /work/clips_tv3.json ] || $V/bin/python /scripts/score.py
           env: *env
           securityContext: *sc
           resources:
