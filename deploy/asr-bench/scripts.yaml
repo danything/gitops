@@ -514,6 +514,27 @@ data:
     missing = sorted(want - set(by_rid))
     print("clips", len(clips), "bad", bad, "missing rids", missing)
     sys.exit(1 if bad or missing else 0)
+  guard.sh: |
+    # モデルを動かすプロセスのメモリ (RSS) を 0.2 秒ごとに見て、MEM_GUARD_MB を超えたらそのプロセスだけを止める。
+    # コンテナのメモリの上限に当たると、カーネルがコンテナごと止め (OOMKilled)、残りの段も動かなくなるため
+    "$@" &
+    pid=$!
+    # MEM_GUARD_MB が無いときは止めない (1 TB にする)
+    limit=$((${MEM_GUARD_MB:-1048576} * 1024))
+    while kill -0 "$pid" 2>/dev/null; do
+      rss=0
+      while read -r key value _; do
+        [ "$key" = "VmRSS:" ] && rss=$value
+      done 2>/dev/null < "/proc/$pid/status"
+      if [ "$rss" -gt "$limit" ]; then
+        echo "MEMORY LIMIT $*: rss $((rss / 1024)) MB > $MEM_GUARD_MB MB"
+        kill -9 "$pid"
+        # 止めた子はゾンビの間も kill -0 が通るので、待たずにループを出て wait に任せる
+        break
+      fi
+      sleep 0.2
+    done
+    wait "$pid"
   vad.py: |
     # Silero VAD (sherpa-onnx) で、クリップごとに声の区間を出す。/work/vad/<cid>.json に [開始, 終了] (サンプル位置)
     import json
@@ -755,15 +776,17 @@ data:
 
 
     def sherpa_run(rec):
+        # VAD の区間 (20 秒以下) を 1 つずつ読む。まとめて 1 つのバッチにすると、録画のクリップでは区間が多くメモリが増え続け
+        # (reazonspeech-k2-v2 が 24Gi でも足りなかった)、kanaria は RotaryEmbedding の長さの上限を超えた。
+        # 12/23 より前に測った公開データと電話の音の結果は、まとめて読んだもの
         def run(audio, ranges):
-            streams = []
+            texts = []
             for s, e in ranges:
                 st = rec.create_stream()
                 st.accept_waveform(SR, audio[s:e])
-                streams.append(st)
-            if streams:
-                rec.decode_streams(streams)
-            return "".join(st.result.text for st in streams)
+                rec.decode_stream(st)
+                texts.append(st.result.text)
+            return "".join(texts)
         return run
 
 
