@@ -63,7 +63,7 @@ spec:
             # 超巡！超条先輩・上田と女DEEP・天皇杯ダイジェスト)。切り出しは prep-job.yaml が先に済ませる
             - {name: RIDS, value: "782,783,784,785,786,788,789,790,793"}
             - {name: OUT, value: out_tv}
-            - {name: PREFIX, value: t}
+            - {name: PREFIX, value: v}
             - {name: TARGET, value: "18"}
             - {name: MAXWIN, value: "2"}
             - {name: NOCAP, value: "0"}
