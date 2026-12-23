@@ -6,14 +6,15 @@
 # - koukan (家の電話の PBX) 向けに、公開データを 8 kHz・μ-law にした電話の音 (clips_phone.json・out_phone/) でも測る。
 #   koukan の今の組み合わせ (reazonspeech-k2-v2 int8 + silero VAD) を、1・4・12 スレッドで比べる基準にする
 # - 音声・字幕・書き起こしは PVC (pvc.yaml) の中だけに置き、ログには数 (CER・RTF・メモリ・DER) と番組名・ジャンルだけを出す
-# - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 16Gi までにする。init container は 1 つずつ動く
+# - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 24Gi までにする (ノードは 64 GB で、ほかの使用は 12/23 に約 12 GB)。
+#   16Gi では、reazonspeech-k2-v2 (VAD なし) が録画のクリップでメモリが足りなくなり、段ごと止まった。init container は 1 つずつ動く
 # - 段 (グループ) ごとに venv を分ける (transformers・qwen-asr・NeMo の版がぶつかるため)。済んだモデルは stats.json を見て飛ばすので、
 #   直してやり直すときは Job の名前の番号を上げる
 # - 結果は score コンテナのログ (`kubectl -n denpa logs job/asr-bench-<番号> -c score`)。測り終えたら asr-bench/ ごと消す
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-9
+  name: asr-bench-10
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -70,7 +71,7 @@ spec:
           securityContext: &sc {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
           resources: &res
             requests: {cpu: "12", memory: 8Gi}
-            limits: {cpu: "12", memory: 16Gi}
+            limits: {cpu: "12", memory: 24Gi}
           # DB を読めるのは data-prep だけ、録画を読めるのは data-prep・data-captions・data-clips だけ。モデルを動かす段 (外から取ったコードが動く) には渡さない
           volumeMounts: &datamounts
             - {name: work, mountPath: /work}
