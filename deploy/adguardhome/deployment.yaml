@@ -93,7 +93,7 @@ spec:
             #   MX・TXT・CNAME などは書き換えないので上流のまま。
             #   @@ は公開の A / AAAA のまま引く名前: home(中継 VM)・nb (NetBird の端末=10.42.0.0/16 からだけ。LAN は家の中に引く) と nb.origin(NetBird の管理。家の中に向けると
             #   NetBird の端末がトンネルが切れたときに戻れない。pulumi/netbird.ts)・autodiscover(Microsoft 365)・
-            #   sn(公開用の sonae。Cloudflare が付けるヘッダーの無い要求は 403 で断る)。
+            #   sn と sn.origin(公開用の sonae。Cloudflare が付けるヘッダーの無い要求は 403 で断る)。
             #   ほかの名前は公開でも Cloudflare か中継 VM の先の同じ Gateway に届くので、書き換えても行き先は変わらない(pulumi/dns.ts)。
             #   ゾーンに名前を足すとき、Gateway で受けないもの(外のサービスへの A / CNAME)ならここに @@ を足す
             # - ノード自身(10.0.0.4)も客(2026-12-19。bootstrap/talos.sops.yaml の ResolverConfig。Pod も CoreDNS → hostDNS → ここ)。
@@ -305,6 +305,7 @@ spec:
                   - '@@||nb.origin.doany.io^$dnsrewrite'
                   - '@@||autodiscover.doany.io^$dnsrewrite'
                   - '@@||sn.doany.io^$dnsrewrite'
+                  - '@@||sn.origin.doany.io^$dnsrewrite'
                   - '@@||*^$client=10.0.0.4'
                 users: []
                 whitelist_filters: []

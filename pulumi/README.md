@@ -250,7 +250,7 @@ Pulumi.prod.yaml の差分をコミットして PR を出すと、preview が PR
   し、作り直した bun.lock を同じ枝にコミットさせる。手元・CI と同じ `pulumi install` で作るので、CI の lock の確認とずれない。
   実行の許可は [deploy/renovate/operator.yaml](../deploy/renovate/operator.yaml) の `RENOVATE_ALLOWED_COMMANDS`
 - `*.doany.io` を家の 10.0.0.4 に向けているのは、exit ノード越しに家の外向きの IPv4 を引くと折り返しで届かないため。
-  家の Gateway に無い名前は例外にしている。`nb.doany.io` はアドレスを書かず、2 段の名前 `nb.origin.doany.io` (ゾーンのワイルドカードに当たらず Cloudflare で引かれる。dns.ts で `home.doany.io` への CNAME) に CNAME で向ける。`autodiscover` は外向きと同じ先を書く
+  家の Gateway に無い名前は例外にしている。`nb.doany.io` はアドレスを書かず、2 段の名前 `nb.origin.doany.io` (ゾーンのワイルドカードに当たらず Cloudflare で引かれる。dns.ts で `home.doany.io` への CNAME) に CNAME で向ける。公開用の sonae の `sn.doany.io` も同じ形で `sn.origin.doany.io` に向ける。`autodiscover` は外向きと同じ先を書く
 
 | 鍵 | どこ | NetBird のサービスユーザー |
 | --- | --- | --- |
