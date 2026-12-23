@@ -9,7 +9,6 @@
 
 ## やること
 
-- [ ] **Talos 1.15.0 の正式版が出たら乗り換える**(Renovate の PR)
 - [ ] **32GB に合わせた bootstrap の値と kubelet の予約・追い出しを当てる**(`bootstrap/apply.sh --mode=no-reboot` → `talosctl upgrade-k8s`。[docs/decisions.md](docs/decisions.md)「メモリを 32GB に合わせる」)。
   そのあと、まだ BestEffort のアプリ(adguardhome・auth・netbird など)にも requests と limits を足す
 - [ ] **メトリクスとアラート**(kube-prometheus-stack、[deploy/monitoring/](deploy/monitoring/application.yaml))。
