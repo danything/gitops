@@ -1,4 +1,4 @@
-// doany.io の DNS のうち ExternalDNS が作らないものと、ゾーンの設定。
+// doany.io の DNS のうち ExternalDNS が作らないものと、ゾーンの設定・ルール。
 // アプリごとの名前は ExternalDNS、家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns が持つ
 // (中継 VM に切り替えたら、ここが VM の公開 IP を書く。下の `home`)。
 
@@ -96,4 +96,47 @@ setting("min_tls_version", "1.2");
 // HSTS。サブドメインは含めない(直接つなぐアプリにはここの設定が届かない)
 setting("security_header", {
   strict_transport_security: { enabled: true, max_age: 31536000, include_subdomains: false, preload: false, nosniff: true },
+});
+
+// --- sonae の公開用(sn.doany.io)のルール ---------------------------------------------------------
+// ゾーンの Ruleset は phase ごとに 1 つ。同じ phase のルールを足すときは、ここの rules に足す(README.md「DNS とゾーンの設定」)
+const sonaePublic = 'http.host eq "sn.doany.io"';
+
+// Cloudflare を通った印。無い要求は sonae が断る。値が config に無い間は作らない
+const sonaeFrontSecret = new pulumi.Config().getSecret("sonaeFrontSecret");
+if (sonaeFrontSecret) {
+  new cloudflare.Ruleset("request-headers", {
+    zoneId,
+    name: "request headers",
+    kind: "zone",
+    phase: "http_request_late_transform",
+    rules: [
+      {
+        ref: "sonae_public_front",
+        description: "sonae の公開用: Cloudflare を通った印",
+        expression: sonaePublic,
+        action: "rewrite",
+        actionParameters: { headers: { "x-sonae-front": { operation: "set", value: sonaeFrontSecret } } },
+      },
+    ],
+  });
+}
+
+// 既定では HTML と /api を覚えない。覚えてよいかと長さは sonae の Cache-Control で決め、無ければ覚えない(bypass_by_default)
+new cloudflare.Ruleset("cache", {
+  zoneId,
+  name: "cache",
+  kind: "zone",
+  phase: "http_request_cache_settings",
+  rules: [
+    {
+      ref: "sonae_public_cache",
+      description: "sonae の公開用: 画面・/api・/relay",
+      expression:
+        `${sonaePublic} and not starts_with(http.request.uri.path, "/api/stream") and (http.request.uri.path eq "/" ` +
+        'or starts_with(http.request.uri.path, "/api/") or starts_with(http.request.uri.path, "/relay/"))',
+      action: "set_cache_settings",
+      actionParameters: { cache: true, edgeTtl: { mode: "bypass_by_default" } },
+    },
+  ],
 });
