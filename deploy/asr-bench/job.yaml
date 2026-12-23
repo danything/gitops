@@ -7,14 +7,15 @@
 #   koukan の今の組み合わせ (reazonspeech-k2-v2 int8 + silero VAD) を、1・4・12 スレッドで比べる基準にする
 # - 音声・字幕・書き起こしは PVC (pvc.yaml) の中だけに置き、ログには数 (CER・RTF・メモリ・DER) と番組名・ジャンルだけを出す
 # - denpa の録画とエンコードと同じノードなので、CPU は 12、メモリは 24Gi までにする (ノードは 64 GB で、ほかの使用は 12/23 に約 12 GB)。
-#   16Gi では、reazonspeech-k2-v2 (VAD なし) が録画のクリップでメモリが足りなくなり、段ごと止まった。init container は 1 つずつ動く
+#   sherpa-onnx のモデルは VAD の区間 (20 秒以下) を 1 つずつ読む。まとめて読むと録画のクリップでメモリが増え続け、reazonspeech-k2-v2 が
+#   16Gi でも 24Gi でもコンテナごと止まった。guard.sh が、モデルのプロセスを 20 GB で止める。init container は 1 つずつ動く
 # - 段 (グループ) ごとに venv を分ける (transformers・qwen-asr・NeMo の版がぶつかるため)。済んだモデルは stats.json を見て飛ばすので、
 #   直してやり直すときは Job の名前の番号を上げる
 # - 結果は score コンテナのログ (`kubectl -n denpa logs job/asr-bench-<番号> -c score`)。測り終えたら asr-bench/ ごと消す
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-10
+  name: asr-bench-11
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -46,6 +47,8 @@ spec:
             # Xet の経路は 12/22 に本文のデコードで何度も切れた (Ruby-ASR・Haas)。どの段も HTTP の経路で取る
             - {name: HF_HUB_DISABLE_XET, value: "1"}
             - {name: PYTHONUNBUFFERED, value: "1"}
+            # guard.sh: モデルのプロセスが 20 GB を超えたら、コンテナの上限 (24Gi) に当たる前にそのプロセスだけを止める
+            - {name: MEM_GUARD_MB, value: "20480"}
             - {name: THREADS, value: "12"}
             - {name: OMP_NUM_THREADS, value: "12"}
             - {name: MKL_NUM_THREADS, value: "12"}
@@ -136,7 +139,7 @@ spec:
             - -c
             - |
               V=/work/venv/sep
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q demucs==4.1.0 soundfile scipy && touch $V/.ok; } || echo "FAILED install sep"
               both $V/bin/python /scripts/sep.py
@@ -148,35 +151,8 @@ spec:
             - {name: work, mountPath: /work}
             - {name: tmp, mountPath: /tmp}
             - {name: scripts, mountPath: /scripts, readOnly: true}
-        # onnxruntime だけで動くもの (sherpa-onnx・Haas の ONNX)。VAD の区間もここで作る
-        - name: onnx
-          image: *py
-          command:
-            - sh
-            - -c
-            - |
-              V=/work/venv/onnx
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
-              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q sherpa-onnx==2.0.4 onnxruntime==1.24.4 soundfile numpy scipy \
-                huggingface_hub kaldi-native-fbank==1.23.0 && touch $V/.ok; } || echo "FAILED install onnx"
-              both $V/bin/python /scripts/vad.py
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf /work/models; }
-              run haas-ja-v1.5 haas-ja-v1.5+vad haas-ja-v1.5+vocals
-              run kanaria-v1.0 kanaria-v1.0+vocals
-              run haas-ja-v1.0
-              run parakeet-ja-ctc-sherpa
-              run reazonspeech-k2-v2
-              run koukan-reazonspeech-k2-v2-int8 koukan-reazonspeech-k2-v2-int8+t1 koukan-reazonspeech-k2-v2-int8+t4
-              run sensevoice-small
-              for d in diar-sherpa-pyannote3+eres2net diar-sherpa-pyannote3+eres2netv2 diar-sherpa-pyannote3+titanet-small diar-sherpa-pyannote3+wespeaker-cnceleb; do
-                both $V/bin/python /scripts/diar_run.py "$d"
-              done
-              rm -rf /work/models
-              exit 0
-          env: *env
-          securityContext: *sc
-          resources: *res
-          volumeMounts: *mounts
+        # 1 つのモデルが止まっても残りが測れるよう、先に測りたい whisper と NeMo を前に置く。VAD の区間 (/work/vad) は onnx の段が作るが、
+        # 録画のクリップの分は asr-bench-9 で作り済み
         - name: whisper
           image: *py
           command:
@@ -184,7 +160,7 @@ spec:
             - -c
             - |
               V=/work/venv/fw
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q faster-whisper==1.2.1 huggingface_hub soundfile numpy \
                 && touch $V/.ok; } || echo "FAILED install fw"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
@@ -200,6 +176,33 @@ spec:
           securityContext: *sc
           resources: *res
           volumeMounts: *mounts
+        # NeMo で動くもの (話者分離の Sortformer 系と、.nemo の ASR)
+        - name: nemo
+          image: &pyfull mirror.gcr.io/library/python:3.12-trixie@sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31
+          command:
+            - sh
+            - -c
+            - |
+              # torch 2.10 以降は torch.jit.script が無く、NeMo 3.1.0 が読み込めない。動く 2.9 に固定し、venv も作り直す
+              V=/work/venv/nemo-t29
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu \
+                && $V/bin/pip install -q "nemo_toolkit[asr]==3.1.0" huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install nemo"
+              for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
+                both $V/bin/python /scripts/diar_run.py "$d"
+              done
+              rm -rf /work/hf
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
+              run parakeet-ja-tdt
+              run klab-asr-v1.0
+              run dena-parakeet-ja-dialogue
+              run reazonspeech-nemo-v2
+              run dena-nemotron-3.5-ja-dialogue
+              exit 0
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *mounts
         # transformers 5.27 で動くもの
         - name: transformers
           image: *py
@@ -208,7 +211,7 @@ spec:
             - -c
             - |
               V=/work/venv/tf
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q transformers==5.27.1 accelerate huggingface_hub soundfile librosa sentencepiece protobuf tiktoken \
                 && touch $V/.ok; } || echo "FAILED install tf"
@@ -227,13 +230,13 @@ spec:
           volumeMounts: *mounts
         # qwen-asr (transformers 4.57 に固定) で動く、Qwen3-ASR を元にした日本語のモデル
         - name: qwen-asr
-          image: &pyfull mirror.gcr.io/library/python:3.12-trixie@sha256:6a5147c10864953ec4f0bfb231392018cf6eef451f6226a1355f8009864d4a31
+          image: *pyfull
           command:
             - sh
             - -c
             - |
               V=/work/venv/qwenasr
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
               [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch torchaudio --index-url https://download.pytorch.org/whl/cpu \
                 && $V/bin/pip install -q qwen-asr==0.0.6 huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install qwen-asr"
               run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
@@ -244,28 +247,30 @@ spec:
           securityContext: *sc
           resources: *res
           volumeMounts: *mounts
-        # NeMo で動くもの (話者分離の Sortformer 系と、.nemo の ASR)
-        - name: nemo
-          image: *pyfull
+        # onnxruntime だけで動くもの (sherpa-onnx・Haas の ONNX)。VAD の区間もここで作る
+        - name: onnx
+          image: *py
           command:
             - sh
             - -c
             - |
-              # torch 2.10 以降は torch.jit.script が無く、NeMo 3.1.0 が読み込めない。動く 2.9 に固定し、venv も作り直す
-              V=/work/venv/nemo-t29
-              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} "$@" || echo "FAILED ${s##*:} $*"; done; }
-              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q torch==2.9.1 torchaudio==2.9.1 --index-url https://download.pytorch.org/whl/cpu \
-                && $V/bin/pip install -q "nemo_toolkit[asr]==3.1.0" huggingface_hub soundfile && touch $V/.ok; } || echo "FAILED install nemo"
-              for d in diar-nemotron-3-diarization diar-sortformer-4spk-v2; do
+              V=/work/venv/onnx
+              both() { for s in clips.json:out clips_phone.json:out_phone clips_tv3.json:out_tv; do [ -f /work/${s%%:*} ] || continue; case "${s%%:*} $*" in clips_phone*+vad*|clips_phone*+vocals*|clips_phone*+chunk*|clips_phone*novad*|clips_phone*diar_run*|clips_phone*sep.py*) continue;; esac; env CLIPS=${s%%:*} OUT=${s##*:} sh /scripts/guard.sh "$@" || echo "FAILED ${s##*:} $*"; done; }
+              [ -f $V/.ok ] || { python -m venv $V && $V/bin/pip install -q sherpa-onnx==2.0.4 onnxruntime==1.24.4 soundfile numpy scipy \
+                huggingface_hub kaldi-native-fbank==1.23.0 && touch $V/.ok; } || echo "FAILED install onnx"
+              both $V/bin/python /scripts/vad.py
+              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf /work/models; }
+              run haas-ja-v1.5 haas-ja-v1.5+vad haas-ja-v1.5+vocals
+              run kanaria-v1.0 kanaria-v1.0+vocals
+              run haas-ja-v1.0
+              run parakeet-ja-ctc-sherpa
+              run reazonspeech-k2-v2
+              run koukan-reazonspeech-k2-v2-int8 koukan-reazonspeech-k2-v2-int8+t1 koukan-reazonspeech-k2-v2-int8+t4
+              run sensevoice-small
+              for d in diar-sherpa-pyannote3+eres2net diar-sherpa-pyannote3+eres2netv2 diar-sherpa-pyannote3+titanet-small diar-sherpa-pyannote3+wespeaker-cnceleb; do
                 both $V/bin/python /scripts/diar_run.py "$d"
               done
-              rm -rf /work/hf
-              run() { for m in "$@"; do both $V/bin/python /scripts/asr_run.py "$m"; done; rm -rf /work/hf; }
-              run parakeet-ja-tdt
-              run klab-asr-v1.0
-              run dena-parakeet-ja-dialogue
-              run reazonspeech-nemo-v2
-              run dena-nemotron-3.5-ja-dialogue
+              rm -rf /work/models
               exit 0
           env: *env
           securityContext: *sc
