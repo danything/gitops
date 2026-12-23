@@ -1,0 +1,102 @@
+# **字幕を正解にする測定のために予約した 9 本の録画から、音声のクリップと字幕を PVC (/work) に切り出す。** 切り出した後は録画を消せる。
+#
+# - asr-bench (job.yaml) の測定が動いている間に回すので、CPU は 1 までにして測定の速さ (RTF) に響かないようにする
+# - 書き出す一覧は clips_tv3.json。測定中の Job は clips_tv2.json を見ているので、この一覧を拾って TV の測定を途中から始めることはない
+# - 録画 (denpa-encoded) と DB (denpa-data) は読み取り専用でマウントする。最後に check_tv.py が 9 本ぶんのクリップと字幕があるかを確かめる
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: asr-bench-prep-1
+  namespace: denpa
+spec:
+  backoffLimit: 0
+  activeDeadlineSeconds: 43200
+  template:
+    metadata:
+      labels:
+        app: asr-bench
+    spec:
+      restartPolicy: Never
+      # 録画と DB の持ち主が root なので root で読む。書くのは PVC (/work) だけ
+      securityContext:
+        runAsUser: 0
+        seccompProfile: {type: RuntimeDefault}
+      initContainers:
+        - name: data-prep
+          image: &py mirror.gcr.io/library/python:3.12-slim-trixie@sha256:d348349087e79cfc52b4a3eda389c62ff9cee8f71f01cafb9e0f4e3e7eb70c14
+          command: [sh, -c, 'mkdir -p /work/tmp /work/home && ([ -f /work/clips_tv3.json ] || python /scripts/prep.py)']
+          env: &env
+            - {name: HOME, value: /work/home}
+            - {name: TMPDIR, value: /work/tmp}
+            - {name: PIP_NO_CACHE_DIR, value: "1"}
+            - {name: PYTHONUNBUFFERED, value: "1"}
+            - {name: TV, value: "1"}
+            - {name: TVCLIPS, value: clips_tv3.json}
+            - {name: RIDS, value: "782,783,784,785,786,788,789,790,793"}
+            - {name: WANT, value: "782,783,784,785,786,788,789,790,793"}
+            - {name: PREFIX, value: v}
+            - {name: TARGET, value: "18"}
+            - {name: MAXWIN, value: "2"}
+            - {name: NOCAP, value: "0"}
+            - {name: PIP_RETRIES, value: "10"}
+            - {name: PIP_TIMEOUT, value: "120"}
+          securityContext: &sc {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL], add: [CHOWN, DAC_OVERRIDE, FOWNER]}}
+          resources: &res
+            requests: {cpu: 500m, memory: 1Gi}
+            limits: {cpu: "1", memory: 4Gi}
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: data, mountPath: /data, readOnly: true}
+            - {name: encoded, mountPath: /media/encoded, readOnly: true}
+        - name: data-captions
+          # denpa の Dockerfile と同じ bun
+          image: docker.io/oven/bun:1.5.0-slim@sha256:87bb0c95059d336a4f0eeb75385e4035a6027e7323ac0d91587c2fa83e44123d
+          command:
+            - sh
+            - -c
+            - |
+              [ -f /work/clips_tv3.json ] && exit 0
+              set -e
+              mkdir -p /work/js && cd /work/js && cp /scripts/captions.ts .
+              [ -f package.json ] || echo '{}' > package.json
+              bun add @danything/arib@3.2.2
+              bun captions.ts
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: &encmounts
+            - {name: work, mountPath: /work}
+            - {name: tmp, mountPath: /tmp}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+            - {name: encoded, mountPath: /media/encoded, readOnly: true}
+        - name: data-clips
+          image: *py
+          command: [sh, -c, '[ -f /work/clips_tv3.json ] || python /scripts/clips.py']
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts: *encmounts
+      containers:
+        - name: check
+          image: *py
+          command: [python, /scripts/check_tv.py]
+          env: *env
+          securityContext: *sc
+          resources: *res
+          volumeMounts:
+            - {name: work, mountPath: /work}
+            - {name: scripts, mountPath: /scripts, readOnly: true}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 2Gi}
+        - name: work
+          persistentVolumeClaim: {claimName: asr-bench}
+        - name: scripts
+          configMap: {name: asr-bench-scripts}
+        # 読み取り専用にするのはコンテナのマウント (volumeMounts の readOnly) の側 (job.yaml と同じ理由)
+        - name: data
+          persistentVolumeClaim: {claimName: denpa-data}
+        - name: encoded
+          persistentVolumeClaim: {claimName: denpa-encoded}
