@@ -133,7 +133,7 @@ spec:
           type: RuntimeDefault
       initContainers:
         - name: setup
-          image: code.forgejo.org/forgejo/forgejo:17.0.4-rootless
+          image: code.forgejo.org/forgejo/forgejo:17.0.5-rootless
           command: [/bin/sh, /scripts/setup.sh]
           securityContext:
             allowPrivilegeEscalation: false
@@ -172,7 +172,7 @@ spec:
               readOnly: true
       containers:
         - name: forgejo
-          image: code.forgejo.org/forgejo/forgejo:17.0.4-rootless
+          image: code.forgejo.org/forgejo/forgejo:17.0.5-rootless
           command: [/usr/bin/dumb-init, --, /bin/sh, /scripts/start.sh]
           securityContext:
             allowPrivilegeEscalation: false
