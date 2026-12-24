@@ -5,6 +5,8 @@ kind: Service
 metadata:
   name: ennichi
   namespace: ennichi
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   selector:
     app: ennichi
@@ -19,6 +21,8 @@ kind: PersistentVolumeClaim
 metadata:
   name: ennichi-data
   namespace: ennichi
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   # 新しく作るときは VolSync が R2 の最新から中身を埋める(volsync.yaml の ennichi-data-dst)。今ある PVC には効かない
   dataSourceRef: {apiGroup: volsync.backube, kind: ReplicationDestination, name: ennichi-data-dst}
@@ -36,6 +40,7 @@ metadata:
   name: ennichi
   namespace: ennichi
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false
     reloader.stakater.com/auto: "true"
 spec:
   replicas: 1

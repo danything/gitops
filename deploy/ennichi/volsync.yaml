@@ -5,6 +5,8 @@ kind: ReplicationSource
 metadata:
   name: ennichi-data
   namespace: ennichi
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   sourcePVC: ennichi-data
   trigger:
@@ -23,6 +25,8 @@ kind: ReplicationDestination
 metadata:
   name: ennichi-data-dst
   namespace: ennichi
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   trigger:
     manual: initial
