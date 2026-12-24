@@ -4,6 +4,7 @@ kind: Namespace
 metadata:
   name: ennichi
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false
     # VolSync の mover を root で動かす(../volsync/application.yaml)
     volsync.backube/privileged-movers: "true"
   labels:

@@ -6,6 +6,7 @@ metadata:
   name: ennichi
   namespace: ennichi
   annotations:
+    argocd.argoproj.io/sync-options: Prune=false
     # Cloudflare を通さない。Outlook のサーバーがボット対策のチャレンジで止められうるのと、購読 URL を Cloudflare の集計に残さないため
     external-dns.kubernetes.io/cloudflare-proxied: "false"
 spec:

@@ -5,6 +5,8 @@ kind: CiliumNetworkPolicy
 metadata:
   name: ennichi
   namespace: ennichi
+  annotations:
+    argocd.argoproj.io/sync-options: Prune=false
 spec:
   endpointSelector:
     matchLabels:
