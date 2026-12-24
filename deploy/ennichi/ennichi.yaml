@@ -1,5 +1,5 @@
 # ennichi(ec.doany.io。車のイベントを集めて iCal に出す。https://github.com/danything/ennichi)。
-# DB が空だと、起動してすぐ掲載サイトを取りに行く(16〜18 分)。取得は裏で動き、/healthz は待たせない。
+# まだ取ったことのない掲載サイトは、起動してすぐ取りに行く(長いサイトで 30 分ほど)。取得は裏で動き、/healthz は待たせない。
 apiVersion: v1
 kind: Service
 metadata:
@@ -60,7 +60,7 @@ spec:
           type: RuntimeDefault
       containers:
         - name: ennichi
-          image: ghcr.io/danything/ennichi:latest@sha256:f14b162059bbf047fb4a11d46664a955a691ba2b600d8c039172d1088636d1ee
+          image: ghcr.io/danything/ennichi:latest@sha256:368f59a50e0fb68028557f262a3d8b90dfce63f67ce68ea1ba3012c598d5034e
           ports:
             - name: http
               containerPort: 8080

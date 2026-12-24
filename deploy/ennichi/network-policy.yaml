@@ -37,6 +37,10 @@ spec:
         - matchName: dupcar-event.com
         - matchName: exchangemart.xsrv.jp
         - matchName: www.shoueinetshop.com
+        - matchName: www.midoriga-oka.com
+        - matchName: showono.com
+        - matchName: event.carlife.dev
+        - matchName: careventnavi.jp
       toPorts:
         - ports:
             - port: "443"
