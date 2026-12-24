@@ -517,20 +517,23 @@ data:
   guard.sh: |
     # モデルを動かすプロセスを見張る。次のどちらかで、そのプロセスだけを止める (段とほかのモデルは続ける)
     # - メモリ (RSS) が MEM_GUARD_MB を超えた。コンテナの上限に当たると、カーネルがコンテナごと止め (OOMKilled)、残りの段も動かなくなるため
-    # - MODEL_TIMEOUT_MIN 分を超えた。12/24 に、取り済みのモデルを確かめる通信の途中で 9 時間止まったため
+    # - MODEL_TIMEOUT_MIN 分を超えた (guard.sh の呼び出しごとに数える。job.yaml の both() はクリップの集合ごとに呼ぶ)。12/24 に、モデルの準備の途中で 9 時間止まったため (原因は未確認)
     "$@" &
     pid=$!
     # MEM_GUARD_MB・MODEL_TIMEOUT_MIN が無いときは止めない (1 TB・100 日にする)
     limit=$((${MEM_GUARD_MB:-1048576} * 1024))
     deadline=$(($(date +%s) + ${MODEL_TIMEOUT_MIN:-144000} * 60))
+    n=0
     while kill -0 "$pid" 2>/dev/null; do
+      n=$((n + 1))
       rss=0
       while read -r key value _; do
         [ "$key" = "VmRSS:" ] && rss=$value
       done 2>/dev/null < "/proc/$pid/status"
       reason=
       [ "$rss" -gt "$limit" ] && reason="MEMORY LIMIT $*: rss $((rss / 1024)) MB > $MEM_GUARD_MB MB"
-      if [ "$(date +%s)" -gt "$deadline" ]; then
+      # 時刻は 50 回 (約 10 秒) に 1 回だけ見る。0.2 秒ごとに date を起動しないため
+      if [ $((n % 50)) -eq 0 ] && [ "$(date +%s)" -gt "$deadline" ]; then
         reason="TIME LIMIT $*: over $MODEL_TIMEOUT_MIN min"
         # asr_run.py は faulthandler で SIGABRT を受けるとスタックを出す。どこで止まっていたかを残してから止める
         kill -ABRT "$pid" 2>/dev/null
@@ -538,7 +541,7 @@ data:
       fi
       if [ -n "$reason" ]; then
         echo "$reason"
-        kill -9 "$pid"
+        kill -9 "$pid" 2>/dev/null
         # 止めた子はゾンビの間も kill -0 が通るので、待たずにループを出て wait に任せる
         break
       fi
@@ -648,6 +651,7 @@ data:
     # 出力は /work/out/<名前>/hyp.json と stats.json。stats.json があれば何もしない (やり直しのときに済んだものを飛ばす)
     import faulthandler
     import glob
+    import hashlib
     import json
     import os
     import pathlib
@@ -750,11 +754,19 @@ data:
             # 指すと読まない
             REVISIONS[repo] = HfApi().model_info(repo).sha
             return snapshot_download(repo, revision=REVISIONS[repo], local_dir=str(W / "models" / repo.replace("/", "__")), **kw)
-        try:
-            # 取り済みならネットワークに出ない。12/24 に、取り済みの whisper-large-v3 を確かめる通信の途中で 9 時間止まった (原因は未確認)
+        # 取り終えた印。huggingface_hub 2.8.0 の local_files_only は、欠けたスナップショットで IncompleteSnapshotError を出す (確かめた)。
+        # 各段の venv はバージョンを固定せずに入れたもので、古いバージョンは欠けていてもフォルダを返すおそれがある。
+        # 途中で切れた取得を「取り済み」と取り違えないよう、印があるときだけ通信せずに使う。印は /work/hf の中に置き、キャッシュと一緒に消える
+        # 同じリポジトリでも allow_patterns などが違えば取るファイルが違うので、引数ごとに印を分ける
+        key = json.dumps([repo, {k: v for k, v in sorted(kw.items()) if k != "max_workers"}], sort_keys=True, default=str)
+        done = W / "hf" / ".done" / hashlib.sha1(key.encode()).hexdigest()
+        if done.exists():
+            # 12/24 に、取り済みの whisper-large-v3 を使う次のモデルが、モデルの準備の途中で 9 時間止まった (原因は未確認)。取り済みなら通信しない
             path = snapshot_download(repo, cache_dir=str(W / "hf"), local_files_only=True, **kw)
-        except Exception:  # noqa: BLE001 (キャッシュに無い・欠けている)
+        else:
             path = snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
+            done.parent.mkdir(parents=True, exist_ok=True)
+            done.write_text(key)
         REVISIONS[repo] = pathlib.Path(path).name
         return path
 
@@ -1055,7 +1067,7 @@ data:
 
 
     def main():
-        # 止まったときにどこで止まったかが分かるよう、1 時間ごとに全スレッドのスタックを標準エラーに出す (コードの位置だけで、音声や書き起こしは出さない)
+        # 12/24 にモデルの準備の途中で 9 時間止まった (原因は未確認)。次に止まったときにどこで止まったかが分かるよう、1 時間ごとに全スレッドのスタックを標準エラーに出す (コードの位置だけで、音声や書き起こしは出さない)
         faulthandler.enable()
         faulthandler.dump_traceback_later(3600, repeat=True)
         full = sys.argv[1]
