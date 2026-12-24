@@ -15,7 +15,7 @@
 apiVersion: batch/v1
 kind: Job
 metadata:
-  name: asr-bench-13
+  name: asr-bench-14
   namespace: denpa
 spec:
   backoffLimit: 0
@@ -49,6 +49,8 @@ spec:
             - {name: PYTHONUNBUFFERED, value: "1"}
             # guard.sh: モデルのプロセスが 20 GB を超えたら、コンテナの上限 (24Gi) に当たる前にそのプロセスだけを止める
             - {name: MEM_GUARD_MB, value: "20480"}
+            # guard.sh: 1 つのモデルが 6 時間を超えたら止める。いちばん遅いモデル (RTF 1 前後で 45 分の録画クリップ) と、遅い回線での取得 (5 GB で約 2 時間) が入る長さ
+            - {name: MODEL_TIMEOUT_MIN, value: "360"}
             - {name: THREADS, value: "12"}
             - {name: OMP_NUM_THREADS, value: "12"}
             - {name: MKL_NUM_THREADS, value: "12"}

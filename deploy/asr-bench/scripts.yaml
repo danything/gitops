@@ -515,19 +515,29 @@ data:
     print("clips", len(clips), "bad", bad, "missing rids", missing)
     sys.exit(1 if bad or missing else 0)
   guard.sh: |
-    # モデルを動かすプロセスのメモリ (RSS) を 0.2 秒ごとに見て、MEM_GUARD_MB を超えたらそのプロセスだけを止める。
-    # コンテナのメモリの上限に当たると、カーネルがコンテナごと止め (OOMKilled)、残りの段も動かなくなるため
+    # モデルを動かすプロセスを見張る。次のどちらかで、そのプロセスだけを止める (段とほかのモデルは続ける)
+    # - メモリ (RSS) が MEM_GUARD_MB を超えた。コンテナの上限に当たると、カーネルがコンテナごと止め (OOMKilled)、残りの段も動かなくなるため
+    # - MODEL_TIMEOUT_MIN 分を超えた。12/24 に、取り済みのモデルを確かめる通信の途中で 9 時間止まったため
     "$@" &
     pid=$!
-    # MEM_GUARD_MB が無いときは止めない (1 TB にする)
+    # MEM_GUARD_MB・MODEL_TIMEOUT_MIN が無いときは止めない (1 TB・100 日にする)
     limit=$((${MEM_GUARD_MB:-1048576} * 1024))
+    deadline=$(($(date +%s) + ${MODEL_TIMEOUT_MIN:-144000} * 60))
     while kill -0 "$pid" 2>/dev/null; do
       rss=0
       while read -r key value _; do
         [ "$key" = "VmRSS:" ] && rss=$value
       done 2>/dev/null < "/proc/$pid/status"
-      if [ "$rss" -gt "$limit" ]; then
-        echo "MEMORY LIMIT $*: rss $((rss / 1024)) MB > $MEM_GUARD_MB MB"
+      reason=
+      [ "$rss" -gt "$limit" ] && reason="MEMORY LIMIT $*: rss $((rss / 1024)) MB > $MEM_GUARD_MB MB"
+      if [ "$(date +%s)" -gt "$deadline" ]; then
+        reason="TIME LIMIT $*: over $MODEL_TIMEOUT_MIN min"
+        # asr_run.py は faulthandler で SIGABRT を受けるとスタックを出す。どこで止まっていたかを残してから止める
+        kill -ABRT "$pid" 2>/dev/null
+        sleep 3
+      fi
+      if [ -n "$reason" ]; then
+        echo "$reason"
         kill -9 "$pid"
         # 止めた子はゾンビの間も kill -0 が通るので、待たずにループを出て wait に任せる
         break
@@ -636,6 +646,7 @@ data:
   asr_run.py: |
     # 文字起こしのモデルを 1 つ動かす。引数: モデルの名前 (下の MODELS。末尾の +vocals は声だけを抜いた音声、+vad は Silero VAD の区間ごと)
     # 出力は /work/out/<名前>/hyp.json と stats.json。stats.json があれば何もしない (やり直しのときに済んだものを飛ばす)
+    import faulthandler
     import glob
     import json
     import os
@@ -739,7 +750,11 @@ data:
             # 指すと読まない
             REVISIONS[repo] = HfApi().model_info(repo).sha
             return snapshot_download(repo, revision=REVISIONS[repo], local_dir=str(W / "models" / repo.replace("/", "__")), **kw)
-        path = snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
+        try:
+            # 取り済みならネットワークに出ない。12/24 に、取り済みの whisper-large-v3 を確かめる通信の途中で 9 時間止まった (原因は未確認)
+            path = snapshot_download(repo, cache_dir=str(W / "hf"), local_files_only=True, **kw)
+        except Exception:  # noqa: BLE001 (キャッシュに無い・欠けている)
+            path = snapshot_download(repo, cache_dir=str(W / "hf"), **kw)
         REVISIONS[repo] = pathlib.Path(path).name
         return path
 
@@ -1040,6 +1055,9 @@ data:
 
 
     def main():
+        # 止まったときにどこで止まったかが分かるよう、1 時間ごとに全スレッドのスタックを標準エラーに出す (コードの位置だけで、音声や書き起こしは出さない)
+        faulthandler.enable()
+        faulthandler.dump_traceback_later(3600, repeat=True)
         full = sys.argv[1]
         base, _, variant = full.partition("+")
         if variant[:1] == "t" and variant[1:].isdigit():
