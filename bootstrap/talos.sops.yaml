@@ -478,8 +478,8 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# ホスト(kubelet・containerd・etcd など)に残すメモリ。Talos が kubelet の systemReserved.memory に渡し、残りから evictionHard の 500Mi を
-# 引いた約 28.2Gi が Pod の分になる(../docs/decisions.md「メモリを 32GB に合わせる」)。kubelet 側(下の KubeletConfig)には書かない。
+# ホスト(kubelet・containerd・etcd など)に残すメモリ。Talos が kubelet の systemReserved.memory に渡す
+# (../docs/decisions.md「メモリを 32GB に合わせる」)。kubelet 側(下の KubeletConfig)には書かない。
 apiVersion: v1alpha1
 kind: WorkloadResourceConfig
 reserved:
