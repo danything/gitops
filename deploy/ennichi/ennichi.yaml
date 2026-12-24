@@ -1,0 +1,111 @@
+# ennichi(ec.doany.io。車のイベントを集めて iCal に出す。https://github.com/danything/ennichi)。
+# DB が空だと、起動してすぐ掲載サイトを取りに行く(16〜18 分)。取得は裏で動き、/healthz は待たせない。
+apiVersion: v1
+kind: Service
+metadata:
+  name: ennichi
+  namespace: ennichi
+spec:
+  selector:
+    app: ennichi
+  ports:
+    - name: http
+      port: 8080
+      targetPort: http
+---
+# SQLite と、ログインの Cookie の鍵(keys/)
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ennichi-data
+  namespace: ennichi
+spec:
+  # 新しく作るときは VolSync が R2 の最新から中身を埋める(volsync.yaml の ennichi-data-dst)。今ある PVC には効かない
+  dataSourceRef: {apiGroup: volsync.backube, kind: ReplicationDestination, name: ennichi-data-dst}
+  accessModes:
+    - ReadWriteOnce
+  storageClassName: local-path
+  resources:
+    requests:
+      # xfs は 300MB 未満を作れない
+      storage: 512Mi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ennichi
+  namespace: ennichi
+  annotations:
+    reloader.stakater.com/auto: "true"
+spec:
+  replicas: 1
+  # 2 つの Pod が同時に SQLite を開いて掲載サイトを取りに行かない
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: ennichi
+  template:
+    metadata:
+      labels:
+        app: ennichi
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1000
+        runAsGroup: 1000
+        fsGroup: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      containers:
+        - name: ennichi
+          image: ghcr.io/danything/ennichi:latest@sha256:f14b162059bbf047fb4a11d46664a955a691ba2b600d8c039172d1088636d1ee
+          ports:
+            - name: http
+              containerPort: 8080
+          env:
+            - name: PUBLIC_URL
+              value: https://ec.doany.io
+            # 共用のアプリ登録(pulumi/entra.ts)。入れるのはアプリロール admin のある人だけ
+            - name: OIDC_ISSUER
+              value: https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0
+            - name: OIDC_CLIENT_ID
+              value: b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e
+            - name: OIDC_CLIENT_SECRET
+              valueFrom:
+                secretKeyRef: {name: ennichi, key: oidc-client-secret}
+            - name: OIDC_ROLE
+              value: admin
+          readinessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+          livenessProbe:
+            httpGet:
+              path: /healthz
+              port: http
+            periodSeconds: 30
+          resources:
+            requests:
+              cpu: 10m
+              memory: 64Mi
+            limits:
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          volumeMounts:
+            - name: data
+              mountPath: /app/data
+            - name: tmp
+              mountPath: /tmp
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: ennichi-data
+        - name: tmp
+          emptyDir:
+            sizeLimit: 64Mi

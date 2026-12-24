@@ -1,0 +1,39 @@
+# PVC を VolSync で R2 に取り(ReplicationSource)、PVC を作るときに埋める(ReplicationDestination ennichi-data-dst)。
+# リポジトリは `<bucket>/volsync/ennichi/ennichi-data`、その Secret(volsync-ennichi-data)は secrets.sops.yaml。取り方は ../volsync/application.yaml
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationSource
+metadata:
+  name: ennichi-data
+  namespace: ennichi
+spec:
+  sourcePVC: ennichi-data
+  trigger:
+    schedule: "0 19 * * *"
+  restic:
+    repository: volsync-ennichi-data
+    copyMethod: Snapshot
+    retain: {daily: 7, weekly: 4, monthly: 6}
+    moverSecurityContext: {runAsUser: 0, runAsGroup: 0}
+    moverResources: {requests: {cpu: 50m, memory: 128Mi}, limits: {memory: 1Gi}}
+---
+# 戻す側(populator)。PVC ennichi-data の dataSourceRef がこれを指すので、PVC を新しく作ると R2 の最新で埋めてから渡す。
+# 今ある PVC には効かない。作られたときと trigger.manual を変えたときに 1 回だけ戻す。R2 に何も無い初回は空で渡す
+apiVersion: volsync.backube/v1alpha1
+kind: ReplicationDestination
+metadata:
+  name: ennichi-data-dst
+  namespace: ennichi
+spec:
+  trigger:
+    manual: initial
+  restic:
+    repository: volsync-ennichi-data
+    copyMethod: Snapshot
+    capacity: 512Mi
+    accessModes: [ReadWriteOnce]
+    storageClassName: local-path
+    moverSecurityContext: {runAsUser: 0, runAsGroup: 0}
+    # 作業用の PVC(volsync-<名前>-dest)は残す(消すと PV が残り続ける。../volsync/application.yaml)
+    cleanupTempPVC: false
+    enableFileDeletion: true
+    cleanupCachePVC: true

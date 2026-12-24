@@ -21,7 +21,7 @@
 #   bootstrap 層の namespace は bootstrap/render.ts が付ける。PVC を足したら、その namespace に注釈があるかを見る
 # - **時刻は 18:00〜20:00 UTC(03:00〜05:00 JST)に 5 分おきに 1 本。** 録画のほかは 1 本 1〜3 分で終わるので重ならない。
 #   2026-11-20 までは全部 19:00 UTC に一度に流していたが、ノードが 32GB に減ってから、24 本の mover と SSD の I/O が
-#   一度に重なるのを避けた(../../docs/decisions.md「メモリを 32GB に合わせる」)。PVC を足したら空き(19:00)を使い、ここに足す。
+#   一度に重なるのを避けた(../../docs/decisions.md「メモリを 32GB に合わせる」)。PVC を足したら空き(17:40〜17:55)を使い、ここに足す。
 #   **録画(denpa-encoded)は最後に 1 本で(20:00)、週 1 回(日曜)。** 1 回に GB 単位を上げ、楽天の 5G の上りでは数時間かかる。VolSync は失敗した回を
 #   すぐ何度でもやり直すので、録画が上りを塞ぐと、ほかの PVC の数 MB の pack も connection reset で落ち続ける(2026-12-19〜20 に 10 本)。
 #   固定回線(en光)が来たら毎日に戻す
@@ -42,6 +42,7 @@
 #   | 18:45 | twenty/storage                                    | gitops |
 #   | 18:50 | twenty/postgres-data                              | gitops |
 #   | 18:55 | ashi/ashi-data                                    | danything/ashi |
+#   | 19:00 | ennichi/ennichi-data                              | gitops |
 #   | 19:05 | denpa/agent-config                                | danything/denpa |
 #   | 19:10 | denpa/denpa-data                                  | danything/denpa |
 #   | 19:15 | corp/comments                                     | danything/site |
