@@ -42,7 +42,7 @@
 #   | 18:45 | twenty/storage                                    | gitops |
 #   | 18:50 | twenty/postgres-data                              | gitops |
 #   | 18:55 | ashi/ashi-data                                    | danything/ashi |
-#   | 19:00 | ennichi/ennichi-data                              | gitops |
+#   | 19:00 | ennichi/ennichi-data                              | danything/ennichi |
 #   | 19:05 | denpa/agent-config                                | danything/denpa |
 #   | 19:10 | denpa/denpa-data                                  | danything/denpa |
 #   | 19:15 | corp/comments                                     | danything/site |
