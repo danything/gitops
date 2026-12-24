@@ -9,8 +9,7 @@
 
 ## やること
 
-- [ ] **32GB に合わせた bootstrap の値と kubelet の予約・追い出しを当てる**(`bootstrap/apply.sh --mode=no-reboot` → `talosctl upgrade-k8s`。[docs/decisions.md](docs/decisions.md)「メモリを 32GB に合わせる」)。
-  そのあと、まだ BestEffort のアプリ(adguardhome・auth・netbird など)にも requests と limits を足す
+- [ ] **まだ BestEffort のアプリに requests と limits を足す**(adguardhome・auth・netbird・trivy-operator。[docs/decisions.md](docs/decisions.md)「メモリを 32GB に合わせる」)
 - [ ] **メトリクスとアラート**(kube-prometheus-stack、[deploy/monitoring/](deploy/monitoring/application.yaml))。
   段階 1(2026-12-20): 入れて 1 週間、メモリと系列の数を測る。
   段階 2(2026-12-20): Alertmanager を Matrix の部屋 alerts(hookshot の `&slack`)へ。Watchdog で毎日の「無事」の 1 通。外からの監視は UptimeFlare(別)。
