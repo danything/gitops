@@ -43,6 +43,7 @@ const workerConfig: WorkerConfig = {
     http('nb', 'NetBird (nb)', 'https://nb.doany.io/'),
     // gitops のアプリ
     http('ac', 'Argo CD (ac)', 'https://ac.doany.io/healthz', 'ok'),
+    http('ec', 'ennichi (ec)', 'https://ec.doany.io/healthz', 'ok'),
     http('fj', 'Forgejo (fj)', 'https://fj.doany.io/api/healthz', 'pass'),
     http('m', 'Matrix (m)', 'https://m.doany.io/_matrix/client/versions', 'versions'),
     http('e', 'Element (e)', 'https://e.doany.io/'),

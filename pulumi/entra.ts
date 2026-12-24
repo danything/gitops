@@ -15,6 +15,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["as.doany.io", "/auth/callback", "ashi"],
   ["doany.io", "/blog/comments/callback", "ブログのコメントの管理者 (danything/site)"],
   ["dp.doany.io", "/login/callback", "denpa"],
+  ["ec.doany.io", "/login/callback", "ennichi(deploy/ennichi/)"],
   ["fj.doany.io", "/user/oauth2/entra/callback", "Forgejo"],
   ["h.doany.io", "/oidc-callback", "Headlamp"],
   ["hl.doany.io", "/oauth2/callback", "Hubble の前段(oauth2-proxy)"],
