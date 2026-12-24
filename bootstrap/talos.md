@@ -109,9 +109,10 @@ tools/t --admin bootstrap/apply.sh --mode=no-reboot
 ### Talos 本体
 
 ```shell
-tools/t --admin talosctl upgrade --image factory.talos.dev/installer/<schematic>:<版> --k8s-endpoint https://10.0.0.4:6443
+tools/t --admin talosctl upgrade --talos-version <版> --k8s-endpoint https://10.0.0.4:6443
 ```
 
+- schematic は今のノードのものを引き継ぐ。変えたときだけ `--schematic-id <schematic>` を足す
 - **`--k8s-endpoint` を必ず付ける。** 付け忘れると cordon が古い endpoint(2026-12 までは 10.0.0.2)に行って `i/o timeout` で**再起動せずに止まる**(書き込みは済んでいるので、付けて打ち直す)
 - 再起動の前に drain する。denpa は録画やエンコードが終わるまで止まらない(猶予 6 時間)ので、時間切れになったら Pod を消して進める
 - **A/B なので失敗すれば前のイメージに戻る。** ノードが 1 台なので再起動 = 全停止で、だから自動化しない

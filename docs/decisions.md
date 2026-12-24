@@ -417,16 +417,15 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
 | Renovate(`deploy/renovate/renovate.yaml`) | parallelism 3 | **2** | 1 本で最大 4Gi。3 本目は先に終わった番号のあと(どれも 1.5〜8 分) |
 | VolSync の 24 本 | 全部 19:00 UTC | **18:00〜19:55 UTC に 5 分おき** | 一覧は [../deploy/volsync/application.yaml](../deploy/volsync/application.yaml)。mover は requests 128Mi・limits 1Gi |
 | Argo CD・cert-manager・Cilium の Envoy と operator と Hubble・OpenEBS LVM(`bootstrap/*-values*.yaml`) | 無し(BestEffort) | 実測の近くを requests、2〜8 倍を limits | 値は各ファイルのコメント。repo-server は helm を描くたびに膨らむので 1Gi |
-| kubelet(`bootstrap/talos.sops.yaml` の `KubeletConfig`) | 既定 | system・kube に 1Gi ずつ予約、evictionHard 500Mi、evictionSoft 1.5Gi(1 分) | OOM コントローラより先に kubelet が順番を決めて追い出す |
+| kubelet(`bootstrap/talos.sops.yaml` の `KubeletConfig` と `WorkloadResourceConfig`) | 既定 | ホストに 2GiB を予約、evictionHard 500Mi、evictionSoft 1.5Gi(1 分) | OOM コントローラより先に kubelet が順番を決めて追い出す |
 
 - **bootstrap/ の分(Argo CD・cert-manager・Cilium・OpenEBS LVM・kubelet)は Argo CD では当たらない。** machine config なので
   `bootstrap/apply.sh --mode=no-reboot` → `talosctl upgrade-k8s`(kubelet の分は apply-config だけで当たる。[../bootstrap/talos.md](../bootstrap/talos.md)「当て方」)
 - **evictionHard は書いたものだけになる**(書かなかった nodefs などの既定は 0 になる)ので、既定の値も書き写した。
   追い出しの猶予は `evictionMaxPodGracePeriod: 60`(denpa は 6 時間待つので、そのままでは空かない)
-- **まだ BestEffort のもの**: adguardhome・auth の oauth2-proxy・netbird・snapshot-controller(URL で入れていて値を渡せない)・
-  ashi・lgtm・sonae・xool など。実測は小さいが、詰まったら先に殺される。順に足す
-- **trim**: `FilesystemTrimConfig` の `chunkSize` と `chunkDelay` で 1 回の trim を薄く延ばせる(既定 1GiB ごとに 250ms 休む)。
-  今回は入れていない。また重なるなら次の手
+- **まだ BestEffort のもの**: adguardhome・auth の oauth2-proxy・netbird・trivy-operator・
+  snapshot-controller(URL で入れていて値を渡せない)。実測は小さいが、詰まったら先に殺される。順に足す
+- **trim**: 1GiB ごとに 1 秒休む(`FilesystemTrimConfig`、2026-12-24)。書かなければ一度に流れる
 - **最初の数日に見ること**: dind の OOMKilled(10Gi を 3 本で分ける。CI の山は測っていない)、VolSync の mover の OOMKilled
   (restic はリポジトリの索引の大きさでメモリが増える。落ちると notify が鳴る)、denpa のエンコード中の使用量(山は測っていない)。
   当てる前に `kubectl describe node main` の requests の合計(2026-11-20 は 8.4GiB)が新しい allocatable(約 28.2GiB)に収まるかも見る
