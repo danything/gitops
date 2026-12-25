@@ -585,7 +585,7 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# 外から入る CI(cilium-drift.yml の OIDC トークン)と人(Entra)の認証。権限の中身は apiserver-rbac.yaml。
+# 外から入る人(Entra)の認証。権限の中身は apiserver-rbac.yaml。
 apiVersion: v1alpha1
 kind: KubeAuthenticationConfig
 # `anonymous` を消さないこと。与えると既定を置き換えるので、書き忘れると
@@ -598,23 +598,6 @@ configuration:
             - path: /readyz
             - path: /healthz
     jwt:
-        - issuer:
-            url: https://token.actions.githubusercontent.com
-            # 既定の audience(所有者の URL)は他のワークフローと共有されるので使わない
-            audiences:
-                - https://ks.doany.io
-          claimMappings:
-            # `sub` は形式が変わると RBAC が黙って効かなくなるので、要る情報から組み立てる
-            username:
-                expression: '"gha:" + claims.repository + ":" + claims.ref'
-          # issuer は世界中の GitHub Actions が使う公開の IdP。効いているのはここで、緩めると即座に穴になる。
-          claimValidationRules:
-            - expression: claims.repository == "danything/gitops"
-              message: danything/gitops 以外は受け付けない
-            - expression: claims.ref == "refs/heads/main"
-              message: main 以外のブランチからは受け付けない
-            - expression: claims.workflow_ref.startsWith("danything/gitops/.github/workflows/cilium-drift.yml@")
-              message: cilium-drift.yml 以外のワークフローからは受け付けない
         # Entra ID。Headlamp が利用者本人の id_token を転送してくる。
         - issuer:
             url: https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0

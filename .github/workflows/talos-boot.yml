@@ -395,6 +395,69 @@ jobs:
           echo "  Pod から: X-Forwarded-For=[$T]"
           [[ "$T" =~ ^203\.0\.113\.9,(10\.42\.[0-9.]+|fd42::[0-9a-f:]+)$ ]] || fail "Pod からの X-Forwarded-For が違う([$T])"
 
+          # 中継 VM からの 443(deploy/gateway/direct-service.yaml)。runner から wg0 で送る。
+          # 直接つなぐ名前だけの Gateway に流れ、ほかの名前は 404、LAN の 443 は変わらない。
+          # X-Forwarded-For の右端は送り元のまま(ノードの住所に変わると、denpa が家の中からと見なしてログイン無しで通す)
+          kubectl apply -f - <<'YAML'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: whoami, namespace: default, labels: {app: whoami}}
+          spec:
+            securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+            containers:
+              - name: whoami
+                image: mirror.gcr.io/traefik/whoami:v1.12.0
+                args: [--port=8080]
+                securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata: {name: whoami, namespace: default}
+          spec:
+            selector: {app: whoami}
+            ports: [{port: 80, targetPort: 8080}]
+          ---
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata: {name: whoami, namespace: default}
+          spec:
+            parentRefs:
+              - {name: doany, namespace: kube-system, sectionName: https}
+              - {name: doany-direct, namespace: kube-system, sectionName: https}
+            hostnames: [direct.doany.io]
+            rules: [{backendRefs: [{name: whoami, port: 80}]}]
+          YAML
+          kubectl wait --for=condition=Ready pod/whoami --timeout=2m
+          relay() { curl -sk --max-time 10 -H 'X-Forwarded-For: 10.0.0.5' --connect-to "::$1:443" https://direct.doany.io/ || true; }
+          xff() { tr -d '\r ' | sed -n 's/^X-Forwarded-For://p'; }
+          WANT='10.0.0.5,198.18.0.1 10.0.0.5,2001:2::1'
+          check() { # $1=見出し $2=ほかの名前の期待
+            for i in $(seq 24); do
+              X="$(relay 198.18.0.2 | xff) $(relay '[2001:2::2]' | xff)"
+              O="$(code -k --connect-to ::198.18.0.2:443 https://ac.doany.io/) $(code -k --connect-to '::[2001:2::2]:443' https://ac.doany.io/)"
+              L=$(code -k --resolve ac.doany.io:18443:127.0.0.1 https://ac.doany.io:18443/)
+              echo "  $1: X-Forwarded-For=[$X] ほかの名前=[$O] LAN=$L"
+              [ "$X|$O|$L" = "$WANT|$2|200" ] && return 0
+              sleep 5
+            done
+            relay 198.18.0.2
+            fail "$1: 期待は [$WANT] [$2] 200"
+          }
+          check '振り分ける前' '200 200'
+          kubectl apply -f deploy/gateway/direct-service.yaml
+          check '振り分けた後' '404 404'
+          relay 198.18.0.2 | grep -i '^X-Envoy' || true
+
+          # Cloudflare Tunnel の道: cloudflared(Pod)が渡した利用者の住所は残り、右に Pod の住所が足される
+          # (denpa-hub は右から Pod の網(10.42.0.0/16・fd42::/64)を飛ばして利用者を数える)
+          kubectl run tunnel-xff --image=mirror.gcr.io/curlimages/curl:8.17.0 --restart=Never --command -- \
+            curl -sk --max-time 10 -H 'X-Forwarded-For: 203.0.113.9' \
+            --connect-to ::cilium-gateway-doany.kube-system.svc.cluster.local:443 https://direct.doany.io/
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/tunnel-xff --timeout=2m || true
+          T=$(kubectl logs tunnel-xff | xff)
+          echo "  Pod から: X-Forwarded-For=[$T]"
+          [[ "$T" =~ ^203\.0\.113\.9,(10\.42\.[0-9.]+|fd42::[0-9a-f:]+)$ ]] || fail "Pod からの X-Forwarded-For が違う([$T])"
+
       # **Pod からノード自身の IP の Gateway に届くか。** Pod は fj.doany.io の AAAA(ノードの公開 IPv6)で Forgejo に来る
       # (deploy/forgejo/runner.yaml)。防火壁があると conntrack の invalid として捨てられ、TCP はつながるが応答が来なかった
       # (2026-10-31 に Talos の防火壁で踏んだ。今は Cilium の Host Firewall なので起きないはず。deploy/cluster/host-firewall.yaml)

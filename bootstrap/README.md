@@ -22,7 +22,7 @@ ArgoCD はここを見ない(例外は [argocd-repos.yaml](argocd-repos.yaml) �
 | [cilium-values.yaml](cilium-values.yaml) | chart の値と版(下の「Helm で入れるもの」) |
 | [argocd-values.sops.yaml](argocd-values.sops.yaml) | chart の値と版。通知先の URL と GitHub App の鍵だけ SOPS |
 | [cert-manager-values.sops.yaml](cert-manager-values.sops.yaml) | chart の値と版。2 つめのドキュメントが DNS-01 の Cloudflare のトークンの Secret(トークンだけ SOPS) |
-| [apiserver-rbac.yaml](apiserver-rbac.yaml) / [apiserver-ca.crt](apiserver-ca.crt) | API サーバの入口の RBAC と CA(下の「API サーバの入口」) |
+| [apiserver-rbac.yaml](apiserver-rbac.yaml) | API サーバの入口の RBAC(下の「API サーバの入口」) |
 | [lvm-localpv-values.yaml](lvm-localpv-values.yaml) | chart の値と版(OpenEBS LVM LocalPV。PVC の置き場。下の「PVC の置き場」) |
 | [storage.yaml](storage.yaml) | StorageClass `local-path`・VolumeSnapshotClass・thin プールを作る DaemonSet(chart が描かないもの) |
 | [argocd-repos.yaml](argocd-repos.yaml) | ArgoCD が当てる唯一のファイル(下の「ArgoCD が当てるもの」) |
@@ -73,7 +73,7 @@ Namespace は chart が描かないので、`render.ts` が kube-system 以外�
 
 ## git と live がずれていないか
 
-**cilium だけは [cilium-drift.yml](../.github/workflows/cilium-drift.yml) が見ている**(下の「cilium」)。**残りは見ていない。**
+**cilium だけは [CronJob cilium-drift](../deploy/cluster/cilium-drift.yaml) が見ている**(下の「cilium」)。**残りは見ていない。**
 直したら流す(流し忘れたことは誰も教えてくれない)。描くたびに変わる値は潰してあるので、
 `apply-config --dry-run` に出る差分は全部本物([talos.md](talos.md)「machine config と inlineManifests」)。
 
@@ -90,11 +90,11 @@ Namespace は chart が描かないので、`render.ts` が kube-system 以外�
 **Hubble の証明書はクラスタの中の CronJob が作る**(`hubble.tls.auto.method: cronJob`)。chart の既定(`helm`)は描くたびに
 作り直して machine config に秘密鍵が載り、値を変えなくても `upgrade-k8s` の差分に出ていた。
 
-### ズレは CI が見ている
+### ズレは CronJob が見ている
 
-**当て忘れとクラスタ側の直接編集は [cilium-drift.yml](../.github/workflows/cilium-drift.yml) が見つける。**
-`cilium-values.yaml` から `cilium-config` の ConfigMap を描いて live と突き合わせるだけで、**読むだけ**(権限は `cilium-config` の `get` 1 つ)。
-`cilium-values.yaml` を触ったときと毎週月曜に走る。当てるのは自動化しない(Talos API の os:admin を CI に置かない)。
+**当て忘れとクラスタ側の直接編集は [cilium-drift.yaml](../deploy/cluster/cilium-drift.yaml) が見つける。**
+`cilium-values.yaml` から `cilium-config` の ConfigMap を描いて live と毎日突き合わせ、違えば Matrix の部屋 alerts に知らせる。
+当てるのは自動化しない(Talos API の os:admin をクラスタや CI に置かない)。
 
 ### 当てたあとに確認すること
 
@@ -135,15 +135,9 @@ kubectl -n kube-system get gateway doany
 - `SopsSecret` はクラスタの鍵と管理者の鍵の両方で暗号化する([../.sops.yaml](../.sops.yaml) の `deploy/` の規則)ので、手元で `sops edit` できる。
 - Secret が変わったときの Pod の入れ替えは [Reloader](../deploy/reloader/)(workload に `reloader.stakater.com/auto: "true"`)。
 
-### API サーバの入口(GitHub Actions と人)
+### API サーバの入口(人)
 
-**GitHub Actions は読むだけ。** cilium-drift.yml の OIDC トークンを API サーバが直接受け
-([talos.sops.yaml](talos.sops.yaml) の `KubeAuthenticationConfig`)、
-権限は `cilium-config` の `get` だけ([apiserver-rbac.yaml](apiserver-rbac.yaml))。
-CA は [apiserver-ca.crt](apiserver-ca.crt)(`talos-secrets.sops.yaml` のクラスタ CA。作り直したら替える)。
-kubeconfig も age 鍵も GitHub に置いていない。
-
-**同じ認証設定と RBAC が人の入口でもある。** Entra を 2 つめの issuer として足し、
+Entra を issuer にし([talos.sops.yaml](talos.sops.yaml) の `KubeAuthenticationConfig`)、
 Headlamp が利用者本人の id_token を API サーバへ転送する。アプリロール `admin` を持つ人は
 `entra:admin` で cluster-admin、それ以外は `entra:viewer` で読み取り専用(組み込みの `view`
 ＋ CRD とノードぶんの `readonly-extra`)。**振り分けは CEL で、割り当ては Entra 側で完結する。**
