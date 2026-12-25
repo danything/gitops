@@ -14,6 +14,7 @@
 | `todoroku-pulumi (state)` | アカウント | R2 バケット `todoroku-pulumi` だけの Object Read & Write | Forgejo `doa/todoroku` の secrets `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`(ID と値の SHA-256) | todoroku の `infra/`(Pulumi の state) |
 | `gitops uptimeflare deploy` | アカウント | Workers Scripts・D1・Pages の Edit(アカウント全体。スクリプトには絞れない) | GitHub の Environment `uptimeflare` の secret | uptimeflare/(外形監視のデプロイ。pulumi/bootstrap/ が作る) |
 | `gitops pulumi apply` / `preview` | アカウント | pulumi/README.md「土台」(pulumi/bootstrap/) | GitHub の secrets | gitops の Pulumi |
+| トンネル `doany` のトークン(API トークンではない) | トンネル | そのトンネルにつなぐだけ | `deploy/cloudflared/secrets.sops.yaml` の `TUNNEL_TOKEN` | deploy/cloudflared |
 
 アカウントのトークンは `tools/t.ps1 cf accounts tokens list`、ユーザーのトークンは画面の **My Profile → API Tokens** で見る。
 **どれも期限を付けていない。** 期限の監視(`.github/workflows/pulumi.yml` の `expiry`、`pulumi/expiry.ts`)が見るのは Pulumi 用だけ。
