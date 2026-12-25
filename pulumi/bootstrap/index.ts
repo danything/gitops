@@ -63,7 +63,7 @@ const tokens = {
           // dns.ts の Cloudflare から送るメール(送り元のドメインと確認済みの宛先)
           group("Email Sending Read"),
           group("Email Routing Addresses Read"),
-          // トンネル doany を消したら外す(dns.ts が持っていた名残り)
+          // ../tunnel.ts
           group("Cloudflare Tunnel Read"),
           // dns.ts の Ruleset
           group("Account Rulesets Read"),
@@ -85,7 +85,7 @@ const tokens = {
           group("Notifications Write"),
           group("Email Sending Write"),
           group("Email Routing Addresses Write"),
-          // トンネル doany を消してから外す(消すのにこの権限が要る)
+          // ../tunnel.ts
           group("Cloudflare Tunnel Write"),
           group("Account Rulesets Read"),
         ],
