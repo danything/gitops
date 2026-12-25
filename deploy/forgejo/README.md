@@ -20,7 +20,7 @@
    - `forgejo-oauth`: `key` = `b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e`(Main のクライアント ID。秘密ではなく deploy/auth にも平文で書いてある)、`secret` = Main のクライアントシークレット(`deploy/auth/secrets.sops.yaml` の `oidc-client-secret` と同じ値)
 2. Entra のアプリ登録 Main のリダイレクト URI に `https://fj.doany.io/user/oauth2/entra/callback`([pulumi/entra.ts](../../pulumi/entra.ts) にある)
 3. main にマージ → ArgoCD が同期
-4. **最初に自分が Entra でログインする**。最初の 1 人は自動で管理者になる。
+4. (新しく立てるときだけ)**同期したらすぐ自分が Entra でログインする**。最初の 1 人が自動で管理者になるので、管理画面で自分がそうなったのを確かめる。
    組織 `doa` とチーム `members`(読み取り・すべてのリポジトリ)を作る。
    **members を作る前にログインした人は、次のログインで入る**
 5. **Runner の秘密を入れる**: secrets.sops.yaml の `forgejo-runner` に `runner-secret` = 16 進 40 文字のランダム。
