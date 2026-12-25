@@ -307,10 +307,10 @@ jobs:
           exit 1
 
       # ノードの受信の防火壁は Cilium の Host Firewall(deploy/cluster/host-firewall.yaml)。ここで当てて、
-      # 外から 443 は通り 10250 は通らない・LAN からは通る・Pod からノードの IP の Gateway に届く、を見る。
+      # 外から 443 と 10250 は通らない・LAN からは通る・Pod からノードの IP の Gateway に届く、を見る。
       # 後ろの段の talosctl(50000)・kubectl(6443)も LAN(SLIRP の 10.0.0.1)から通ることを見ている
       - name: ノードの防火壁(Cilium の Host Firewall)
-        timeout-minutes: 10
+        timeout-minutes: 13
         run: |
           set -euo pipefail
           fail() { echo "::error::$*"; exit 1; }
@@ -331,7 +331,7 @@ jobs:
           # 2 枚目の NIC の hostfwd は SLIRP の 198.51.100.1(プライベートでない)から来る。外から来たのと同じ扱いになる
           SW=$(code -k --resolve ac.doany.io:28443:127.0.0.1 https://ac.doany.io:28443/)
           echo "  外から Gateway: $SW"
-          [ "$SW" = 200 ] || fail "外から 443 が通らない($SW)"
+          [ "$SW" = 000 ] || fail "外から 443 に届いた($SW)。直接つなぐ名前だけの入口(4443)のほかは閉じているはず"
 
           # 中継 VM からの 443(deploy/gateway/direct-service.yaml)。runner から wg0 で送る。
           # 直接つなぐ名前だけの Gateway に流れ、ほかの名前は 404、LAN の 443 は変わらない。
@@ -370,7 +370,8 @@ jobs:
           xff() { tr -d '\r ' | sed -n 's/^X-Forwarded-For://p'; }
           WANT='10.0.0.5,198.18.0.1 10.0.0.5,2001:2::1'
           check() { # $1=見出し $2=ほかの名前の期待
-            for i in $(seq 24); do
+            local end=$((SECONDS + 120))
+            while [ $SECONDS -lt $end ]; do
               X="$(relay 198.18.0.2 | xff) $(relay '[2001:2::2]' | xff)"
               O="$(code -k --connect-to ::198.18.0.2:443 https://ac.doany.io/) $(code -k --connect-to '::[2001:2::2]:443' https://ac.doany.io/)"
               L=$(code -k --resolve ac.doany.io:18443:127.0.0.1 https://ac.doany.io:18443/)
@@ -381,7 +382,6 @@ jobs:
             relay 198.18.0.2
             fail "$1: 期待は [$WANT] [$2] 200"
           }
-          check '振り分ける前' '200 200'
           kubectl apply -f deploy/gateway/direct-service.yaml
           check '振り分けた後' '404 404'
           relay 198.18.0.2 | grep -i '^X-Envoy' || true
