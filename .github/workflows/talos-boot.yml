@@ -295,7 +295,7 @@ jobs:
           exit 1
 
       # ノードの受信の防火壁は Cilium の Host Firewall(deploy/cluster/host-firewall.yaml)。ここで当てて、
-      # 外から 443 は通り 10250 は通らない・LAN からは通る・Pod からノードの IP の Gateway に届く、を見る。
+      # 外から 443 と 10250 は通らない・LAN からは通る・Pod からノードの IP の Gateway に届く、を見る。
       # 後ろの段の talosctl(50000)・kubectl(6443)も LAN(SLIRP の 10.0.0.1)から通ることを見ている
       - name: ノードの防火壁(Cilium の Host Firewall)
         timeout-minutes: 6
@@ -319,7 +319,7 @@ jobs:
           # 2 枚目の NIC の hostfwd は SLIRP の 198.51.100.1(プライベートでない)から来る。外から来たのと同じ扱いになる
           SW=$(code -k --resolve ac.doany.io:28443:127.0.0.1 https://ac.doany.io:28443/)
           echo "  外から Gateway: $SW"
-          [ "$SW" = 200 ] || fail "外から 443 が通らない($SW)"
+          [ "$SW" = 000 ] || fail "外から 443 に届いた($SW)。直接つなぐ名前だけの入口(4443)のほかは閉じているはず"
 
           # 中継 VM からの 443 と同じ形(deploy/gateway/direct-service.yaml)を、外の口のアドレスで見る。
           # 直接つなぐ名前だけの Gateway に流れ、ほかの名前は 404、LAN の 443 は変わらない
