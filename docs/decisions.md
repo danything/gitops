@@ -118,7 +118,8 @@ Talos には helm-controller が無く、inlineManifests は Helm を実行で�
 
 **`helm upgrade` は使わない。** 更新経路は「`cilium-values.yaml` を直す → 描き直す → `upgrade-k8s`」。古い machine config のまま
 `upgrade-k8s` を流すと走っている Cilium が巻き戻る([../bootstrap/talos.md](../bootstrap/talos.md)「当て方」)。
-流し忘れは [cilium-drift.yml](../.github/workflows/cilium-drift.yml) が週次で live と突き合わせる。
+流し忘れは [CronJob cilium-drift](../deploy/cluster/cilium-drift.yaml) が毎日 live と突き合わせる
+(2026-12 までは GitHub Actions が `ks.doany.io:6443` を読みに来ていた。中継 VM は 6443 を外に出さないので、クラスタの中で比べる)。
 bootstrap のあとに `helm install` する案は、再構築のたびに「CNI が無いので何も動かない」状態での手作業が増えるので採らない。
 
 **描いた結果はコミットしない。** 描き出しを git に置いて Renovate に描き直させる案は採らない:

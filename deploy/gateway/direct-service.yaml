@@ -1,0 +1,17 @@
+# 中継 VM から wg0 に来た 443 を、直接つなぐ名前だけの Gateway(gateway.yaml の doany-direct、4443)へ流す。
+# 宛先が wg0 のアドレスのものだけに効き、LAN と NetBird の端末の 10.0.0.4:443 は変わらない。
+# VM の nftables で番号を変えると VM の作り直しになるので、家の側でする。VM をやめるときに消す(../../docs/relay.md)
+apiVersion: v1
+kind: Service
+metadata:
+  name: doany-direct-relay
+  namespace: kube-system
+spec:
+  selector:
+    k8s-app: cilium-envoy
+  ipFamilyPolicy: RequireDualStack
+  externalIPs: ["198.18.0.2", "2001:2::2"]
+  ports:
+    - port: 443
+      targetPort: 4443
+      protocol: TCP

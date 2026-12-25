@@ -71,6 +71,8 @@ data:
   EMAIL_SMTP_USER: 22ac977d-b140-4dc8-8150-90d645d3475b@fd45a316-97cc-4480-8da8-487109403520
   EMAIL_FROM_ADDRESS: info@doany.io
   EMAIL_FROM_NAME: Doa
+  # 内側の住所に引かれる名前には既定で送らない(SSRF 対策)。Matrix への webhook だけ許す(名前の完全一致)
+  OUTBOUND_HTTP_ALLOWED_INTERNAL_HOSTS: m.doany.io
   TELEMETRY_ENABLED: "false"
   ANALYTICS_ENABLED: "false"
 ---
