@@ -1,0 +1,57 @@
+# 出ていく先を絞る。アプリはこの namespace の中(ClickHouse・PostgreSQL・Redis)とだけ話す。IP から国を引く DB はイメージに入っている。
+# 参照元のサイトのアイコンは backend が相手のサイトへ取りに行くので、出なくなる。Search Console などの連携を使うときは相手をここに足す。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: rybbit
+  namespace: rybbit
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: Exists}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # 同じ namespace
+    - toEndpoints:
+        - {}
+---
+# バックアップ(volsync.yaml の mover)は R2 だけ
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: volsync
+  namespace: rybbit
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/created-by: volsync
+  egress:
+    # toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchPattern: "*.r2.cloudflarestorage.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
