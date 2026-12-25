@@ -8,6 +8,9 @@ spec:
     - name: doany
       namespace: kube-system
       sectionName: https-sub
+    - name: doany-direct
+      namespace: kube-system
+      sectionName: https-sub
   hostnames: ["*.s.doany.io"]
   rules:
     - matches:

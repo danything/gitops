@@ -40,7 +40,7 @@ record("wildcard", { name: "*.doany.io", type: "CNAME", content: TUNNEL, proxied
 
 // Cloudflare を通さない名前のうち、HTTPRoute が無い(= ExternalDNS が作れない)もの。ワイルドカードを proxied に
 // するので、明示しないと Cloudflare に吸われる(deploy/external-dns/README.md)
-//   ks: API サーバ。6443 は Cloudflare が通さないポート(CI の cilium-drift.yml が使う)
+//   ks: API サーバ。6443 は Cloudflare が通さないポート
 //   px: 3proxy。hostPort の 3129 に直接来る
 //   *.s: 2 段の名前(deploy/auth の sub)。Cloudflare の無料の証明書は 1 段しか守れない
 //   nb.origin: NetBird の DNS の中の nb.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird の
