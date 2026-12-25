@@ -2,7 +2,7 @@
 # cilium は machine config の中なので、人が apply.sh → upgrade-k8s を流すまで届かない(../../bootstrap/talos.md「当て方」)。
 #
 # - live の cilium-config はボリュームで読むので、API の権限は要らない(ボリュームは同じ namespace のものしか読めないので kube-system に置く)
-# - ズレも、比べられなかったときも知らせて成功で終わる(CronJob が Degraded になると、Argo CD が deploy/ の同期を retry に入れて止まる)
+# - ズレも、比べられなかったときも、知らせたら成功で終わる。Alertmanager に送れなければ失敗にする(戻ってから KubeJobFailed が鳴る)
 # - 警告は 25 時間で切れる。翌日の回もズレていれば続き、直っていれば「直った」が届く
 apiVersion: batch/v1
 kind: CronJob
