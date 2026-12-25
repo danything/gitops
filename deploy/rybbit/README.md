@@ -14,6 +14,7 @@
 | [redis.yaml](redis.yaml) | セッション追跡のカウンタ。PVC は持たない |
 | [secrets.sops.yaml](secrets.sops.yaml) | 秘密(SOPS)。Secret `rybbit` の 4 キーと VolSync の分 |
 | [httproute.yaml](httproute.yaml) | `rt.doany.io`。`/api` は backend、ほかは client。上流の Caddyfile にある `/.well-known/oauth-*`(MCP 向け)は使わないので置かない |
+| [network-policy.yaml](network-policy.yaml) | 出ていく先の許可リスト。外の相手を増やすときはここにも足す |
 
 バックアップは [volsync.yaml](volsync.yaml)(VolSync。ClickHouse と PostgreSQL の PVC をスナップショットから)。
 
