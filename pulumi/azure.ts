@@ -1,5 +1,5 @@
 // 家の入口の中継 VM(Azure)。家の回線が受けの口の無い CGNAT(楽天モバイル)の間、直接つなぐ名前
-// (nb・ah・fj・lk・dp・*.s など、`home.doany.io` への CNAME)を、固定の公開 IP を持つ VM で受けて家へ渡す。
+// (nb・ah・fj・lk・dp など、`home.doany.io` への CNAME)を、固定の公開 IP を持つ VM で受けて家へ渡す。
 // Cloudflare を通す名前は Cloudflare Tunnel で受ける(tunnel.ts)。手順は ../docs/relay.md。
 //
 //   客 ─ VM の公開 IP(v4 / v6)─ nftables で DNAT + SNAT ─ WireGuard(家から張る)─ ノード main

@@ -41,7 +41,6 @@ spec:
 | アプリのもの(例: denpa の `dp`) | アプリが決める(denpa は映像の配信と遅延。住所の判定が接続元の IP に頼る) | アプリのリポジトリの HTTPRoute の注釈(上)。今あるものは `kubectl get httproute -A` の注釈で見る |
 | `ks` | API サーバ。6443 は Cloudflare が通さない | `pulumi/dns.ts`(HTTPRoute が無い) |
 | `px` | 3proxy。hostPort の 3129 | `pulumi/dns.ts` |
-| `*.s` | 2 段の名前。無料の証明書は 1 段(`*.doany.io`)しか守れない | `pulumi/dns.ts` |
 
 **2 段の名前(`x.y.doany.io`)を新しく作るときは、必ず直接つなぐ側にする。** Cloudflare を通すと TLS が壊れる。
 
@@ -59,7 +58,7 @@ spec:
 ExternalDNS は**自分が作ったレコードにしか触れない**。作ったレコードの隣に所有の印の TXT
 (`_externaldns.<名前>`、owner は `doany`)を置いて見分ける。
 
-- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、apex・`*.doany.io`・`ks`・`px`・`*.s`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
+- 触らない:メール(MX・SPF・DMARC・`autodiscover`)、apex・`*.doany.io`・`ks`・`px`(Pulumi)、`home` の A / AAAA(DDNS。`deploy/cloudflare-ddns`)、
   GitHub の確認用の TXT
 - **印の無い既存のレコードは上書きしない。** 手で作った CNAME を ExternalDNS に移すときは、先に手のレコードを消す
   (消している間もワイルドカードで引けるので、止まらない。Cloudflare を通らない時間が 1 分ほどあるだけ)
