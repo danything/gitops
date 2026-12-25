@@ -58,10 +58,9 @@ machine:
             - name: earth-pt3
             # PVC の thin プール(storage.yaml)。Talos のカーネルではモジュールで、OpenEBS のコンテナからは読めない
             - name: dm_thin_pool
-            # 楽天 WiFi Pocket 5G を USB でつないだときの外向きの口(下の LinkAliasConfig upl%d)。差したときに udev が読むはずだが
+            # 楽天 WiFi Pocket 5G を USB でつないだときの外向きの口(下の LinkAliasConfig upl0)。差したときに udev が読むはずだが
             # 確かめていないので明示で読ませる。モジュールは拡張 usb-modem-drivers(先頭の schematic)にある
             - name: cdc_ncm
-            - name: rndis_host
     # etcd スナップショットの日次取得(../deploy/backup/etcd-snapshot.yaml)のため、Pod から Talos API を叩く。
     # 役割は os:etcd:backup だけ、namespace も backup(../deploy/backup/etcd-snapshot.yaml)に絞る(os:admin を Pod に置かずに済む唯一の仕組み)。
     features:
@@ -230,14 +229,15 @@ sops:
     version: 3.13.3
 ---
 # 外向きのもう 1 つの口: 楽天 WiFi Pocket 5G を USB でつないだとき(クレードルが無いとき。../docs/move-2026-12.md)。
-# USB の網の口は名前が差す口で変わる(enx<MAC> など)ので、ドライバで選ぶ。Pocket は CDC-NCM か RNDIS で出る
-# (cdc_ether は CDC-ECM で出たとき)。名前に %d を付ける: 固定の名前だと 2 つ(NCM と RNDIS)当たった時点で別名が付かない。%d なら MAC の順に upl0・upl1 で、設定するのは upl0 だけ(usb0 はカーネルが付ける名前と重なりうるので使わない)。
+# USB の網の口は名前が差す口で変わる(enx<MAC> など)ので、ドライバで選ぶ。
+# **Pocket は 1 本の USB で RNDIS と NCM の口を同時に出し、どちらも同じ LAN につながる。必ず片方だけに当てる。**
+# 両方に当てて upl%d で名付けると、先に出た RNDIS が upl0 で lan0 に入り、NCM が出たとたん別名が入れ替わって NCM も入り、ループになる(2026-12-25)。
 # 差していなければ何にも当たらず、何も起きない。
 apiVersion: v1alpha1
 kind: LinkAliasConfig
-name: upl%d
+name: upl0
 selector:
-    match: link.driver in ["cdc_ncm", "rndis_host", "cdc_ether"]
+    match: link.driver == "cdc_ncm"
 sops:
     age:
         - enc: |
