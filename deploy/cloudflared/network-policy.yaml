@@ -1,0 +1,13 @@
+# cloudflared は Cloudflare へ出ていくだけ。届いてよいのはノード(kubelet の probe)だけ
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: cloudflared
+  namespace: cloudflared
+spec:
+  endpointSelector:
+    matchLabels:
+      app: cloudflared
+  ingress:
+    - fromEntities:
+        - host

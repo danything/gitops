@@ -6,6 +6,7 @@ import * as cloudflare from "@pulumi/cloudflare";
 import * as pulumi from "@pulumi/pulumi";
 
 import { relayEnabled, relayIPv4, relayIPv6 } from "./azure.ts";
+import { tunnelId } from "./tunnel.ts";
 
 const zoneId = process.env.CLOUDFLARE_ZONE_ID;
 if (!zoneId) throw new Error("CLOUDFLARE_ZONE_ID が要る");
@@ -14,7 +15,7 @@ const record = (key: string, args: Omit<cloudflare.DnsRecordArgs, "zoneId">, imp
   new cloudflare.DnsRecord(key, { zoneId, ...args }, importId ? { import: `${zoneId}/${importId}` } : undefined);
 
 // --- Web ---------------------------------------------------------------------------------------
-// 家の IP(proxied ではない。cloudflare-ddns が書く)。直接つなぐ名前もワイルドカードもここへ向ける(docs/router.md「家の IP の名前」)
+// 家の IP(proxied ではない)。直接つなぐ名前をここへ向ける(docs/router.md「家の IP の名前」)
 const HOME = "home.doany.io";
 
 // `home.doany.io` の A / AAAA を誰が持つか。Pulumi.prod.yaml の `home` で切り替える(../docs/relay.md)
@@ -28,14 +29,14 @@ if (home === "relay") {
   record("home-aaaa", { name: HOME, type: "AAAA", content: relayIPv6, proxied: false, ttl: 300 });
 }
 
-// Cloudflare を通す名前(apex とワイルドカード)も `home.doany.io` へ。Cloudflare がそこ(家か中継 VM)の 443 へ取りに来る
-// (Cloudflare Tunnel は 2026-12 にやめた。../docs/relay.md「Web も VM で受ける」)
+// Cloudflare を通す名前の行き先は Cloudflare Tunnel(tunnel.ts)。直接つなぐ名前だけが `home.doany.io` に来る
+const TUNNEL = pulumi.interpolate`${tunnelId}.cfargotunnel.com`;
 // apex は CNAME(Cloudflare が平らにして A / AAAA で返す)。A / AAAA が残っていると作れない(docs/router.md「家の IP の名前」)
-record("apex", { name: "doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 });
-// **Cloudflare を通すのが基本。** 名前を足すだけで Cloudflare 経由で家に来る。
+record("apex", { name: "doany.io", type: "CNAME", content: TUNNEL, proxied: true, ttl: 1 });
+// **Cloudflare を通すのが基本。** 名前を足すだけで Cloudflare とトンネルを通って家に来る。
 // 通さないものは個別に proxied ではないレコードを持つ: HTTPRoute のあるもの(nb・ah・fj・lk・dp など)は
 // ExternalDNS が `cloudflare-proxied: "false"` の注釈から作り、無いものは下に明示する(deploy/external-dns/README.md)
-record("wildcard", { name: "*.doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 }, "22d196005f64645eca6bccefd4e3fdee");
+record("wildcard", { name: "*.doany.io", type: "CNAME", content: TUNNEL, proxied: true, ttl: 1 }, "22d196005f64645eca6bccefd4e3fdee");
 
 // Cloudflare を通さない名前のうち、HTTPRoute が無い(= ExternalDNS が作れない)もの。ワイルドカードを proxied に
 // するので、明示しないと Cloudflare に吸われる(deploy/external-dns/README.md)
@@ -48,7 +49,7 @@ record("ks", { name: "ks.doany.io", type: "CNAME", content: HOME, proxied: false
 record("px", { name: "px.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("nb-origin", { name: "nb.origin.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
-record("sn-origin", { name: "sn.origin.doany.io", type: "CNAME", content: HOME, proxied: true, ttl: 1 });
+record("sn-origin", { name: "sn.origin.doany.io", type: "CNAME", content: TUNNEL, proxied: true, ttl: 1 });
 
 // 証明書を出してよい認証局は Let's Encrypt だけ(Universal SSL のぶんは Cloudflare が自分で足す)
 record("caa-issue", { name: "doany.io", type: "CAA", ttl: 1, data: { flags: 0, tag: "issue", value: "letsencrypt.org" } });
