@@ -1,0 +1,114 @@
+# 出ていく先を絞る。家の LAN・ほかの namespace・ノードのほかの口には出さない。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: Exists}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # 同じ namespace
+    - toEndpoints:
+        - {}
+---
+# 外の 80 と 443 は相手を決めない: CI のジョブ(イメージ・パッケージの取得)とリポジトリの移行・ミラーの相手は決まらない。80 は apt
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: forgejo-internet
+  namespace: forgejo
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [forgejo, forgejo-runner]}
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4]
+        - cidr: ::/0
+          except: ["::1/128", "64:ff9b::/96", "fc00::/7", "fe80::/10"]
+      toPorts:
+        - ports:
+            - port: "80"
+              protocol: TCP
+            - port: "443"
+              protocol: TCP
+    # fj.doany.io(Runner とジョブ)と webhook はノードの Gateway。Gateway は先の Pod にもこの規則を当てる(../mado-agent/network-policy.yaml)
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# webhook の先の Pod: m.doany.io/webhook と rv.doany.io/forgejo
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: forgejo-webhook
+  namespace: forgejo
+spec:
+  endpointSelector:
+    matchLabels:
+      app: forgejo
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: matrix
+            app: hookshot
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: renovate
+            app: renovate-operator
+      toPorts:
+        - ports:
+            - port: "8082"
+              protocol: TCP
+---
+# バックアップ(volsync.yaml の mover)は R2 だけ
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: volsync
+  namespace: forgejo
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/created-by: volsync
+  egress:
+    # toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchPattern: "*.r2.cloudflarestorage.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP

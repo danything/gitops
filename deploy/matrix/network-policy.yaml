@@ -1,0 +1,115 @@
+# 出ていく先を絞る。家の LAN・ほかの namespace・ノードのほかの口には出さない。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: matrix
+  namespace: matrix
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: Exists}
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+    # 同じ namespace
+    - toEndpoints:
+        - {}
+---
+# Tuwunel(ログイン・push・LiveKit の API)と hookshot(RSS)。外の 443 は相手を決めない: push の相手はアプリが、RSS の相手は購読が決める。
+# Tuwunel は DNS の答えを 3 時間覚えるので、名前で絞る(toFQDNs)と、住所が変わったときに止まりうる
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: matrix-internet
+  namespace: matrix
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [tuwunel, hookshot]}
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4]
+        - cidr: ::/0
+          except: ["::1/128", "64:ff9b::/96", "fc00::/7", "fe80::/10"]
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    # lk.doany.io と doany.io(RSS)はノードの Gateway。Gateway は先の Pod にもこの規則を当てる(../mado-agent/network-policy.yaml)
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: corp
+            app: corp
+      toPorts:
+        - ports:
+            - port: "8080"
+              protocol: TCP
+---
+# 通話の音声と映像。客の住所と番号は決まらない。家の中の客とも中継 VM を通して話す(livekit.yaml)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: livekit
+  namespace: matrix
+spec:
+  endpointSelector:
+    matchLabels:
+      app: livekit
+  egress:
+    - toCIDRSet:
+        - cidr: 0.0.0.0/0
+          except: [0.0.0.0/8, 10.0.0.0/8, 100.64.0.0/10, 127.0.0.0/8, 169.254.0.0/16, 172.16.0.0/12, 192.168.0.0/16, 224.0.0.0/4]
+        - cidr: ::/0
+          except: ["::1/128", "64:ff9b::/96", "fc00::/7", "fe80::/10"]
+      toPorts:
+        - ports:
+            - port: "1024"
+              endPort: 65535
+              protocol: UDP
+---
+# バックアップ(volsync.yaml の mover)は R2 だけ
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: volsync
+  namespace: matrix
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/created-by: volsync
+  egress:
+    # toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchPattern: "*.r2.cloudflarestorage.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
