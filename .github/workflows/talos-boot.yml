@@ -387,14 +387,14 @@ jobs:
           relay 198.18.0.2 | grep -i '^X-Envoy' || true
 
           # Cloudflare Tunnel の道: cloudflared(Pod)が渡した利用者の住所は残り、右に Pod の住所が足される
-          # (denpa-hub は右から 10.42.0.0/16 を飛ばして利用者を数える)
+          # (denpa-hub は右から Pod の網(10.42.0.0/16・fd42::/64)を飛ばして利用者を数える)
           kubectl run tunnel-xff --image=mirror.gcr.io/curlimages/curl:8.17.0 --restart=Never --command -- \
             curl -sk --max-time 10 -H 'X-Forwarded-For: 203.0.113.9' \
             --connect-to ::cilium-gateway-doany.kube-system.svc.cluster.local:443 https://direct.doany.io/
           kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/tunnel-xff --timeout=2m || true
           T=$(kubectl logs tunnel-xff | xff)
           echo "  Pod から: X-Forwarded-For=[$T]"
-          [[ "$T" =~ ^203\.0\.113\.9,10\.42\.[0-9.]+$ ]] || fail "Pod からの X-Forwarded-For が違う([$T])"
+          [[ "$T" =~ ^203\.0\.113\.9,(10\.42\.[0-9.]+|fd42::[0-9a-f:]+)$ ]] || fail "Pod からの X-Forwarded-For が違う([$T])"
 
       # **Pod からノード自身の IP の Gateway に届くか。** Pod は fj.doany.io の AAAA(ノードの公開 IPv6)で Forgejo に来る
       # (deploy/forgejo/runner.yaml)。防火壁があると conntrack の invalid として捨てられ、TCP はつながるが応答が来なかった
