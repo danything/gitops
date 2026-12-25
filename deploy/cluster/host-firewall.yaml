@@ -12,7 +12,7 @@
 #
 # 家の回線が CGNAT の間は、外の通信は Azure の中継 VM から WireGuard(wg0)で来る(../../docs/relay.md)。VM が SNAT するので
 # 送り元は VM の wg のアドレス(198.18.0.1・2001:2::1)で、上の内側のアドレスに入らず world の規則に当たる。
-# **要検証:** Cilium の文書では Host Policies は WireGuard の口で動かない(cilium#17636)。wg0 で 443 が落ちたら docs/relay.md の 4。
+# **要検証:** Cilium の文書では Host Policies は WireGuard の口で動かない(cilium#17636)。wg0 で 4443 が落ちたら docs/relay.md の 4。
 apiVersion: cilium.io/v2
 kind: CiliumClusterwideNetworkPolicy
 metadata:
