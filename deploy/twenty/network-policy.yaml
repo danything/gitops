@@ -1,0 +1,112 @@
+# 出ていく先を絞る。連携や webhook を足すときは相手をここにも足す(HTTP を呼ぶワークフローも同じ)。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: twenty
+  namespace: twenty
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [twenty, twenty-worker]}
+  egress:
+    # toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    # DB と Redis
+    - toEndpoints:
+        - {}
+    # メール(番号は Service の 587 ではなく Pod の側)
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: smtp-relay
+            app: smtp-relay
+      toPorts:
+        - ports:
+            - port: "8025"
+              protocol: TCP
+    # Matrix への webhook(m.doany.io)。ノードの Gateway を通り、Gateway は先の Pod にもこの規則を当てる(../mado-agent/network-policy.yaml)
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: matrix
+            app: hookshot
+      toPorts:
+        - ports:
+            - port: "9000"
+              protocol: TCP
+    - toFQDNs:
+        # ログインと、メール・予定の同期
+        - matchName: login.microsoftonline.com
+        - matchName: graph.microsoft.com
+        # アプリの一覧と取り寄せ
+        - matchName: registry.npmjs.org
+        - matchName: unpkg.com
+        # 管理画面の版の確認・AI のモデルの一覧・ヘルプの検索
+        - matchName: hub.docker.com
+        - matchName: models.dev
+        - matchName: docs.twenty.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# DB と Redis は自分からはどこへも出ない(空の規則 1 つで全部断る)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: twenty-db
+  namespace: twenty
+spec:
+  endpointSelector:
+    matchExpressions:
+      - {key: app, operator: In, values: [postgres, redis]}
+  egress:
+    - {}
+---
+# バックアップ(volsync.yaml の mover)は R2 だけ
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: volsync
+  namespace: twenty
+spec:
+  endpointSelector:
+    matchLabels:
+      app.kubernetes.io/created-by: volsync
+  egress:
+    # toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchPattern: "*.r2.cloudflarestorage.com"
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
