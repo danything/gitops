@@ -168,7 +168,7 @@ rm ~/.config/doany/gh-token   # 終わったら
   sonae の公開用のヘッダーの値は config の秘密 `sonaeFrontSecret`(無ければそのルールを作らない)
 - アプリごとの名前は ExternalDNS(アプリの HTTPRoute から)。家の IP(`home.doany.io` の A / AAAA)は cloudflare-ddns(家の IP が変わる)。
   **どちらもここには書かない**(二重に持つと取り合いになる)
-- Cloudflare Tunnel(2026-12 に一時使った入口)はやめた。受けの口が無い間は中継 VM(下の「中継 VM」・../docs/relay.md)
+- Cloudflare Tunnel(Cloudflare を通す名前の入口)は [tunnel.ts](tunnel.ts)。トンネルの秘密もトークンも state に入れない(Cloudflare に作らせ、読まない)
 - **Cloudflare から送るメール**(Email Service)の送り元 `cf.doany.io` と、確認済みの宛先 info@。DNS の記録は Cloudflare が足して持つ(`cf-bounce.cf.doany.io` など。doany.io の MX・SPF には触らない)
 - **ワイルドカードは `_` で始まる名前も拾う。** DKIM(`selector1._domainkey`)などを足すときは、明示のレコードで上書きする
 
