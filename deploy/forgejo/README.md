@@ -20,20 +20,14 @@
    - `forgejo-oauth`: `key` = `b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e`(Main のクライアント ID。秘密ではなく deploy/auth にも平文で書いてある)、`secret` = Main のクライアントシークレット(`deploy/auth/secrets.sops.yaml` の `oidc-client-secret` と同じ値)
 2. Entra のアプリ登録 Main のリダイレクト URI に `https://fj.doany.io/user/oauth2/entra/callback`([pulumi/entra.ts](../../pulumi/entra.ts) にある)
 3. main にマージ → ArgoCD が同期
-4. **管理者を作る**(1 度だけ)。Entra のメールと同じにしておくと、Entra でログインしたときに自動で紐づいて管理者になる。
-   パスワードは捨てる(表示させない)。組織 `doa` とチーム `members`(読み取り・すべてのリポジトリ)も作る
-
-   ```shell
-   kubectl -n forgejo exec deploy/forgejo-web -c forgejo -- \
-     gitea admin user create --admin --username info --email info@doany.io --random-password >/dev/null
-   ```
-
+4. (新しく立てるときだけ)**同期したらすぐ自分が Entra でログインする**。最初の 1 人が自動で管理者になるので、管理画面で自分がそうなったのを確かめる。
+   組織 `doa` とチーム `members`(読み取り・すべてのリポジトリ)を作る。
    **members を作る前にログインした人は、次のログインで入る**
 5. **Runner の秘密を入れる**: secrets.sops.yaml の `forgejo-runner` に `runner-secret` = 16 進 40 文字のランダム。
    値は画面に出さずに作って貼る(WSL なら `openssl rand -hex 20 | tr -d '\n' | clip.exe`。貼ったらクリップボードは消す)。
-   管理画面での操作は要らない。Forgejo と Runner の Pod が入れ替わり、Forgejo の init が同じ秘密で Runner を登録し
+   管理画面での操作は要らない。Forgejo と Runner の Pod が入れ替わり、Forgejo の init が同じ秘密で Runner を組織 `doa` 専用に登録し
    ([forgejo.yaml](forgejo.yaml) の setup.sh の 5)、Runner は同じ秘密から uuid / token を出して繋ぐ([runner.yaml](runner.yaml))。
-   `/admin/actions/runners` に `forgejo-runner` が「Idle」で出れば済み。
+   `/admin/actions/runners` に `forgejo-runner` が「Idle」で出れば済み。組織 `doa` が無いと登録できないので、後から作ったら forgejo-web を再起動する。
    **秘密を変えると別の Runner として登録される**(UUID は秘密の先頭 16 文字から作る)。古い方は一覧で消す
 
 ## プライベートのリポジトリを移す(1 本ずつ)
@@ -73,6 +67,10 @@ ApplicationSet は GitHub 側と別の `repos-forgejo`(同居させると、Forg
   「割り当てが必要」にして人ごとに割り当てる(Main の設定を変えると、ロールを割り当てていない人が Main の後ろのアプリ全部から締め出される。
   [../../docs/entra.md](../../docs/entra.md))
 - **Entra のアプリロール admin は Forgejo の管理者に連動しない**(グループのクレームを tid に使っているため)。管理者は管理画面で付け外しする
+- **リポジトリを作れるのは管理者だけ**(組織の中も。`MAX_CREATION_LIMIT`)。管理画面でユーザーや組織に個別の上限を入れると、そちらが優先される
+- **今あるアカウントと Entra の紐付けは手で行う。** 初回のログインで名前かメールがぶつかるとエラーで止まる。
+  つなぐときは一時的に `ENABLE_INTERNAL_SIGNIN` を `"true"` にし、そのアカウントでログインして「設定 → セキュリティ」から entra をつなぐ
+- **Runner は組織 `doa` のリポジトリのジョブだけを受ける。** 個人のリポジトリ(fork も)では Actions は動かない
 - **fork からの PR のワークフローは、管理者が承認するまで走らない**(読み取り権限だけの人は承認が要る。Forgejo の既定)。
   Runner は privileged なので、中身を見ずに承認しないこと
 
