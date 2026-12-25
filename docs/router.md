@@ -58,7 +58,7 @@ Talos の防火壁(`NetworkDefaultActionConfig`)は使わない(Pod からノー
 
 ## 家の IP の名前
 
-**家の IP を持つのは `home.doany.io`(proxied ではない。cloudflare-ddns が書く)。** 直接つなぐ名前(ExternalDNS の CNAME・`ks`・`px`・`*.s`)は
+**家の IP を持つのは `home.doany.io`(proxied ではない。cloudflare-ddns が書く)。** 直接つなぐ名前(ExternalDNS の CNAME・`ks`・`px`)は
 ここへ CNAME で向ける。apex と `*.doany.io` は Cloudflare を通す CNAME(pulumi/dns.ts)。apex から分けたのは、apex を
 別の入口に向け替えても直接つなぐ名前が家の IP を引けるようにするため。`h` は headlamp が使っているので `home`。
 
@@ -66,7 +66,7 @@ apex の A / AAAA(cloudflare-ddns)から移す順番(2026-12)。cloudflare-ddns 
 Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中で 1 回だけ手で消す。
 
 1. cloudflare-ddns が `home.doany.io` も書く。確かめる: `nslookup -type=AAAA home.doany.io 1.1.1.1` がノードのアドレス
-2. 向け先を `home.doany.io` に替え(dns.ts のワイルドカード・`ks`・`px`・`*.s` と Gateway の注釈)、cloudflare-ddns から apex を外す。
+2. 向け先を `home.doany.io` に替え(dns.ts のワイルドカード・`ks`・`px` と Gateway の注釈)、cloudflare-ddns から apex を外す。
    確かめる: Argo CD の同期のあと `nslookup -type=CNAME fj.doany.io 1.1.1.1` が `home.doany.io`(ExternalDNS が書き換える)
 3. **手で** Cloudflare の DNS の画面で apex(`doany.io`)の A / AAAA を消す。ここから 4 の `pulumi up` が終わるまで apex(コーポレートサイト・Matrix の `.well-known`)が引けない
 4. すぐに apex の CNAME(dns.ts)の PR をマージする

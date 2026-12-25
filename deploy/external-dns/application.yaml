@@ -8,7 +8,7 @@
 #       external-dns.kubernetes.io/cloudflare-proxied: "false"
 #     を付ける。ExternalDNS がそのホストの proxied ではない CNAME(→ home.doany.io)を作る
 #   - **gitops 側には何も書かない**(アプリを足す・消すのはアプリのリポジトリの PR だけで済む)。
-#     HTTPRoute の無い名前(ks・px・*.s)だけは pulumi/dns.ts に明示する
+#     HTTPRoute の無い名前(ks・px)だけは pulumi/dns.ts に明示する
 #
 # だから「注釈がある = Cloudflare を通さない = 明示のレコードを持つ」。注釈の無い HTTPRoute には触れない
 # (annotationFilter)。CNAME の宛先は Gateway の注釈(deploy/gateway/ の external-dns.kubernetes.io/target)。

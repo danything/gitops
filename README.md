@@ -65,8 +65,7 @@ tools/t.ps1 sops edit deploy/matrix/secrets.sops.yaml      # 直して push す�
 headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble の 1 語読みでも `hl` に
 なってぶつかるため。
 
-`doany.io` そのものはブログ。`*.s.doany.io` は SSO を通して LAN のホストへ中継する口
-(Gateway のリスナーが段ごとに分かれている。[deploy/gateway/](deploy/gateway/))。
+`doany.io` そのものはブログ。
 `cf.doany.io`(Cloud + Flare)は Cloudflare(Email Service の送り元など)が使う名前([pulumi/dns.ts](pulumi/dns.ts))。
 
 ## アプリ
@@ -74,7 +73,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | ディレクトリ | 内容 |
 | --- | --- |
 | [`gateway/`](deploy/gateway/) | 公開の入口の Gateway(ワイルドカードの証明書付き)と http → https。Cilium 本体は `bootstrap/` |
-| [`auth/`](deploy/auth/) | SSO(`a.doany.io`)。oauth2-proxy で、SSO を持たない UI(AdGuard Home・Hubble・Prometheus・Alertmanager)と `*.s.doany.io` の前に立つ |
+| [`auth/`](deploy/auth/) | SSO(`a.doany.io`)。oauth2-proxy で、SSO を持たない UI(AdGuard Home・Hubble・Prometheus・Alertmanager)の前に立つ |
 | [`cert-manager/`](deploy/cert-manager/) | `ClusterIssuer`(Let's Encrypt、DNS-01)。cert-manager 本体と Cloudflare のトークンは `bootstrap/` |
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |

@@ -13,20 +13,6 @@ spec:
     - doany.io
     - "*.doany.io"
 ---
-# 2 段のワイルドカードは上の証明書で覆えない
-apiVersion: cert-manager.io/v1
-kind: Certificate
-metadata:
-  name: doany-sub-wildcard
-  namespace: kube-system
-spec:
-  secretName: doany-sub-wildcard-tls
-  issuerRef:
-    name: letsencrypt
-    kind: ClusterIssuer
-  dnsNames:
-    - "*.s.doany.io"
----
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
@@ -55,19 +41,6 @@ spec:
         certificateRefs:
           - kind: Secret
             name: doany-wildcard-tls
-      allowedRoutes:
-        namespaces:
-          from: All
-    # SSO 付きで LAN のホストへ中継
-    - name: https-sub
-      protocol: HTTPS
-      port: 443
-      hostname: "*.s.doany.io"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: doany-sub-wildcard-tls
       allowedRoutes:
         namespaces:
           from: All
@@ -106,18 +79,6 @@ spec:
         certificateRefs:
           - kind: Secret
             name: doany-wildcard-tls
-      allowedRoutes:
-        namespaces:
-          from: All
-    - name: https-sub
-      protocol: HTTPS
-      port: 4443
-      hostname: "*.s.doany.io"
-      tls:
-        mode: Terminate
-        certificateRefs:
-          - kind: Secret
-            name: doany-sub-wildcard-tls
       allowedRoutes:
         namespaces:
           from: All

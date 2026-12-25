@@ -42,12 +42,10 @@ record("wildcard", { name: "*.doany.io", type: "CNAME", content: TUNNEL, proxied
 // するので、明示しないと Cloudflare に吸われる(deploy/external-dns/README.md)
 //   ks: API サーバ。6443 は Cloudflare が通さないポート
 //   px: 3proxy。hostPort の 3129 に直接来る
-//   *.s: 2 段の名前(deploy/auth の sub)。Cloudflare の無料の証明書は 1 段しか守れない
 //   nb.origin: NetBird の DNS の中の nb.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird の
 //     ゾーンのワイルドカードに当たらない
 record("ks", { name: "ks.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("px", { name: "px.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
-record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("nb-origin", { name: "nb.origin.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 
 // 証明書を出してよい認証局は Let's Encrypt だけ(Universal SSL のぶんは Cloudflare が自分で足す)

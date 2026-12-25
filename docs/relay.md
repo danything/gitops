@@ -2,7 +2,7 @@
 
 2026-12-17 から家の回線が楽天モバイル(CGNAT)になり、外から家へは IPv4 も IPv6 も届かなくなる。
 Cloudflare を通す名前(apex と `*.doany.io`)は Cloudflare Tunnel で受けられるが、
-**直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp`・`*.s` など、`home.doany.io` への CNAME)は受けられない。**
+**直接つなぐ名前(`nb`・`ah`・`fj`・`lk`・`dp` など、`home.doany.io` への CNAME)は受けられない。**
 NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる。これを Azure の小さな VM で受けて家へ渡す。
 ノードを新しい場所へ移す手順(クレードルの有線か USB か)は [move-2026-12.md](move-2026-12.md)。
 

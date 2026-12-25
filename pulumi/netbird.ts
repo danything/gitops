@@ -51,8 +51,6 @@ const record = (key: string, name: string, type: "A" | "AAAA" | "CNAME", content
   );
 
 record("wildcard", "*.doany.io", "A", "10.0.0.4", "db2rtin4p630008pv9qg");
-// ワイルドカードは 1 段ぶんしか拾わない (x.s.doany.io は *.doany.io に当たらない)
-record("wildcard-s", "*.s.doany.io", "A", "10.0.0.4", "db2rsg74p630008pv8ag");
 
 // 2 段の名前に CNAME で向けると、このゾーンのワイルドカードに当たらず Cloudflare の home.doany.io(家の IP)に追従する。
 // 同じ名前に CNAME と A / AAAA は並べられない。alias は以前のキー (nb-a) を作り直さないため
