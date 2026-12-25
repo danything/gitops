@@ -1,0 +1,68 @@
+# cilium の値が git(bootstrap/cilium-values.yaml)とクラスタでズレていたら、Alertmanager 経由で Matrix の部屋 alerts に知らせる。
+# cilium は machine config の中なので、人が apply.sh → upgrade-k8s を流すまで届かない(../../bootstrap/talos.md「当て方」)。
+#
+# - live の cilium-config はボリュームで読むので、API の権限は要らない(ボリュームは同じ namespace のものしか読めないので kube-system に置く)
+# - ズレも、比べられなかったときも知らせて成功で終わる(CronJob が Degraded になると、Argo CD が deploy/ の同期を retry に入れて止まる)
+# - 警告は 25 時間で切れる。翌日の回もズレていれば続き、直っていれば「直った」が届く
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: cilium-drift
+  namespace: kube-system
+spec:
+  # 毎日 12:00 JST
+  schedule: "0 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: cilium-drift
+              image: mirror.gcr.io/alpine/helm:4.3.3
+              workingDir: /tmp
+              command: [bash, -c]
+              args:
+                - |
+                  set -o pipefail
+                  # 空の値は inlineManifest で当てると live に残らないので、両側から落とす
+                  diff=$({
+                    curl -fsSO --retry 3 https://raw.githubusercontent.com/danything/gitops/main/bootstrap/cilium-values.yaml &&
+                    helm template cilium cilium --repo https://helm.cilium.io -n kube-system -f cilium-values.yaml \
+                      --version "$(sed -n 's/^# version: //p' cilium-values.yaml)" \
+                      --show-only templates/cilium-configmap.yaml > cm.yaml &&
+                    yq '.data | to_entries | .[] | select(.value != "") | .key + "=" + .value' cm.yaml | grep . | sort > git &&
+                    for f in /live/*; do [ ! -s "$f" ] || echo "${f##*/}=$(cat "$f")"; done | grep . | sort > live &&
+                    diff -U0 git live
+                  } 2>&1) && echo 一致 && exit
+                  echo "$diff"
+                  export diff end="$(date -u -d "@$(($(date +%s) + 90000))" +%FT%TZ)"
+                  yq -n -o json '[{
+                    "labels": {"alertname": "CiliumDrift", "namespace": "kube-system", "severity": "warning"},
+                    "annotations": {"summary": "cilium の値が git(-)とクラスタ(+)でズレているか、比べられなかった。直し方は bootstrap/talos.md「当て方」\n" + (strenv(diff) | .[0:1000])},
+                    "endsAt": strenv(end)
+                  }]' | curl -fsS --retry 3 --json @- http://kube-prometheus-stack-alertmanager.monitoring.svc:9093/api/v2/alerts
+              env:
+                - {name: HOME, value: /tmp}
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              resources:
+                requests: {cpu: 10m, memory: 64Mi}
+                limits: {memory: 256Mi}
+              volumeMounts:
+                - {name: live, mountPath: /live, readOnly: true}
+                - {name: tmp, mountPath: /tmp}
+          volumes:
+            - name: live
+              configMap: {name: cilium-config}
+            - name: tmp
+              emptyDir: {}
