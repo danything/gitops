@@ -61,8 +61,6 @@ record("nb", "nb.doany.io", "CNAME", "nb.origin.doany.io", "db2rtjf4p630008pv9s0
 // 家の Gateway に無い名前は、ワイルドカードに吸われないよう外向きと同じ先を書く (dns.ts と揃える)。
 // Outlook の自動設定 (Microsoft 365)。md.doany.io (mado) はクラスタに移したのでワイルドカードのまま (deploy/mado/)
 record("autodiscover", "autodiscover.doany.io", "CNAME", "autodiscover.outlook.com", null);
-// 公開用の sonae。Cloudflare を通らない要求は 403 で断るので、Cloudflare に向ける
-record("sn", "sn.doany.io", "CNAME", "sn.origin.doany.io", null);
 
 // --- 自宅の LAN への経路 -------------------------------------------------------------------------------
 const NETWORK = "daf7f7n13kb0009ahci0";

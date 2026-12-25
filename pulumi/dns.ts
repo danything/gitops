@@ -43,13 +43,12 @@ record("wildcard", { name: "*.doany.io", type: "CNAME", content: TUNNEL, proxied
 //   ks: API サーバ。6443 は Cloudflare が通さないポート(CI の cilium-drift.yml が使う)
 //   px: 3proxy。hostPort の 3129 に直接来る
 //   *.s: 2 段の名前(deploy/auth の sub)。Cloudflare の無料の証明書は 1 段しか守れない
-//   nb.origin・sn.origin: NetBird の DNS の中の nb.doany.io と sn.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird の
-//     ゾーンのワイルドカードに当たらない。sn.origin だけは proxied(sn は Cloudflare を通らないと 403。証明書は sn.doany.io の名前で出る)
+//   nb.origin: NetBird の DNS の中の nb.doany.io の行き先(pulumi/netbird.ts)。2 段なので NetBird の
+//     ゾーンのワイルドカードに当たらない
 record("ks", { name: "ks.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("px", { name: "px.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("wildcard-s", { name: "*.s.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
 record("nb-origin", { name: "nb.origin.doany.io", type: "CNAME", content: HOME, proxied: false, ttl: 1 });
-record("sn-origin", { name: "sn.origin.doany.io", type: "CNAME", content: TUNNEL, proxied: true, ttl: 1 });
 
 // 証明書を出してよい認証局は Let's Encrypt だけ(Universal SSL のぶんは Cloudflare が自分で足す)
 record("caa-issue", { name: "doany.io", type: "CAA", ttl: 1, data: { flags: 0, tag: "issue", value: "letsencrypt.org" } });
@@ -104,26 +103,6 @@ setting("security_header", {
 // --- sonae の公開用(sn.doany.io)のルール ---------------------------------------------------------
 // ゾーンの Ruleset は phase ごとに 1 つ。同じ phase のルールを足すときは、ここの rules に足す(README.md「DNS とゾーンの設定」)
 const sonaePublic = 'http.host eq "sn.doany.io"';
-
-// Cloudflare を通った印。無い要求は sonae が断る。値が config に無い間は作らない
-const sonaeFrontSecret = new pulumi.Config().getSecret("sonaeFrontSecret");
-if (sonaeFrontSecret) {
-  new cloudflare.Ruleset("request-headers", {
-    zoneId,
-    name: "request headers",
-    kind: "zone",
-    phase: "http_request_late_transform",
-    rules: [
-      {
-        ref: "sonae_public_front",
-        description: "sonae の公開用: Cloudflare を通った印",
-        expression: sonaePublic,
-        action: "rewrite",
-        actionParameters: { headers: { "x-sonae-front": { operation: "set", value: sonaeFrontSecret } } },
-      },
-    ],
-  });
-}
 
 // 地図の下地(gsi-vector)は外す: Cloudflare は覚える要求の Range を落として全体を取りに行くが、sonae は Range の無い要求を断る。
 // 既定では HTML・JSON と /api を覚えない。覚えてよいかと長さは sonae の Cache-Control で決め、無ければ覚えない(bypass_by_default)

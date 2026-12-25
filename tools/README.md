@@ -82,7 +82,7 @@ tools/t.ps1        # 引数なしならシェルに入る
   1 秒ほど以上かかるコマンドの出力が落ちて `ERROR_INVALID_HANDLE` で終わるので、`t.ps1` はそのときだけ空のパイプを渡す。
   NUL かどうかは標準入力の種類(`GetFileType`)で見分けるので、ファイルや外のパイプからの入力は今までどおり届く
 - NetBird の exit ノード越しだと `*.doany.io` を外向きの IPv4 で引いたときに届かないので、NetBird の DNS ゾーンで
-  内部の 10.0.0.4 に向けている(`nb`・`sn`・`autodiscover` は例外。[../pulumi/netbird.ts](../pulumi/netbird.ts))
+  内部の 10.0.0.4 に向けている(`nb`・`autodiscover` は例外。[../pulumi/netbird.ts](../pulumi/netbird.ts))
 
 ## 入れるものの確かめ方
 
