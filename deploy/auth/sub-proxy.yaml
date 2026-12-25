@@ -1,4 +1,4 @@
-# *.s.doany.io を SSO 付きで LAN のホスト(sub-backend)へ中継する oauth2-proxy。
+# *.s.doany.io を SSO 付きで LAN の作業用 PC(OD00)へ中継する oauth2-proxy。
 # Gateway に ext auth が無いので前段のプロキシにする。コールバックは a.doany.io 側が受ける(cookie secret を共有)。
 apiVersion: apps/v1
 kind: Deployment
@@ -66,7 +66,8 @@ spec:
         - name: OAUTH2_PROXY_SKIP_PROVIDER_BUTTON
           value: 'true'
         - name: OAUTH2_PROXY_UPSTREAMS
-          value: http://sub-backend.kube-system.svc.cluster.local
+          # AdGuard の DHCP の予約の住所。手書きの EndpointSlice で名前を付けない(Argo CD は既定で見ないので、変えても当たらない)
+          value: http://10.0.0.2
         # a.doany.io 側と同じ。理由は deployment.yaml
         - name: OAUTH2_PROXY_SESSION_STORE_TYPE
           value: cookie
