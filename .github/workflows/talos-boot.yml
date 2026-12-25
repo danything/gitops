@@ -321,6 +321,20 @@ jobs:
           echo "  外から Gateway: $SW"
           [ "$SW" = 200 ] || fail "外から 443 が通らない($SW)"
 
+          # 中継 VM からの 443 と同じ形(deploy/gateway/direct-service.yaml)を、外の口のアドレスで見る。
+          # 直接つなぐ名前だけの Gateway に流れ、ほかの名前は 404、LAN の 443 は変わらない
+          sed 's/^  name: argocd.*/  name: direct/; s/- name: doany$/- name: doany-direct/; s/ac\.doany\.io/direct.doany.io/' deploy/argocd/httproute.yaml | kubectl apply -f -
+          sed "s/198\.18\.0\.2/$WAN_NODE/" deploy/gateway/direct-service.yaml | kubectl apply -f -
+          for i in $(seq 24); do
+            D=$(code -k --resolve direct.doany.io:28443:127.0.0.1 https://direct.doany.io:28443/)
+            O=$(code -k --resolve ac.doany.io:28443:127.0.0.1 https://ac.doany.io:28443/)
+            L=$(code -k --resolve ac.doany.io:18443:127.0.0.1 https://ac.doany.io:18443/)
+            echo "  外から直接つなぐ名前: $D  外からほかの名前: $O  LAN からほかの名前: $L"
+            [ "$D $O $L" = "200 404 200" ] && exit 0
+            sleep 5
+          done
+          fail "外の 443 の振り分けが違う($D $O $L。期待は 200 404 200)"
+
       # **Pod からノード自身の IP の Gateway に届くか。** Pod は fj.doany.io の AAAA(ノードの公開 IPv6)で Forgejo に来る
       # (deploy/forgejo/runner.yaml)。防火壁があると conntrack の invalid として捨てられ、TCP はつながるが応答が来なかった
       # (2026-10-31 に Talos の防火壁で踏んだ。今は Cilium の Host Firewall なので起きないはず。deploy/cluster/host-firewall.yaml)
