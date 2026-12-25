@@ -59,7 +59,7 @@ tools/t.ps1 sops edit deploy/matrix/secrets.sops.yaml      # 直して push す�
 | 2 語以上 | **それぞれの頭文字** | NetBird(Net + Bird)→ `nb`、Argo CD → `ac`、AdGuard Home → `ah`、Alertmanager(Alert + Manager)→ `am` |
 | 1 語 | **頭文字と最後の子音** | denpa → `dp`、hubble → `hl`、prometheus → `ps`、tamasagashi → `ts`、yosegaki → `yk`、proxy → `px` |
 
-**1 文字で足りていたものはそのまま。** 先に取ったもの勝ちで、`a`(auth)・`d`(AdGuard)・
+**1 文字で足りていたものはそのまま。** 先に取ったもの勝ちで、`d`(AdGuard)・
 `h`(headlamp)・`l`(lgtm)・`y`(yuzuriha)・`m`(matrix)・`e`(element)は 1 文字で置いてある。
 新しく足すときは上の規則で 2 文字にする(1 文字はもう埋まっているものが多い)。
 headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble の 1 語読みでも `hl` に
@@ -73,7 +73,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | ディレクトリ | 内容 |
 | --- | --- |
 | [`gateway/`](deploy/gateway/) | 公開の入口の Gateway(ワイルドカードの証明書付き)と http → https。Cilium 本体は `bootstrap/` |
-| [`auth/`](deploy/auth/) | SSO(`a.doany.io`)。oauth2-proxy で、SSO を持たない UI(AdGuard Home・Hubble・Prometheus・Alertmanager)の前に立つ |
+| [`auth/`](deploy/auth/) | SSO。oauth2-proxy で、SSO を持たない UI(AdGuard Home・Hubble・Prometheus・Alertmanager)の前に立つ |
 | [`cert-manager/`](deploy/cert-manager/) | `ClusterIssuer`(Let's Encrypt、DNS-01)。cert-manager 本体と Cloudflare のトークンは `bootstrap/` |
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |

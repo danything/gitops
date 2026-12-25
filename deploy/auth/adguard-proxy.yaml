@@ -26,8 +26,10 @@ spec:
         image: quay.io/oauth2-proxy/oauth2-proxy:v7.15.6
         args:
         - --http-address=0.0.0.0:4180
+        # X-Forwarded-* はクラスタ内(Gateway の Envoy)からだけ信じる
         - --trusted-proxy-ip=10.42.0.0/16
         env:
+        # 汎用の oidc は groups スコープを要求して Entra に弾かれる(AADSTS650053)
         - name: OAUTH2_PROXY_PROVIDER
           value: entra-id
         - name: OAUTH2_PROXY_OIDC_ISSUER_URL
@@ -67,7 +69,8 @@ spec:
           value: 'true'
         - name: OAUTH2_PROXY_UPSTREAMS
           value: http://adguardhome-web.adguardhome.svc.cluster.local
-        # a.doany.io 側と同じ。理由は deployment.yaml
+        # セッションは Cookie に置く(redis 不要)。minimal でトークンを落として Cookie に収める。
+        # pass-authorization-header / set-authorization-header / pass-access-token / cookie-refresh とは併用できない。
         - name: OAUTH2_PROXY_SESSION_STORE_TYPE
           value: cookie
         - name: OAUTH2_PROXY_SESSION_COOKIE_MINIMAL

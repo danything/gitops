@@ -35,7 +35,7 @@ applicationSet:
     resources:
         requests: {cpu: 10m, memory: 64Mi}
         limits: {memory: 256Mi}
-# Dex を使わず Entra ID に直接 OIDC(../deploy/auth/deployment.yaml と同じアプリ登録)
+# Dex を使わず Entra ID に直接 OIDC(../deploy/auth/ と同じアプリ登録)
 dex:
     enabled: false
 configs:

@@ -194,7 +194,7 @@ kubectl get httproute,grpcroute -A -o jsonpath='{range .items[*]}{range .spec.ho
 | | |
 | --- | --- |
 | 200 | 大半 |
-| **302** | `a` / `ah` / `hl` ── oauth2-proxy が Entra へ飛ばしている |
+| **302** | `ah` / `hl` / `ps` / `am` ── oauth2-proxy が Entra へ飛ばしている |
 | **401** | `dp` ── **これが正しい。** 公開側から来た通信を denpa が弾いている。200 なら X-Forwarded-For が壊れていて住所判定が効いていない |
 
 - [ ] `kubectl -n argocd get applications` が全部 Synced / Healthy、`kubectl get sopssecrets -A` が全部 Healthy
