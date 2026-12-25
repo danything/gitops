@@ -11,6 +11,7 @@
 | [postgres.yaml](postgres.yaml) | DB(PostgreSQL 18 系) |
 | [redis.yaml](redis.yaml) | キャッシュとジョブの列。PVC は持たない |
 | [httproute.yaml](httproute.yaml) | `t.doany.io`。全部 3000 に流す |
+| [network-policy.yaml](network-policy.yaml) | 出ていく先の許可リスト。外の相手を増やすときはここにも足す |
 | [secrets.sops.yaml](secrets.sops.yaml) | 秘密(SOPS)。DB と Redis のパスワード、暗号化の鍵、Microsoft のクライアントシークレット、VolSync の分 |
 | [volsync.yaml](volsync.yaml) | バックアップ(VolSync。DB と添付の PVC をスナップショットから) |
 
