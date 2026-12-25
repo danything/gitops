@@ -48,6 +48,7 @@ DNS は今の `ingress: direct`(apex と `*.doany.io` を proxied の CNAME で 
 同じ `*.doany.io` なので、1 つ目の口に proxied の名前の SNI で来ればやはり届く(Cloudflare を素通りできる)。
 これはトンネルの前の `direct`(apex を proxied で家の IP へ)と同じ状態。止めたいなら Gateway のリスナーを分けて
 Authenticated Origin Pulls(Cloudflare からの mTLS)を要求する形になるが、今は入れない。
+固定回線に切り替えるときに、ポートを分けて止める(下の 9)。
 
 外から呼ばれるもので気にするもの: GitHub App doa-renovate の webhook(`rv.doany.io`)、hookshot(`m.doany.io/webhook/…`)、
 Forgejo の webhook(`rv.doany.io/forgejo`。Forgejo はクラスタの中から出る)。どれも proxied のままなので、Cloudflare から見て今と変わらない。
@@ -251,6 +252,18 @@ PR 3(cloudflared と tunnel.ts と `ingress` の切り替えを消す)をマー�
 3. `Pulumi.prod.yaml` から `relayHomePublicKey` などを消す
 4. サブスクリプション: `relaySubscription: "false"` にして RBAC を state から外し(`pulumi state delete` か、消えてもよいなら当てる)、
    中継のほかに使っていなければポータルで doa を取り消す(Alias は Pulumi の外。Alias を消してもサブスクリプションは残る)
+
+**同時に、proxied の名前へ Cloudflare を通らずに届かないようにする。** 固定回線では接続元の IP が残るので、アプリごとに手を入れず入口で決められる。
+
+| 外からの口 | 通す相手 | Gateway のリスナー |
+| --- | --- | --- |
+| 443 | 誰でも | 直接つなぐ名前だけ(`cloudflare-proxied: "false"` の HTTPRoute を付ける) |
+| Cloudflare 用の別のポート | Cloudflare の IP の範囲だけ(deploy/cluster/host-firewall.yaml) | 全部の名前 |
+
+- Cloudflare は Origin Rules で別のポートへつなぐ。LAN と NetBird の端末は今と同じ 443 で全部の名前に届くようにする
+- 先に別のポートを開けて Origin Rules を向け、proxied の名前が動くのを見てから 443 を絞る
+- 1.21 で入る見込みの Gateway のクライアント証明書の検証は、ポートごとの設定なので、使ってもポートは分ける
+- **要検証:** ルーターで外の 443 だけを別のポートへ転送できるか(DMZ のままだと、外と LAN が同じ 443 に来る)
 
 ## 要検証(まだ誰も試していない)
 
