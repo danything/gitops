@@ -272,5 +272,7 @@ data:
   # マージはスカッシュだけにする方針。組織単位で縛る設定は Forgejo に無いので、
   # 既定のマージ方法だけここで決め、許すマージ方法はリポジトリごとに API で絞る(README「マージはスカッシュ」)
   FORGEJO__repository_0X2E_pull_0X2D_request__DEFAULT_MERGE_STYLE: squash
+  # 内側の住所に引かれる名前には既定(external)で送らない。Matrix と Renovate への webhook だけ許す
+  FORGEJO__webhook__ALLOWED_HOST_LIST: external,m.doany.io,rv.doany.io
   FORGEJO__session__COOKIE_SECURE: "true"
   FORGEJO__log__LEVEL: Info
