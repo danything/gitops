@@ -105,3 +105,6 @@ operator:
   resources:
     requests: {cpu: 20m, memory: 64Mi}
     limits: {memory: 256Mi}
+# cilium-agent の数値(止めた通信の数など)を 9962 番で出す。取るのは ../deploy/monitoring/application.yaml の PodMonitor
+prometheus:
+  enabled: true
