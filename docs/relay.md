@@ -40,6 +40,10 @@ LAN・NetBird の端末     ── 10.0.0.4:443 ── Gateway doany
 
 **迂回は入口(Tunnel と、直接つなぐ名前だけの Gateway)で防ぐ。アプリに迂回を防ぐコードは書かない。**
 
+**入口を変えるときは、アプリに届く接続元を確かめる。** denpa は内側の住所からならログインを求めない(こう作ってあるのは denpa だけ)。`X-Forwarded-For` の右端は、Tunnel なら cloudflared の Pod(その左が利用者)、中継 VM なら `198.18.0.1` / `2001:2::1`。中継 VM の道は CI の talos boot でも見る。
+
+`*.doany.io` を受けるので、直接つなぐ名前も Tunnel から届くが、ログインは同じなのでそのままにする。
+
 直接つなぐ名前を足すときは、HTTPRoute に注釈と入口 `doany-direct` を書く([deploy/external-dns/README.md](../deploy/external-dns/README.md))。
 
 VM の 443 を家の側の Service(deploy/gateway/direct-service.yaml)で 4443 へ流すのは、VM の nftables を変えると VM の作り直し(約 9 分止まり、wg の鍵も変わる)になるため。
@@ -185,7 +189,7 @@ tools/t kubectl -n kube-system exec ds/cilium -- cilium-dbg status --verbose | g
 - 拾っていない: `bootstrap/cilium-values.yaml` に `devices` を書く(書くと自動検出が止まるので、今拾っているものも全部並べる。例 `"lan0,wg0"`)
 - 拾っている: **Host Firewall は WireGuard の口では動かない、と Cilium の文書にある**
   ([Host Policies の制限](https://docs.cilium.io/en/latest/security/policy/host/)・[cilium#17636](https://github.com/cilium/cilium/issues/17636))。
-  wg0 から 443(Gateway。ホストの Envoy)が落ちるなら `hubble observe --from-ip 198.18.0.1 --verdict DROPPED` で理由を見る。
+  wg0 から 4443(Gateway `doany-direct`。ホストの Envoy)が落ちるなら `hubble observe --from-ip 198.18.0.1 --verdict DROPPED` で理由を見る。
   wg0 で受けるのは VM が DNAT したもの(NSG と VM の nftables で絞ってある)と、wg の `allowedIPs` の VM だけ
 - どちらでも、**Host Firewall が wg0 で素通しになっていないか**を VM から見る。VM の wg のアドレスは world 扱いなので、
   `az vm run-command invoke … --scripts "nc -zvw3 198.18.0.2 50000; nc -zvw3 198.18.0.2 10250"`(Talos の API・kubelet)が**つながらない**こと
