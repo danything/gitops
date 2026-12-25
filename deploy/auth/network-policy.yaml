@@ -1,0 +1,108 @@
+# 出ていく先を絞る。oauth2-proxy が話すのは、ログイン(Entra)と、それぞれの後ろの画面だけ。後ろの画面を足すときはここにも足す。
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth
+  namespace: auth
+spec:
+  endpointSelector: {}
+  egress:
+    # toFQDNs が引いた答えを覚えるので、DNS の中身を見る規則にする
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: kube-dns
+      toPorts:
+        - ports:
+            - port: "53"
+              protocol: UDP
+            - port: "53"
+              protocol: TCP
+          rules:
+            dns:
+              - matchPattern: "*"
+    - toFQDNs:
+        - matchName: login.microsoftonline.com
+        - matchName: graph.microsoft.com
+      toPorts:
+        - ports:
+            - port: "443"
+              protocol: TCP
+---
+# ah.doany.io。AdGuard Home はノードの網で動くので host(8082 は管理画面)
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-adguard
+  namespace: auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app: auth-adguard
+  egress:
+    - toEntities:
+        - host
+      toPorts:
+        - ports:
+            - port: "8082"
+              protocol: TCP
+---
+# hl.doany.io。番号は Service(80)ではなく Pod の側
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-hubble
+  namespace: auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app: auth-hubble
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: kube-system
+            k8s-app: hubble-ui
+      toPorts:
+        - ports:
+            - port: "8081"
+              protocol: TCP
+---
+# ps.doany.io
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-prometheus
+  namespace: auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app: auth-prometheus
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: prometheus
+      toPorts:
+        - ports:
+            - port: "9090"
+              protocol: TCP
+---
+# am.doany.io
+apiVersion: cilium.io/v2
+kind: CiliumNetworkPolicy
+metadata:
+  name: auth-alertmanager
+  namespace: auth
+spec:
+  endpointSelector:
+    matchLabels:
+      app: auth-alertmanager
+  egress:
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: monitoring
+            app.kubernetes.io/name: alertmanager
+      toPorts:
+        - ports:
+            - port: "9093"
+              protocol: TCP
