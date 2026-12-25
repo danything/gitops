@@ -39,6 +39,9 @@ spec:
               protocol: TCP
             - port: "3129"
               protocol: TCP
+            # 直接つなぐ名前だけの Gateway(../gateway/gateway.yaml の doany-direct)
+            - port: "4443"
+              protocol: TCP
             - port: "6443"
               protocol: TCP
             - port: "8443"
