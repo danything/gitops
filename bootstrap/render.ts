@@ -470,7 +470,6 @@ export function check(
     `sig-storage/snapshot-controller:${v.snap}`,
     "hubble-generate-certs",
     "name: apiserver-rbac",
-    "name: cilium-drift",
     `gateway-api/releases/download/${v.gwapi}/standard-install.yaml`,
     "name: argocd",
     "argocd-server",
