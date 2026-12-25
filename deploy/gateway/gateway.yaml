@@ -85,7 +85,7 @@ spec:
           from: All
 ---
 # 外から直接つなぐ名前だけの入口。HTTPRoute の parentRefs に書いたものだけが 4443 に出る(ほかの名前は 404)。
-# 外からの 443 をここへ流す(../../docs/relay.md)。LAN と NetBird の端末は上の doany の 443
+# 外からの 443 をここへ流す(../../docs/relay.md)。LAN と NetBird の端末は上の doany の 443 を使う
 apiVersion: gateway.networking.k8s.io/v1
 kind: Gateway
 metadata:
