@@ -92,6 +92,9 @@ spec:
     - name: doany
       namespace: kube-system
       sectionName: https
+    - name: doany-direct
+      namespace: kube-system
+      sectionName: https
   hostnames: ["lk.doany.io"]
   rules:
     - matches:
