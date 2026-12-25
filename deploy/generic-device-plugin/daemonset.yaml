@@ -3,6 +3,7 @@
 #   devic.es/mei: Intel ME の MEI(/dev/mei*)。mado のエージェント(../mado-agent)が AMT を中から扱う。
 #     Arc A310 の GSC にも MEI ができるので、mei0 がどちらかは決まらない。0〜3 を 1 つの group に並べて全部渡し(無いものは optional で飛ばす)、
 #     エージェントが LME につながるものを探す
+#   devic.es/render: Arc A310 の描画ノード(/dev/dri/renderD128)。文字起こしの測定(../asr-bench)で Vulkan に使う。測り終えたら消す
 # upstream の manifest(manifests/generic-device-plugin.yaml)と同じく、特権ではなく hostPath だけを使う
 apiVersion: apps/v1
 kind: DaemonSet
@@ -45,6 +46,12 @@ spec:
                       optional: true
                     - path: /dev/mei3
                       optional: true
+            - --device
+            - |
+              name: render
+              groups:
+                - paths:
+                    - path: /dev/dri/renderD128
           resources:
             requests:
               cpu: 10m
