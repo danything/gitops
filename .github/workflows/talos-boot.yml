@@ -68,7 +68,7 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
           sudo apt-get update -qq
-          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf zstd >/dev/null
+          sudo apt-get install -y -qq --no-install-recommends qemu-system-x86 ovmf zstd wireguard-tools >/dev/null
           sudo curl -fsSL -o /usr/local/bin/talosctl \
             "https://github.com/siderolabs/talos/releases/download/${{ steps.v.outputs.version }}/talosctl-linux-amd64"
           sudo curl -fsSL -o /usr/local/bin/kubectl \
@@ -120,9 +120,21 @@ jobs:
           set -euo pipefail
           talosctl gen secrets -o /tmp/secrets.yaml
           # talos.sops.yaml は password(fj.doany.io)と privateKey(WireGuard)を暗号化してある。ダミーに置き換える
-          # (ダミーは fj.doany.io に置いたまま。ghcr.io に置くと kubelet の取得が 403 で落ちる。WireGuard の鍵は 32 バイトの base64 でないと Talos が弾く)
-          WG_DUMMY=$(head -c 32 /dev/zero | base64) yq 'del(.sops)
-            | (.. | select(tag == "!!map" and has("privateKey")) | .privateKey) |= strenv(WG_DUMMY)
+          # (ダミーは fj.doany.io に置いたまま。ghcr.io に置くと kubelet の取得が 403 で落ちる。WireGuard は使い捨ての鍵で、
+          # 中継 VM の代わりの runner(SLIRP の 10.0.0.1)へ張る)
+          NODE_KEY=$(wg genkey) RELAY_KEY=$(wg genkey)
+          sudo tee /etc/wireguard/relay.key >/dev/null <<<"$RELAY_KEY"
+          sudo ip link add wg0 mtu 1280 type wireguard
+          sudo wg set wg0 listen-port 51820 private-key /etc/wireguard/relay.key \
+            peer "$(wg pubkey <<<"$NODE_KEY")" allowed-ips 198.18.0.2/32,2001:2::2/128
+          sudo sysctl -qw net.ipv6.conf.wg0.disable_ipv6=0
+          sudo ip addr add 198.18.0.1/30 dev wg0
+          sudo ip addr add 2001:2::1/64 dev wg0 nodad
+          sudo ip link set wg0 up
+          NODE_KEY=$NODE_KEY RELAY_PUB=$(wg pubkey <<<"$RELAY_KEY") yq 'del(.sops)
+            | (select(.kind == "WireguardConfig") | .privateKey) = strenv(NODE_KEY)
+            | (select(.kind == "WireguardConfig") | .peers[0].publicKey) = strenv(RELAY_PUB)
+            | (select(.kind == "WireguardConfig") | .peers[0].endpoint) = "10.0.0.1:51820"
             | (.. | select(tag == "!!str" and test("^ENC\\["))) |= "ci-dummy"' \
             bootstrap/talos.sops.yaml > /tmp/controlplane.yaml
           # <name>-values.sops.yaml も秘密の値だけ暗号化してある。平文の部分は本物を使う。
@@ -298,7 +310,7 @@ jobs:
       # 外から 443 は通り 10250 は通らない・LAN からは通る・Pod からノードの IP の Gateway に届く、を見る。
       # 後ろの段の talosctl(50000)・kubectl(6443)も LAN(SLIRP の 10.0.0.1)から通ることを見ている
       - name: ノードの防火壁(Cilium の Host Firewall)
-        timeout-minutes: 6
+        timeout-minutes: 10
         run: |
           set -euo pipefail
           fail() { echo "::error::$*"; exit 1; }
@@ -320,6 +332,69 @@ jobs:
           SW=$(code -k --resolve ac.doany.io:28443:127.0.0.1 https://ac.doany.io:28443/)
           echo "  外から Gateway: $SW"
           [ "$SW" = 200 ] || fail "外から 443 が通らない($SW)"
+
+          # 中継 VM からの 443(deploy/gateway/direct-service.yaml)。runner から wg0 で送る。
+          # 直接つなぐ名前だけの Gateway に流れ、ほかの名前は 404、LAN の 443 は変わらない。
+          # X-Forwarded-For の右端は送り元のまま(ノードの住所に変わると、denpa が家の中からと見なしてログイン無しで通す)
+          kubectl apply -f - <<'YAML'
+          apiVersion: v1
+          kind: Pod
+          metadata: {name: whoami, namespace: default, labels: {app: whoami}}
+          spec:
+            securityContext: {runAsNonRoot: true, runAsUser: 65532, seccompProfile: {type: RuntimeDefault}}
+            containers:
+              - name: whoami
+                image: mirror.gcr.io/traefik/whoami:v1.12.0
+                args: [--port=8080]
+                securityContext: {allowPrivilegeEscalation: false, capabilities: {drop: [ALL]}}
+          ---
+          apiVersion: v1
+          kind: Service
+          metadata: {name: whoami, namespace: default}
+          spec:
+            selector: {app: whoami}
+            ports: [{port: 80, targetPort: 8080}]
+          ---
+          apiVersion: gateway.networking.k8s.io/v1
+          kind: HTTPRoute
+          metadata: {name: whoami, namespace: default}
+          spec:
+            parentRefs:
+              - {name: doany, namespace: kube-system, sectionName: https}
+              - {name: doany-direct, namespace: kube-system, sectionName: https}
+            hostnames: [direct.doany.io]
+            rules: [{backendRefs: [{name: whoami, port: 80}]}]
+          YAML
+          kubectl wait --for=condition=Ready pod/whoami --timeout=2m
+          relay() { curl -sk --max-time 10 -H 'X-Forwarded-For: 10.0.0.5' --connect-to "::$1:443" https://direct.doany.io/ || true; }
+          xff() { tr -d '\r ' | sed -n 's/^X-Forwarded-For://p'; }
+          WANT='10.0.0.5,198.18.0.1 10.0.0.5,2001:2::1'
+          check() { # $1=見出し $2=ほかの名前の期待
+            for i in $(seq 24); do
+              X="$(relay 198.18.0.2 | xff) $(relay '[2001:2::2]' | xff)"
+              O="$(code -k --connect-to ::198.18.0.2:443 https://ac.doany.io/) $(code -k --connect-to '::[2001:2::2]:443' https://ac.doany.io/)"
+              L=$(code -k --resolve ac.doany.io:18443:127.0.0.1 https://ac.doany.io:18443/)
+              echo "  $1: X-Forwarded-For=[$X] ほかの名前=[$O] LAN=$L"
+              [ "$X|$O|$L" = "$WANT|$2|200" ] && return 0
+              sleep 5
+            done
+            relay 198.18.0.2
+            fail "$1: 期待は [$WANT] [$2] 200"
+          }
+          check '振り分ける前' '200 200'
+          kubectl apply -f deploy/gateway/direct-service.yaml
+          check '振り分けた後' '404 404'
+          relay 198.18.0.2 | grep -i '^X-Envoy' || true
+
+          # Cloudflare Tunnel の道: cloudflared(Pod)が渡した利用者の住所は残り、右に Pod の住所が足される
+          # (denpa-hub は右から Pod の網(10.42.0.0/16・fd42::/64)を飛ばして利用者を数える)
+          kubectl run tunnel-xff --image=mirror.gcr.io/curlimages/curl:8.17.0 --restart=Never --command -- \
+            curl -sk --max-time 10 -H 'X-Forwarded-For: 203.0.113.9' \
+            --connect-to ::cilium-gateway-doany.kube-system.svc.cluster.local:443 https://direct.doany.io/
+          kubectl wait --for=jsonpath='{.status.phase}'=Succeeded pod/tunnel-xff --timeout=2m || true
+          T=$(kubectl logs tunnel-xff | xff)
+          echo "  Pod から: X-Forwarded-For=[$T]"
+          [[ "$T" =~ ^203\.0\.113\.9,(10\.42\.[0-9.]+|fd42::[0-9a-f:]+)$ ]] || fail "Pod からの X-Forwarded-For が違う([$T])"
 
       # **Pod からノード自身の IP の Gateway に届くか。** Pod は fj.doany.io の AAAA(ノードの公開 IPv6)で Forgejo に来る
       # (deploy/forgejo/runner.yaml)。防火壁があると conntrack の invalid として捨てられ、TCP はつながるが応答が来なかった
