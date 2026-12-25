@@ -13,7 +13,7 @@
 - [ ] **メトリクスとアラート**(kube-prometheus-stack、[deploy/monitoring/](deploy/monitoring/application.yaml))。
   段階 1(2026-12-20): 入れて 1 週間、メモリと系列の数を測る。
   段階 2(2026-12-20): Alertmanager を Matrix の部屋 alerts(hookshot の `&slack`)へ。Watchdog で毎日の「無事」の 1 通。外からの監視は UptimeFlare(別)。
-  段階 3: cert-manager・VolSync・lvm-localpv の ServiceMonitor、自作のルール(VG の空き・PSI・OOMKilled・CronJob・VolSync の最終成功)、blackbox。
+  段階 3(不審な通信の急増と侵入の印のアラートは 2026-12-25 に済み): cert-manager・VolSync・lvm-localpv の ServiceMonitor、自作のルール(VG の空き・PSI・OOMKilled・CronJob・VolSync の最終成功)、blackbox。
   段階 4: ops の notify を消す
 - [ ] (いつか)小さいサーバ(Talos)に NetBird の入口を任せる。ノードが止まっていても外から AMT に届くようになる
 

@@ -10,6 +10,7 @@ export * from "./entra-twenty.ts";
 import "./entra-guests.ts";
 import "./notifications.ts";
 import "./dns.ts";
+export { tunnelId } from "./tunnel.ts";
 import "./netbird.ts";
 export { relayIPv4, relayIPv6, azureSubscriptionId } from "./azure.ts";
 

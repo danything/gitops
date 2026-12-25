@@ -69,7 +69,7 @@ data:
     # 4. Entra のログイン。name で探して、無ければ足し、あれば上書きする
     #    テナントの人は tid で組織 doa のチーム members(全リポジトリ読み取り)に入る。
     #    Forgejo はグループのクレームを 1 つしか取れないので、Entra のロール admin は使っていない。
-    #    サイトの管理者は Pod の中で作る(README「使い始め」)。
+    #    サイトの管理者の決め方は README「使い始め」。
     #    tid は ID トークンに入っていて、goth が RawData に載せる(providers/openidConnect の FetchUser)
     set -- \
       --name entra \
@@ -88,13 +88,13 @@ data:
     else
       gitea admin auth update-oauth --id "$id" "$@"
     fi
-    # 5. Runner を登録する(共有の秘密。runner.yaml)。同じ秘密なら同じ Runner を上書きするだけ。
+    # 5. Runner を組織 doa 専用で登録する(共有の秘密。runner.yaml)。同じ秘密なら同じ Runner を上書きするだけ(範囲も)。
     #    ラベルは Runner が繋いだときに申告して上書きするので、ここでは触らない(--keep-labels)。
     #    秘密が無い・形が違うときは飛ばす(Runner のために Forgejo を止めない)。
     #    出力の UUID は秘密の先頭 16 文字そのものなので捨てる
     s=/runner/runner-secret
     if [ -s "$s" ]; then
-      gitea forgejo-cli actions register --secret "$(cat "$s")" --name forgejo-runner --keep-labels >/dev/null ||
+      gitea forgejo-cli actions register --secret "$(cat "$s")" --scope doa --name forgejo-runner --keep-labels >/dev/null ||
         echo "Runner の登録に失敗した。Forgejo はこのまま上げる"
     else
       echo "Secret forgejo-runner に runner-secret が無いので Runner の登録は飛ばす"
@@ -259,14 +259,16 @@ data:
   FORGEJO__service__REQUIRE_SIGNIN_VIEW: "false"
   FORGEJO__service__DEFAULT_ALLOW_CREATE_ORGANIZATION: "false"
   FORGEJO__oauth2_client__ENABLE_AUTO_REGISTRATION: "true"
-  # Forgejo のユーザー名はメールの @ の前。同じメールのアカウントがあれば自動で紐づく
+  # Forgejo のユーザー名はメールの @ の前。今あるアカウントとの紐付けは手で行う(README「誰が何をできるか」)
   FORGEJO__oauth2_client__USERNAME: email
-  FORGEJO__oauth2_client__ACCOUNT_LINKING: auto
+  FORGEJO__oauth2_client__ACCOUNT_LINKING: disabled
   FORGEJO__actions__ENABLED: "true"
   # `uses: actions/checkout@v4` を GitHub から取る。GitHub のワークフローをそのまま動かすため
   FORGEJO__actions__DEFAULT_ACTIONS_URL: https://github.com
   FORGEJO__repository__DEFAULT_BRANCH: main
   FORGEJO__repository__DEFAULT_PRIVATE: private
+  # リポジトリを作れるのは管理者だけ(fork は別の設定で、できるまま)
+  FORGEJO__repository__MAX_CREATION_LIMIT: "0"
   # マージはスカッシュだけにする方針。組織単位で縛る設定は Forgejo に無いので、
   # 既定のマージ方法だけここで決め、許すマージ方法はリポジトリごとに API で絞る(README「マージはスカッシュ」)
   FORGEJO__repository_0X2E_pull_0X2D_request__DEFAULT_MERGE_STYLE: squash

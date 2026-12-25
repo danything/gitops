@@ -2,7 +2,7 @@
 # 形は forgejo/runner の examples/kubernetes/dind-docker.yaml に寄せてある。
 #
 # 登録は共有の秘密(16 進 40 文字)1 つで済ませる。管理画面での操作は要らない:
-#   - Forgejo 側: forgejo.yaml の init が `forgejo-cli actions register --secret` で登録する(何度走っても同じ Runner)
+#   - Forgejo 側: forgejo.yaml の init が `forgejo-cli actions register` で組織 doa 専用に登録する(何度走っても同じ Runner)
 #   - Runner 側: 下の start.sh が同じ秘密から uuid / token を出す。uuid は秘密の先頭 16 文字のバイト列を
 #     そのまま UUID にしたもの、token は秘密そのもの(Forgejo の models/actions/forgejo.go の RegisterRunner、
 #     runner の create-runner-file.go の uuidFromSecret と同じ。create-runner-file は v13 で非推奨)
