@@ -90,6 +90,40 @@ spec:
                       severity: warning
                     annotations:
                       summary: '{{ reReplaceAll ".*/" "" $labels.envoy_cluster_name }} の 5xx が続いている(10 分で {{ printf "%.0f" $value }} 件)'
+          # 侵入の印。しきい値は 2026-12-20〜25 の実測から。短い動きも通知に届くよう、窓の 10 分は鳴り続ける
+          intrusion:
+            groups:
+              - name: intrusion
+                rules:
+                  # ふだん 1 つしか動かないコンテナだけを見る(sonae は 2 つ)。DB や nginx など数が変わるものと、バックアップの restic は入れない
+                  - alert: UnexpectedProcess
+                    expr: |-
+                      max by (namespace, pod, container) (max_over_time(container_processes{container!~"|restic", namespace=~"ashi|auth|blog|cert-manager|corp|denpa-hub|ennichi|external-dns|generic-device-plugin|headlamp|lgtm|mado|mado-agent|monitoring|reloader|smtp-relay|sops-secrets-operator|tamasagashi|todoroku|volsync-system|yuzuriha"}[10m])) > 1
+                        or max by (namespace, pod, container) (max_over_time(container_processes{container=~"sonae|voicevox", namespace=~"sonae|sonae-public"}[10m])) > 2
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: '{{ $labels.namespace }}/{{ $labels.pod }} のコンテナ {{ $labels.container }} で、ふだん無いプロセスが動いた(今 {{ $value }} 個)。侵入されてコマンドを動かされたかもしれない'
+                  # 終わった操作は request_total、開いたままのシェルは longrunning_requests に出る。
+                  # 数は API サーバーが起動してから最初の操作で突然現れ、increase では数えられないので unless で拾う
+                  - alert: PodExec
+                    expr: |-
+                      sum by (subresource) (
+                        increase(apiserver_request_total{subresource=~"exec|attach|ephemeralcontainers", verb!="GET"}[10m]) > 0
+                        or (apiserver_request_total{subresource=~"exec|attach|ephemeralcontainers", verb!="GET"} unless apiserver_request_total{subresource=~"exec|attach|ephemeralcontainers", verb!="GET"} offset 10m)
+                        or max_over_time(apiserver_longrunning_requests{subresource=~"exec|attach"}[10m]) > 0
+                      )
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: 'だれかが kubectl でコンテナの中に入った({{ $labels.subresource }})。自分の操作でなければ侵入。どの Pod かは talosctl read /var/log/audit/kube/kube-apiserver.log で分かる'
+                  # denpa(録画の変換)と voicevox(読み上げの合成)は長く使うので外す。ほかの 30 分平均の最大は 1.7 コア
+                  - alert: UnexpectedCpuUsage
+                    expr: sum by (namespace, pod) (rate(container_cpu_usage_seconds_total{container!~"|voicevox", namespace!="denpa"}[30m])) > 3
+                    labels:
+                      severity: warning
+                    annotations:
+                      summary: '{{ $labels.namespace }}/{{ $labels.pod }} が CPU を使い続けている(30 分の平均で {{ printf "%.1f" $value }} コア)。採掘などに使われているかもしれない'
         grafana:
           enabled: false
         kubeEtcd:

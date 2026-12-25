@@ -78,6 +78,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`cert-manager/`](deploy/cert-manager/) | `ClusterIssuer`(Let's Encrypt、DNS-01)。cert-manager 本体と Cloudflare のトークンは `bootstrap/` |
 | [`argocd/`](deploy/argocd/) | Argo CD の公開経路(`ac.doany.io`)と OIDC の client secret。本体は `bootstrap/` |
 | [`adguardhome/`](deploy/adguardhome/) | AdGuard Home (DNS フィルタ) |
+| [`cloudflared/`](deploy/cloudflared/) | Cloudflare Tunnel のコネクタ。Cloudflare を通す名前の入口(トンネルは [pulumi/tunnel.ts](pulumi/tunnel.ts)) |
 | [`external-dns/`](deploy/external-dns/) | ExternalDNS。**Cloudflare を通すアプリの DNS を、アプリの HTTPRoute の注釈から作る**(gitops には書かない)。直接つなぐアプリはワイルドカードで引ける |
 | [`mta-sts/`](deploy/mta-sts/) | MTA-STS の方針ファイル(`mta-sts.doany.io`)。DANE・TLS-RPT と合わせて、doany.io 宛てのメールのサーバー間の TLS を守る |
 | [`matrix/`](deploy/matrix/) | Matrix のサーバー一式(`m.doany.io`。Web 版の Element は `e.doany.io`、スマホと PC は公式のアプリ)。Tuwunel + hookshot(通知の受け口)+ LiveKit(通話。`lk.doany.io`、hostPort 8443 をルーターで転送)。**使い始めは [deploy/matrix/README.md](deploy/matrix/README.md)** |
@@ -90,7 +91,7 @@ headlamp が 1 文字なのは、規則どおりだと head + lamp でも hubble
 | [`sops-secrets-operator/`](deploy/sops-secrets-operator/)・[`reloader/`](deploy/reloader/) | 秘密の配布(git の `SopsSecret` を復号して Secret に)と、Secret が変わったときの Pod の入れ替え |
 | [`trivy-operator/`](deploy/trivy-operator/) | Trivy Operator(動いているイメージの脆弱性と workload の設定ミスを VulnerabilityReport・ConfigAuditReport に書く) |
 | [`monitoring/`](deploy/monitoring/) | kube-prometheus-stack(Prometheus・Alertmanager。Grafana は無し、画面は `ps.doany.io`・`am.doany.io` で SSO の後ろ)。段階は ROADMAP の「メトリクスとアラート」 |
-| [`cluster/`](deploy/cluster/) | metrics-server(Talos に無い。`kubectl top` と各 UI の使用量表示) |
+| [`cluster/`](deploy/cluster/) | metrics-server(Talos に無い。`kubectl top` と各 UI の使用量表示)、`default` の ServiceAccount に API のトークンを付けない policy |
 | [`smtp-relay/`](deploy/smtp-relay/) | メールの中継。アプリの SMTP を受けて Microsoft 365 へ Graph で送る(Exchange Online の SMTP AUTH の Basic 認証の廃止に備えて)。**送る側の設定は [deploy/smtp-relay/README.md](deploy/smtp-relay/README.md)** |
 | [`renovate/`](deploy/renovate/) | Renovate(GitHub の danything・5ym と Forgejo の doa の全リポジトリの依存を上げる PR)。CronJob で 15 分おき。同じ namespace で Trivy と Opengrep が毎日全リポジトリの脆弱性・設定ミス・秘密の値・コードの脆弱性を調べ、リポジトリごとの issue に書く(公開リポジトリのコードの脆弱性と秘密の値は件数だけ)。**秘密の入れ方は [deploy/renovate/README.md](deploy/renovate/README.md)** |
 | [`headlamp/`](deploy/headlamp/) | Kubernetes の Web UI(`h.doany.io`)。認証は Entra、権限は `bootstrap/apiserver-rbac.yaml` |
