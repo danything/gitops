@@ -30,8 +30,8 @@ DNS は DHCP で AdGuard Home(`10.0.0.4`)を配る。固定の住所は AdGuard 
 
 ## 外からの転送
 
-**今は中継 VM の DNAT で受ける**([relay.md](relay.md)。ルーターには転送の設定が無い)。固定の回線に戻したら、ルーターの DMZ(か転送)をノード `10.0.0.4` に向ける。
-その場合、ノードで受けているものは全部外に出る。DMZ の向け先を変えると、下の全部と AdGuard の split-horizon が一斉に外れる(decisions.md「LoadBalancer をどう置き換えるか」)。
+**今は中継 VM の DNAT で受ける**([relay.md](relay.md)。ルーターには転送の設定が無い)。固定の回線に戻したら、ルーターの転送をノード `10.0.0.4` に向ける(外の 443 は 4443 へ。下の「作り直す・機種を替えるとき」)。
+向け先を変えると、下の全部と AdGuard の split-horizon が一斉に外れる(decisions.md「LoadBalancer をどう置き換えるか」)。
 
 ノードで受けているもの(hostPort。増やすと、それも外に出る):
 
@@ -58,7 +58,7 @@ Talos の防火壁(`NetworkDefaultActionConfig`)は使わない(Pod からノー
 
 **家の IP を持つのは `home.doany.io`(proxied ではない。cloudflare-ddns が書く)。** 直接つなぐ名前(ExternalDNS の CNAME・`ks`・`px`・`*.s`)は
 ここへ CNAME で向ける。apex と `*.doany.io` は Cloudflare を通す CNAME(pulumi/dns.ts)。apex から分けたのは、apex を
-別の入口に向け替えても直接つなぐ名前が家の IP を引けるようにするため(2026-12 に Cloudflare Tunnel を一時使った)。`h` は headlamp が使っているので `home`。
+別の入口に向け替えても直接つなぐ名前が家の IP を引けるようにするため。`h` は headlamp が使っているので `home`。
 
 apex の A / AAAA(cloudflare-ddns)から移す順番(2026-12)。cloudflare-ddns は外した名前のレコードを消さず、
 Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中で 1 回だけ手で消す。
@@ -72,11 +72,9 @@ Cloudflare は A / AAAA のある名前に CNAME を置けないので、途中�
 ## 受けの口が無い回線のとき(中継 VM)
 
 受けの口が無い回線(2026-12-17 からの楽天モバイルの CGNAT など)では、`home.doany.io` を Azure の中継 VM の公開 IP に向け、
-VM から WireGuard で家へ渡す([relay.md](relay.md))。apex と `*.doany.io` は Cloudflare を通したまま `home.doany.io` を指すので、
-Web も直接つなぐ名前も同じ VM の口から来る。固定の回線が来たら `home.doany.io` を家の IP(cloudflare-ddns)に戻すだけ。
+VM から WireGuard で家へ渡す([relay.md](relay.md))。Cloudflare を通す名前(apex と `*.doany.io`)は Cloudflare Tunnel で来るので、
+受けの口は要らない。固定の回線が来たら `home.doany.io` を家の IP(cloudflare-ddns)に戻すだけ。
 
-- 2026-12 には一時 Cloudflare Tunnel(cloudflared)で Web だけを受けていたが、直接つなぐ名前が受けられず、中継 VM に寄せてやめた
-  (relay.md「Web も VM で受ける」)
 - 無料プランの上限は Cloudflare を通す名前に効く(本文 100MB・応答 100 秒)
 - CGNAT の回線では cloudflare-ddns が IPv4 を書くと、CGNAT の共有のアドレス(か内側のアドレス)になり家に届かない。`ip4Provider: none` のままにする
 
@@ -136,9 +134,8 @@ AdGuard の `allowed_clients` で絞らないのは、DoT・DoH にも効いて�
 
 1. LAN を `10.0.0.0/24`、ルーターを `10.0.0.1` にする(上の「LAN」の割り当てに被らないこと)
 2. ルーターの DHCP は、AdGuard Home の DHCP が配れるのを確かめてから切る
-3. 受けの口がある回線なら `10.0.0.4` へ転送し(4 で外の 443 を分けるので、DMZ より転送を先に試す)、ヘアピン NAT を有効にする(下)
-4. Cloudflare を通らない接続を止める([relay.md](relay.md) の 9)
-5. 外から確かめる: `https://doany.io`、Element の通話、NetBird の接続
+3. 受けの口がある回線なら、上の表の「外から要る」ポートを `10.0.0.4` へ転送し(**外の 443 は 4443 へ**。DMZ だと 443 が届かない)、ヘアピン NAT を有効にする(下)
+4. 外から確かめる: `https://doany.io`、Element の通話、NetBird の接続
 
 ## ヘアピン NAT(NAT ループバック。受けの口がある回線のとき)
 
