@@ -129,7 +129,7 @@ kubectl get certificate -A                      # Gateway に証明書が付く
 ```
 
 policy([../deploy/cluster/default-service-account.yaml](../deploy/cluster/default-service-account.yaml))より先にできた `default` の ServiceAccount にも、トークンを付けない設定を入れる
-(動いている Pod には、次に作り直したときから効く):
+(動いている Pod には、次に作り直したときから効く)。失敗した namespace があっても残りは続くので、出力を見る:
 
 ```shell
 kubectl get ns -o name | cut -d/ -f2 | xargs -I{} kubectl -n {} patch sa default -p '{"automountServiceAccountToken":false}'
