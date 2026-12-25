@@ -363,6 +363,8 @@ Cloudflare で困らなかったので、**例外の側に印を付ける**形�
 止めずに切り替えるため、外すものの明示のレコードを先に作り、家の IP で引けるのを確かめてからワイルドカードを proxied にした(#500 → #501)。
 NetBird は管理画面だけ Cloudflare に分ける案もあったが、IdP・API・relay が同じ名前に同居していて得が無いので、丸ごと直接にした。
 
+**Cloudflare を通す名前は Cloudflare Tunnel、直接つなぐ名前は専用の Gateway だけで受ける**(2026-12-25、本人)。Cloudflare の迂回は入口で防ぎ、アプリに防ぐコードは書かない。理由は [relay.md](relay.md)。
+
 **DNS もアプリのリポジトリで持つ(疎結合)。** 中央の IaC(Pulumi・DNSControl・OctoDNS)に一覧を置くと、アプリを足すたびに 2 か所を直す。
 ExternalDNS は HTTPRoute の注釈だけで決まり、自分が作ったレコード(所有の印の TXT 付き)にしか触れないので、メールや DDNS の家の IP と同居できる。
 疎結合にできる候補(ExternalDNS・cloudflare-operator・Crossplane)のうち、DNS が主役で利用者が多いのが ExternalDNS。
