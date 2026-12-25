@@ -119,13 +119,20 @@ kubectl get gatewayclass   # cilium が Accepted(無いと Gateway が `Waiting 
 
 ## 5. Gateway・auth などが入るのを見る(ArgoCD)
 
-手ですることは無い。ArgoCD の `gitops` の Application([../bootstrap/argocd-repos.yaml](../bootstrap/argocd-repos.yaml) の ApplicationSet が作る)が `deploy/` の
+手ですることは最後の 1 つだけ。ArgoCD の `gitops` の Application([../bootstrap/argocd-repos.yaml](../bootstrap/argocd-repos.yaml) の ApplicationSet が作る)が `deploy/` の
 `ClusterIssuer`・Gateway・auth・sops-secrets-operator と各 namespace の `SopsSecret` を当てる。
 
 ```shell
 kubectl -n argocd get application gitops       # SopsSecret の CRD が来るまでは何度か落ちて retry で戻る
 kubectl get sopssecrets -A                      # STATUS が全部 Healthy(Secret ができた)
 kubectl get certificate -A                      # Gateway に証明書が付く
+```
+
+policy([../deploy/cluster/default-service-account.yaml](../deploy/cluster/default-service-account.yaml))より先にできた `default` の ServiceAccount にも、トークンを付けない設定を入れる
+(動いている Pod には、次に作り直したときから効く):
+
+```shell
+kubectl get ns -o name | cut -d/ -f2 | xargs -I{} kubectl -n {} patch sa default -p '{"automountServiceAccountToken":false}'
 ```
 
 Argo CD はこの間に `deploy/` の残りと各リポジトリの `deploy/` も同期しはじめる。**PVC の中身は 6 で埋まる**まで、
