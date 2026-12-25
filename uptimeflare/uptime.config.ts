@@ -11,7 +11,7 @@ const pageConfig: PageConfig = {
 }
 
 // HTTP の監視。Workers の fetch はリダイレクトを追うので、SSO (oauth2-proxy) の後ろは 302 を見られない。
-// oauth2-proxy の前に立つもの (a・ah・hl) は oauth2-proxy の /ping を見る (バックエンドまでは見ない)
+// oauth2-proxy の前に立つもの (ah・hl・ps・am) は oauth2-proxy の /ping を見る (バックエンドまでは見ない)
 const http = (id: string, name: string, target: string, responseKeyword?: string) => ({
   id,
   name,
@@ -35,7 +35,6 @@ const workerConfig: WorkerConfig = {
     http('blog', 'doany.io/blog/', 'https://doany.io/blog/'),
     http('mta-sts', 'MTA-STS', 'https://mta-sts.doany.io/.well-known/mta-sts.txt', 'STSv1'),
     // 入口と SSO
-    http('a', 'auth (a)', 'https://a.doany.io/ping', 'OK'),
     http('ah', 'AdGuard Home (ah)', 'https://ah.doany.io/ping', 'OK'),
     http('hl', 'Hubble (hl)', 'https://hl.doany.io/ping', 'OK'),
     http('ps', 'Prometheus (ps)', 'https://ps.doany.io/ping', 'OK'),
