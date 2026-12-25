@@ -9,12 +9,20 @@
 | アプリ | DNS | すること |
 | --- | --- | --- |
 | ほとんど(**Cloudflare を通す**) | `*.doany.io` のワイルドカード(proxied。`pulumi/dns.ts`) | 何もしない |
-| 遅延・通信量・Cloudflare が通さないもの(**直接つなぐ**) | ExternalDNS が作る proxied ではない CNAME(→ `home.doany.io`) | アプリのリポジトリの HTTPRoute に注釈を付ける |
+| 遅延・通信量・Cloudflare が通さないもの(**直接つなぐ**) | ExternalDNS が作る proxied ではない CNAME(→ `home.doany.io`) | アプリのリポジトリの HTTPRoute に注釈と入口(`doany-direct`)を書く |
 
 ```yaml
 metadata:
   annotations:
     external-dns.kubernetes.io/cloudflare-proxied: "false"
+spec:
+  parentRefs:
+    - name: doany # LAN と NetBird の端末
+      namespace: kube-system
+      sectionName: https
+    - name: doany-direct # 外から(deploy/gateway/gateway.yaml)
+      namespace: kube-system
+      sectionName: https
 ```
 
 **gitops 側には何も書かない。** アプリを足すのも消すのも、アプリのリポジトリの PR だけで済む(疎結合)。
