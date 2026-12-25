@@ -5,7 +5,7 @@
 # こちらは eBPF で判定するので起きない。
 #
 # **ホストを選ぶポリシーが 1 つでもあると、書いていない受信は全部止まる。** 外から通すのは docs/router.md の表のポート
-# (TCP 80・853・3129・4443・6443・8443、UDP 8443-8446・51820)だけ。クラスタの中と内側のアドレス(家の LAN・NetBird・
+# (TCP 80・443・853・3129・4443・6443・8443、UDP 8443-8446・51820)だけ。クラスタの中と内側のアドレス(家の LAN・NetBird・
 # リンクローカル)からは全部。Talos の API(50000)・kubelet(10250)・etcd などは外から届かなくなる。表にポートを足すときはここにも足す。
 # hostPort(8443-8446・3129・51820)は Cilium が Pod へ転送するので、ここではなく Pod のポリシーで決まる。
 # AdGuard Home(53・853・67・8081・8082)はノードの網(hostNetwork)なので、ここで決まる(53 番は world に開けない。末尾に DHCP と管理画面)。
@@ -33,11 +33,13 @@ spec:
         - ports:
             - port: "80"
               protocol: TCP
+            - port: "443"
+              protocol: TCP
             - port: "853"
               protocol: TCP
             - port: "3129"
               protocol: TCP
-            # 直接つなぐ名前だけの Gateway(../gateway/gateway.yaml の doany-direct)。外の 443 はここへ来る。443(全部の名前)は開けない
+            # 直接つなぐ名前だけの Gateway(../gateway/gateway.yaml の doany-direct)
             - port: "4443"
               protocol: TCP
             - port: "6443"
