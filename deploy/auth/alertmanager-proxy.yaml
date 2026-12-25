@@ -1,5 +1,5 @@
 # am.doany.io を SSO 付きで Alertmanager の画面へ中継する oauth2-proxy(Alertmanager は認証を持たず、Gateway に ext auth が無い)。
-# コールバックは自分で受ける(a.doany.io に投げると元のホストに戻れない)。Entra に登録済み(pulumi/entra.ts)。
+# コールバックは自分で受ける(ほかの名前に投げると元のホストに戻れない)。Entra に登録済み(pulumi/entra.ts)。
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -67,7 +67,7 @@ spec:
           value: 'true'
         - name: OAUTH2_PROXY_UPSTREAMS
           value: http://kube-prometheus-stack-alertmanager.monitoring.svc.cluster.local:9093
-        # a.doany.io 側と同じ。理由は deployment.yaml
+        # 理由は adguard-proxy.yaml
         - name: OAUTH2_PROXY_SESSION_STORE_TYPE
           value: cookie
         - name: OAUTH2_PROXY_SESSION_COOKIE_MINIMAL

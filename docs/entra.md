@@ -60,8 +60,8 @@ redis に戻すなら `SESSION_STORE_TYPE=redis` と `REDIS_CONNECTION_URL` を�
 効いたかは oauth2-proxy のログで見る。`groups:[admin]` ならロールで通り、`refresh_token:false` ならトークンが落ちている。
 
 ```shell
-kubectl logs -n auth deploy/auth --since=10m | grep AuthSuccess
+kubectl logs -n auth deploy/auth-adguard --since=10m | grep AuthSuccess
 ```
 
 **`OIDC_GROUPS_CLAIM` を generic な `oidc` プロバイダで使うと `groups` スコープを勝手に要求し、Entra に AADSTS650053 で断られる**
-(`deploy/auth/deployment.yaml` のコメント)。いまは `entra-id` プロバイダで `OAUTH2_PROXY_SCOPE` も明示している。
+(`deploy/auth/adguard-proxy.yaml` のコメント)。いまは `entra-id` プロバイダで `OAUTH2_PROXY_SCOPE` も明示している。
