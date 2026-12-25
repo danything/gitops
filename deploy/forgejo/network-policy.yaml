@@ -53,7 +53,7 @@ spec:
             - port: "443"
               protocol: TCP
 ---
-# webhook の先の Pod: m.doany.io/webhook と rv.doany.io/forgejo
+# webhook の先の Pod: m.doany.io/webhook・rv.doany.io/forgejo・ac.doany.io/api/webhook
 apiVersion: cilium.io/v2
 kind: CiliumNetworkPolicy
 metadata:
@@ -79,6 +79,14 @@ spec:
       toPorts:
         - ports:
             - port: "8082"
+              protocol: TCP
+    - toEndpoints:
+        - matchLabels:
+            k8s:io.kubernetes.pod.namespace: argocd
+            app.kubernetes.io/name: argocd-server
+      toPorts:
+        - ports:
+            - port: "8080"
               protocol: TCP
 ---
 # バックアップ(volsync.yaml の mover)は R2 だけ
