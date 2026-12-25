@@ -123,9 +123,10 @@ jobs:
           # (ダミーは fj.doany.io に置いたまま。ghcr.io に置くと kubelet の取得が 403 で落ちる。WireGuard は使い捨ての鍵で、
           # 中継 VM の代わりの runner(SLIRP の 10.0.0.1)へ張る)
           NODE_KEY=$(wg genkey) RELAY_KEY=$(wg genkey)
+          sudo tee /etc/wireguard/relay.key >/dev/null <<<"$RELAY_KEY"
           sudo ip link add wg0 mtu 1280 type wireguard
-          sudo wg set wg0 listen-port 51820 private-key /dev/stdin \
-            peer "$(wg pubkey <<<"$NODE_KEY")" allowed-ips 198.18.0.2/32,2001:2::2/128 <<<"$RELAY_KEY"
+          sudo wg set wg0 listen-port 51820 private-key /etc/wireguard/relay.key \
+            peer "$(wg pubkey <<<"$NODE_KEY")" allowed-ips 198.18.0.2/32,2001:2::2/128
           sudo sysctl -qw net.ipv6.conf.wg0.disable_ipv6=0
           sudo ip addr add 198.18.0.1/30 dev wg0
           sudo ip addr add 2001:2::1/64 dev wg0 nodad
