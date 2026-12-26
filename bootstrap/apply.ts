@@ -256,17 +256,14 @@ async function main(yes: boolean): Promise<void> {
     /^Kube(Inline|External)ManifestConfig$/.test(String(d.kind));
   const want = new Map<string, Obj[]>();
   for (const d of now.filter(isManifest)) {
-    let text = String(d.manifest ?? "");
-    if (d.url) {
-      let res: Response | null = null;
-      for (let i = 0; i < 3 && !res?.ok; i++)
-        res = await fetch(String(d.url), {
-          signal: AbortSignal.timeout(60_000),
-        }).catch(() => null);
-      if (!res?.ok)
-        throw new Stop(`${d.name} を取れなかった。回線を見て打ち直す`);
-      text = await res.text();
-    }
+    // raw.githubusercontent.com はたまに数十秒 503 を返すので、長めにやり直す
+    const text = d.url
+      ? await must(
+          `${d.name} の取得`,
+          ...["curl", "-fsSL", "--retry", "8", "--retry-all-errors"],
+          String(d.url),
+        )
+      : String(d.manifest);
     want.set(String(d.name), manifestDocs(text));
   }
   const left = async (): Promise<string[]> =>

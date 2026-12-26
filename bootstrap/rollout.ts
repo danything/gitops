@@ -38,7 +38,7 @@ export function diffStops(diff: string): string[] {
   const stops: string[] = [];
   for (const file of diff.split(/^diff --git /m).slice(1)) {
     const path = /^a\/(\S+) b\/\1\n/.exec(file)?.[1] ?? "";
-    // 版と、イメージの digest
+    // 版を書く行の、版とイメージの digest(ほかの行の住所などは版と見ない)
     const lines = (sign: string): string[] =>
       (
         file
@@ -48,11 +48,13 @@ export function diffStops(diff: string): string[] {
           .match(/^[-+].*$/gm) ?? []
       )
         .filter((l) => l[0] === sign)
+        .map((l) => l.slice(1))
         .map((l) =>
-          l
-            .slice(1)
-            .replace(/\bv?\d+(\.\d+)+(-[0-9a-z.]+)?\b/g, "<版>")
-            .replace(/sha256:[0-9a-f]{64}/g, "<digest>"),
+          /^\s*# version: |^ARG \w+_VERSION=|\b(image|tag): /.test(l)
+            ? l
+                .replace(/\bv?\d+(\.\d+)+(-[0-9a-z.]+)?\b/g, "<版>")
+                .replace(/sha256:[0-9a-f]{64}/g, "<digest>")
+            : l,
         );
     const [del, add] = [lines("-"), lines("+")];
     if (/^[-+].*(TALOSCTL|schematic)/im.test(file))

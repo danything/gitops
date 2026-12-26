@@ -35,6 +35,7 @@ describe("diffStops", () => {
       "版のほか",
       file("bootstrap/storage.yaml", "-image: a:v1.0.0", "+image: b:v1.0.1"),
     ],
+    ["住所", file("bootstrap/talos.sops.yaml", "-a: 10.0.0.4", "+a: 10.0.0.5")],
     [
       "行を足す",
       file("bootstrap/storage.yaml", "-a: 1.0.0", "+a: 1.0.1", "+b: 1"),
