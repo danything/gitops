@@ -28,6 +28,9 @@ misconfigurations:
       - deploy/matrix/livekit.yaml # WebRTC の UDP
       - deploy/netbird/routing-peer.yaml # WireGuard
     statement: ノードのポートで直接受ける(LoadBalancer を置かない。docs/decisions.md)
+  - id: KSV-0108
+    paths: [deploy/gateway/direct-service.yaml]
+    statement: 中継 VM の 443 を家で受ける口。宛先は自分のノードの wg0 のアドレスだけで、VM をやめるときに消す(docs/relay.md)
   - id: KSV-0118
     paths:
       - bootstrap/storage.yaml
