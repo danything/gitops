@@ -1,5 +1,5 @@
 #!/bin/sh
-# machine config を描いて、そのまま当てる(talos.md「当て方」)。引数は talosctl apply-config に渡す:
+# machine config を描いて、そのまま当てる。建て直しと --mode=try 用で、ふだんは rollout.ts(talos.md「当て方」)。引数は talosctl apply-config に渡す:
 #   tools/t --admin bootstrap/apply.sh --dry-run                     # 差分だけ見る
 #   tools/t --admin bootstrap/apply.sh --mode=try --timeout 10m      # 試しに当てる(確定は --mode=no-reboot で当て直す)
 #   tools/t --admin bootstrap/apply.sh --mode=no-reboot

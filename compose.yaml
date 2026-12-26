@@ -1,4 +1,6 @@
 # 手元の運用のコマンドをコンテナで動かす(tools/README.md)。直接ではなく tools/t.ps1 から使う(wslc-compose)
+# worktree から動かしても同じ名前にする(網を増やさない)
+name: gitops
 services:
   tools:
     build: tools
@@ -10,3 +12,4 @@ services:
       - HOME=/repo/.home
     volumes:
       - .:/repo
+      - ${GITOPS_HOME:-./.home}:/repo/.home

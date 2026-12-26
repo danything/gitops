@@ -10,7 +10,7 @@
 #
 # Talos・Kubernetes・Gateway API の版と schematic。chart の <name>-values.yaml と同じく、`# renovate:` の次の
 # `# version:` の行を Renovate が上げ、render.sh が読む(値にすると machine config に混ざるのでコメント)。
-# 適用は手で(ノード 1 台なので upgrade は全停止)。手順は talos.md「当て方」。
+# 当てるのは rollout.ts(Talos 本体だけは talosctl upgrade で、全停止)。手順は talos.md「当て方」。
 #
 # Talos。Factory のレジストリはタグ一覧を返さないので github-releases で追う。tools/Dockerfile の talosctl と同じ depName。
 # dvb-pt3 が v1.15.0-alpha.1 からなので alpha に乗っている(Renovate は次の alpha / beta も出す)。

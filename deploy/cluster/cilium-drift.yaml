@@ -1,5 +1,5 @@
 # cilium の値が git(bootstrap/cilium-values.yaml)とクラスタでズレていたら、Alertmanager 経由で Matrix の部屋 alerts に知らせる。
-# cilium は machine config の中なので、人が apply.sh → upgrade-k8s を流すまで届かない(../../bootstrap/talos.md「当て方」)。
+# cilium は machine config の中なので、人が rollout.ts を流すまで届かない(../../bootstrap/talos.md「当て方」)。
 #
 # - live の cilium-config はボリュームで読むので、API の権限は要らない(ボリュームは同じ namespace のものしか読めないので kube-system に置く)
 # - ズレも、比べられなかったときも、知らせたら成功で終わる。Alertmanager に送れなければ失敗にする(戻ってから KubeJobFailed が鳴る)

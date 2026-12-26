@@ -6,7 +6,7 @@ ArgoCD はここを見ない(例外は [argocd-repos.yaml](argocd-repos.yaml) �
 
 | | 何を | いつ |
 | --- | --- | --- |
-| **machine config**(このディレクトリ) | Talos の設定、Helm で入れるもの(cilium・cert-manager・argocd・lvm-localpv)、`apiserver-rbac.yaml`、`storage.yaml`、SOPS 済みの Secret 2 つ | `apply.sh` → `upgrade-k8s`([talos.md](talos.md)「当て方」) |
+| **machine config**(このディレクトリ) | Talos の設定、Helm で入れるもの(cilium・cert-manager・argocd・lvm-localpv)、`apiserver-rbac.yaml`、`storage.yaml`、SOPS 済みの Secret 2 つ | [rollout.ts](rollout.ts)([talos.md](talos.md)「当て方」) |
 | **ArgoCD**(`deploy/`) | 平文のマニフェスト(`ClusterIssuer`・Gateway・auth など)と SOPS 済みの `SopsSecret`。2026-10 まではここにあって、Application `bootstrap` が当てていた | main へのマージ(prune / selfHeal 付き) |
 
 ## ファイル
@@ -16,6 +16,7 @@ ArgoCD はここを見ない(例外は [argocd-repos.yaml](argocd-repos.yaml) �
 | ファイル | 中身 |
 | --- | --- |
 | [render.ts](render.ts) / [render.test.ts](render.test.ts) | machine config を組む。下のファイルを全部読む。`package.json` は型(`bun check`)のためだけ |
+| [rollout.ts](rollout.ts) / [apply.ts](apply.ts) / [apply.sh](apply.sh) | 当てる。ふだんは rollout.ts(手元の node で動き、コンテナの apply.ts を呼ぶ)。apply.sh は建て直しと `--mode=try` 用 |
 | [talos.md](talos.md) | Talos の組み立て・書き方・当て方 |
 | [talos.sops.yaml](talos.sops.yaml) | 手で書く machine config(`password` の値だけ SOPS)。先頭のコメントに Talos・Kubernetes・Gateway API の版と schematic |
 | [talos-secrets.sops.yaml](talos-secrets.sops.yaml) | クラスタの CA 一式(丸ごと SOPS) |
@@ -82,7 +83,7 @@ Namespace は chart が描かないので、`render.ts` が kube-system 以外�
 **クラスタの土台。** CNI・kube-proxy の代替・Gateway API を全部これが担う。
 決定の経緯は [../docs/decisions.md](../docs/decisions.md)「ルーティングの選定」。
 
-[cilium-values.yaml](cilium-values.yaml) を直したら **`apply.sh` → `upgrade-k8s`**
+[cilium-values.yaml](cilium-values.yaml) を直したら **`rollout.ts` で当てる**
 ([talos.md](talos.md)「当て方」)。`helm upgrade` は使わない。値はここが正本で、machine config は
 `render.ts` がここから描く派生物(二度書かない。decisions.md「machine config と Cilium の chart をどう連動させるか」)。
 **どの設定が何のために要るかは [cilium-values.yaml](cilium-values.yaml) のコメントにある**(ここには写さない)。
@@ -143,7 +144,7 @@ Headlamp が利用者本人の id_token を API サーバへ転送する。ア�
 ＋ CRD とノードぶんの `readonly-extra`)。**振り分けは CEL で、割り当ては Entra 側で完結する。**
 認証設定([talos.sops.yaml](talos.sops.yaml))も [apiserver-rbac.yaml](apiserver-rbac.yaml) も machine config に載せ、
 **ArgoCD には当てさせない**(ArgoCD も CI も要らずに効く層なので、締め出されたときに直せる)。
-変えたら `render.ts` → `apply-config`(RBAC は inlineManifest なので `upgrade-k8s` まで)。
+変えたら `rollout.ts` で当てる。
 
 ### アプリ側の書き方
 
