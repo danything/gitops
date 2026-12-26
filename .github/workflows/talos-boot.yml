@@ -109,11 +109,11 @@ jobs:
           cache-from: type=gha,scope=gitops-tools
           cache-to: type=gha,scope=gitops-tools,mode=max
 
-      - name: render.ts の型・リント・書式・試験
+      - name: bootstrap/*.ts の型・リント・書式・試験
         run: >-
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp/tools-home -v "$PWD:/repo" -v /tmp:/tmp -w /repo/bootstrap
-          gitops-tools:ci sh -euc 'bun install --frozen-lockfile; bun check; bun lint render.ts render.test.ts;
-          bun fmt --check render.ts render.test.ts package.json; bun test'
+          gitops-tools:ci sh -euc 'bun install --frozen-lockfile; bun check; bun lint *.ts;
+          bun fmt --check *.ts package.json; bun test'
 
       - name: machine config を生成する
         run: |
@@ -562,6 +562,38 @@ jobs:
           kubectl -n kube-system rollout status ds/lvm-thinpool --timeout=3m
           kubectl -n kube-system logs ds/lvm-thinpool -c pool
           echo "  再起動のあとも t-src・t-dst が上がった"
+
+      - name: 動いているノードに apply.ts で当て直す
+        timeout-minutes: 15
+        run: |
+          set -euo pipefail
+          fail() { echo "::error::$*"; exit 1; }
+          cat >> /tmp/vm/controlplane.yaml <<'EOF'
+          ---
+          apiVersion: v1alpha1
+          kind: KubeInlineManifestConfig
+          name: ci-rollout
+          manifest: |
+            apiVersion: v1
+            kind: ConfigMap
+            metadata:
+              name: ci-rollout
+              namespace: default
+            data:
+              a: hello
+          EOF
+          cp "$(readlink -f /tmp/vm)/controlplane.yaml" /tmp/rollout.yaml
+          apply() {
+            docker run --rm --network host --user "$(id -u):$(id -g)" -e HOME=/tmp/tools-home -e TALOSCONFIG -e KUBECONFIG \
+              -e GITOPS_EP=127.0.0.1 -e CONFIG=/tmp/rollout.yaml -v "$PWD:/repo" -v /tmp:/tmp -w /repo gitops-tools:ci \
+              bootstrap/apply.ts "$@" 2>&1 | tee /tmp/rollout.log
+          }
+          apply
+          grep -q '変わる文書: KubeInlineManifestConfig/ci-rollout$' /tmp/rollout.log || fail "計画が違う"
+          ! kubectl get cm ci-rollout >/dev/null 2>&1 || fail "計画だけなのに当たった"
+          apply --yes
+          [ "$(kubectl get cm ci-rollout -o jsonpath='{.data.a}')" = hello ] || fail "ConfigMap が当たっていない"
+          ! grep -q ci-dummy /tmp/rollout.log || fail "秘密の値が出た"
 
       - name: 失敗したときの様子
         if: failure()

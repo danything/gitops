@@ -116,7 +116,7 @@ Talos には helm-controller が無く、inlineManifests は Helm を実行で�
 ([bootstrap/render.ts](../bootstrap/render.ts))ので、Cilium の値がリポジトリに二度書かれない。Renovate は
 `bootstrap/cilium-values.yaml` の先頭の `# version:` を見ていて、machine config は毎回そこから描き直されるだけ。
 
-**`helm upgrade` は使わない。** 更新経路は「`cilium-values.yaml` を直す → 描き直す → `upgrade-k8s`」。古い machine config のまま
+**`helm upgrade` は使わない。** 更新経路は「`cilium-values.yaml` を直す → [rollout.ts](../bootstrap/rollout.ts)」。古い machine config のまま
 `upgrade-k8s` を流すと走っている Cilium が巻き戻る([../bootstrap/talos.md](../bootstrap/talos.md)「当て方」)。
 流し忘れは [CronJob cilium-drift](../deploy/cluster/cilium-drift.yaml) が毎日 live と突き合わせる
 (2026-12 までは GitHub Actions が `ks.doany.io:6443` を読みに来ていた。中継 VM は 6443 を外に出さないので、クラスタの中で比べる)。
@@ -423,7 +423,7 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
 | kubelet(`bootstrap/talos.sops.yaml` の `KubeletConfig` と `WorkloadResourceConfig`) | 既定 | ホストに 2GiB を予約、evictionHard 500Mi、evictionSoft 1.5Gi(1 分) | OOM コントローラより先に kubelet が順番を決めて追い出す |
 
 - **bootstrap/ の分(Argo CD・cert-manager・Cilium・OpenEBS LVM・kubelet)は Argo CD では当たらない。** machine config なので
-  `bootstrap/apply.sh --mode=no-reboot` → `talosctl upgrade-k8s`(kubelet の分は apply-config だけで当たる。[../bootstrap/talos.md](../bootstrap/talos.md)「当て方」)
+  `bootstrap/rollout.ts` で当てる([../bootstrap/talos.md](../bootstrap/talos.md)「当て方」)
 - **evictionHard は書いたものだけになる**(書かなかった nodefs などの既定は 0 になる)ので、既定の値も書き写した。
   追い出しの猶予は `evictionMaxPodGracePeriod: 60`(denpa は 6 時間待つので、そのままでは空かない)
 - **まだ BestEffort のもの**: adguardhome・auth の oauth2-proxy・netbird・trivy-operator・

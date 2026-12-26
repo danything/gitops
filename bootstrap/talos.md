@@ -12,13 +12,13 @@ SSH もシェルも無く gRPC API だけなので、**障害時は「直さず�
 | 層 | 変えたもの | やること | 停止 |
 | --- | --- | --- | --- |
 | イメージ | `talos.sops.yaml` の先頭の Talos の `# version:` か `# schematic:`(拡張・カーネル引数) | `talosctl upgrade`(下の「Talos 本体」) | **再起動** |
-| machine config | `talos.sops.yaml` の本文と、`bootstrap/` の残りの全部(`*-values(.sops).yaml`・`apiserver-rbac.yaml`・`storage.yaml`) | `bootstrap/apply.sh` → `talosctl upgrade-k8s --to <今の版>`(下の「machine config と inlineManifests」) | 場合による |
-| | `talos.sops.yaml` の先頭の Kubernetes の `# version:` | `bootstrap/apply.sh` → `talosctl upgrade-k8s --to <新しい版>` | 無し |
+| machine config | `talos.sops.yaml` の本文と、`bootstrap/` の残りの全部(`*-values(.sops).yaml`・`apiserver-rbac.yaml`・`storage.yaml`) | [rollout.ts](rollout.ts)(下の「machine config と Kubernetes」) | 場合による |
+| | `talos.sops.yaml` の先頭の Kubernetes の `# version:` | 同じ | 無し |
 | Kubernetes | ワークロード | Argo CD(`deploy/`・各リポジトリの `deploy/`) | — |
 
-**版と schematic の正は [talos.sops.yaml](talos.sops.yaml) の先頭のコメント。** Renovate がそこを見て PR を作る。**適用は自動化しない**
-(1 ノードではマージが即停止になる。Talos API は mTLS だけで OIDC を受けないので、CI に `os:admin` の証明書を置くことになる)。
-**検出は自動、適用は手動。** talhelper は使わない。
+**版と schematic の正は [talos.sops.yaml](talos.sops.yaml) の先頭のコメント。** Renovate がそこを見て PR を作る。**当てるのは手元の 1 コマンド**
+(Talos API は mTLS だけで OIDC を受けないので、CI やクラスタの中から当てるには `os:admin` の証明書を置くことになる)。
+**検出は自動、当てる・確かめる・マージするは rollout.ts。** talhelper は使わない。
 
 ## 組み立て
 
@@ -26,8 +26,8 @@ SSH もシェルも無く gRPC API だけなので、**障害時は「直さず�
 (Cilium・cert-manager・argocd・lvm-localpv は `<name>-values(.sops).yaml` から、StorageClass と thin プールは [storage.yaml](storage.yaml) から)と
 1 か所で組む。**値をどこにも二度書かない**のが目的。CI([talos-boot](../.github/workflows/talos-boot.yml))も同じ `render.ts` を使う。
 
-**描いたものは秘密を平文で含むので、手元に置かない。** [apply.sh](apply.sh) がコンテナの `/dev/shm` に描いて当て、終わったら消す。
-引数は `talosctl apply-config` に渡る(`--dry-run` で差分だけ見られる。何も変えていなければ差分は出ない。描くたびに変わる値は潰してある)。
+**描いたものは秘密を平文で含むので、手元に置かない。** [apply.ts](apply.ts)(rollout.ts が呼ぶ)と [apply.sh](apply.sh) がコンテナの `/dev/shm` に描いて当て、終わったら消す。
+apply.sh は建て直しと `--mode=try` 用で、引数は `talosctl apply-config` に渡る。`--dry-run` は差分の中身を出すので人に見せない。
 描いたものはコミットしない([../docs/decisions.md](../docs/decisions.md)「machine config と Cilium の chart をどう連動させるか」)。
 
 **Talos の秘密は 2 か所、どちらも SOPS でコミット済み。** [talos-secrets.sops.yaml](talos-secrets.sops.yaml) はクラスタの CA 一式で丸ごと、
@@ -72,23 +72,37 @@ gitops の中で今あるのは netbird・adguardhome・matrix・3proxy・cloudf
 
 ## 当て方
 
-### machine config と inlineManifests
+### machine config と Kubernetes
 
 **Cilium・OpenEBS LVM・`apiserver-rbac.yaml`・ArgoCD・cert-manager と SOPS 済みの Secret 2 つは machine config の中にいる**ので、
-直しただけでは何も起きない。`apply-config` は起動時にしか inlineManifests を読まず、**`upgrade-k8s`(同じ版でも)が SSA とインベントリで更新も削除もする**:
+直しただけでは何も起きない。リポジトリの一番上で:
 
 ```shell
-tools/t --admin bootstrap/apply.sh --dry-run          # 差分を見る
-tools/t --admin bootstrap/apply.sh --mode=no-reboot   # 再起動が要るなら当てずに止まる
-tools/t --admin talosctl get manifests -o yaml | grep -c '<新しくなるはずの版(例: cilium:v1.20.4)>'   # 反映を待つ
-tools/t --admin talosctl upgrade-k8s --to <talos.sops.yaml の先頭の kubernetes の版> --endpoint https://10.0.0.4:6443
+node bootstrap/rollout.ts                # 今の main の計画(変わるものの名前だけ。何も変えない)
+node bootstrap/rollout.ts --yes          # 当てて確かめる
+node bootstrap/rollout.ts <PR 番号>       # Renovate の PR の計画
+node bootstrap/rollout.ts <PR 番号> --yes # 当てて確かめて、通ったら squash merge
 ```
 
-- **`upgrade-k8s` には `--to` と `--endpoint` を付ける。** `--to` を省くと talosctl の既定の版に上がり、`--endpoint` を省くと gen config の古い endpoint に行くことがある
-- **`apply-config` の直後に流さない。** `talosctl get manifests` に新しい版が出る前に流すと、古いマニフェストで「変更なし」で終わる
-- **`upgrade-k8s` の前には必ず `apply.sh`。** 古い machine config のまま流すと、走っている Cilium が巻き戻る
+- 順番は、`apply-config` → ノードのマニフェストが描いたものと同じになるのを待つ → `upgrade-k8s`(同じ版でも。SSA とインベントリで更新も削除もする)→ 確認
+- **一時の worktree で当てる。** コードは main のもので、PR からは `bootstrap/*.yaml` の版だけを読む。作業中のチェックアウトには触らない
+- **止まるもの**: ネットワークの変更(下)、再起動しないと効かないかもしれない変更(下)、Kubernetes のマイナーの 2 つ飛ばし。
+  PR はほかに、Renovate の bot のものでない・CI が通っていない・main より遅れている・版のほかも変わる・Talos 本体の版が変わる
+- claude-review に「要確認」があると止まる。読んでよければ `--reviewed` を付ける
+- 途中で失敗したら、原因を直して打ち直す(何度流してもよい)。PR はマージされずに残るので、やめるなら番号なしの `--yes` で main の設定に戻す。
+  Kubernetes のマイナーは戻せない
 - `argocd-redis-secret-init`(argocd)や `cert-manager-startupapicheck` の Job で時間切れ・`field is immutable` になったら、
-  その Job を消して流し直す(終わると 60 秒で消えるので、待っている間に消えて後ろの Deployment まで当たらないことがある)
+  その Job を消して打ち直す(終わると 60 秒で消えるので、待っている間に消えて後ろの Deployment まで当たらないことがある)
+
+### 再起動が要るもの
+
+**Talos は、再起動しないと効かない変更も黙って受け取る**(カーネルモジュールを外す・引数を変える、ボリュームの暗号の鍵など)。
+rollout.ts は、動いたまま効くと分かっているもの(`apply.ts` の `LIVE`)のほかは止まる。Talos の文書で確かめてから当て、要れば再起動する:
+
+```shell
+tools/t --admin bootstrap/apply.sh --mode=no-reboot
+tools/t --admin talosctl reboot      # 要るときだけ。全停止
+```
 
 ### ネットワークを変えたとき
 
@@ -98,6 +112,7 @@ tools/t --admin talosctl upgrade-k8s --to <talos.sops.yaml の先頭の kubernet
 tools/t --admin bootstrap/apply.sh --mode=try --timeout 10m
 # 時間内に確かめる(talosctl get links・kubectl get nodes・外からの Web・DoT・NetBird)→ 確定
 tools/t --admin bootstrap/apply.sh --mode=no-reboot
+# ほかの変更も残っていれば、続けて rollout.ts
 ```
 
 - 10.0.0.4 に届かなくなったら、作業用 PC をノードの eno1 に直につなぐ(../docs/move-2026-12.md「届かないとき」)

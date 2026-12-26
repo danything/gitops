@@ -30,7 +30,7 @@ tools/t.ps1        # 引数なしならシェルに入る
 ## 仕組み
 
 - [../compose.yaml](../compose.yaml) の `tools` を `wslc-compose run` で動かす(`winget` で入る wslc-compose)。リポジトリは `/repo` に置く
-- **ログインと鍵はリポジトリの `.home/` に置く**(コンテナの中の `HOME`。`.gitignore` 済み)。手元のホームは汚さない。
+- **ログインと鍵はリポジトリの `.home/` に置く**(git の worktree から動かしたときは元のチェックアウトのもの。コンテナの中の `HOME`。`.gitignore` 済み)。手元のホームは汚さない。
   cf のログイン(`.config/cloudflare`)、sops の age 鍵(`.config/sops/age/keys.txt`)、
   pulumi(`.pulumi`)がここに入る。
   クラスタの資格情報はここにも置かない(下の「クラスタの資格情報」)。

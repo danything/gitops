@@ -12,8 +12,10 @@ $ErrorActionPreference = 'Stop'
 $root = Split-Path $PSScriptRoot
 $image = 'gitops-tools:latest'
 
-# ログインと鍵の置き場 (コンテナの中の HOME)。git には入らない。自分だけが読める権限にする (chmod 700 相当)
-$home_ = Join-Path $root '.home'
+# ログインと鍵の置き場 (コンテナの中の HOME)。git には入らない。worktree で動かすときも元のチェックアウトのものを使う (compose.yaml)。自分だけが読める権限にする (chmod 700 相当)
+$git = git -C $root rev-parse --path-format=absolute --git-common-dir
+$home_ = Join-Path $(if ($LASTEXITCODE -eq 0) { Split-Path $git } else { $root }) '.home'
+$env:GITOPS_HOME = $home_
 if (-not (Test-Path $home_)) {
     New-Item -ItemType Directory $home_ | Out-Null
     icacls $home_ /inheritance:r /grant:r "${env:USERNAME}:(OI)(CI)F" | Out-Null
