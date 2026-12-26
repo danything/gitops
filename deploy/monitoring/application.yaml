@@ -41,7 +41,7 @@ spec:
             # 手元の tools/t の証明書は 1 日で切れる(tools/creds.sh)ので、使うたびに 24 時間未満の証明書として鳴る。
             # クラスタの証明書は Talos が回す
             KubeClientCertificateExpiration: true
-            # initContainer を順に回す長い Job(denpa の asr-bench など)が、進んでいても 1 時間で鳴る。
+            # initContainer を順に回す長い Job が、進んでいても 1 時間で鳴る。
             # 止まった Pod は KubePodNotReady(15 分)、Job は KubeJobNotCompleted(12 時間)が拾う
             KubeContainerWaiting: true
             # info は送らないので、画面に出るだけの 2 つを消す
