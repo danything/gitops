@@ -76,6 +76,43 @@ hubble:
       resources:
         requests: {cpu: 10m, memory: 32Mi}
         limits: {memory: 128Mi}
+  # 規則が止めた通信(type 5 = policy verdict)の数。アラート PolicyDropSurge が使う(../deploy/monitoring/application.yaml)。
+  # アドレスは外のものが際限なく増えるので入れない。ポートは、止めた通信については数値に出す設定が無い。どちらも下の記録で見る
+  metrics:
+    dynamic:
+      enabled: true
+      config:
+        content:
+          - name: policy
+            contextOptions:
+              - {name: sourceContext, values: [workload, namespace, reserved-identity]}
+              - {name: destinationContext, values: [workload, namespace, reserved-identity]}
+            includeFilters:
+              - verdict: [DROPPED]
+                event_type: [{type: 5}]
+            # 外の Web サーバーからノード(identity 1 = host)への ACK は数えない。こちらから張って終わった接続の返事が遅れて届いたもの。
+            # 接続を始める SYN には ACK が付かないので、入ろうとする通信は残る
+            excludeFilters:
+              - tcp_flags: [{ACK: true}]
+                source_port: ["443"]
+                destination_identity: [1]
+  # 上の数値で数えないものも含めた 1 件ずつの記録(アドレス・ポート・TCP のフラグ)。cilium-agent のログに出す
+  export:
+    static:
+      enabled: true
+      filePath: stdout
+      allowList:
+        - '{"verdict":["DROPPED"],"event_type":[{"type":5}]}'
+      fieldMask:
+        - time
+        - traffic_direction
+        - IP.source
+        - IP.destination
+        - source.namespace
+        - source.pod_name
+        - destination.namespace
+        - destination.pod_name
+        - l4
   # 証明書はクラスタ内の CronJob が作る。既定の `helm` は描くたびに作り直し、machine config に秘密鍵が載る。
   tls:
     auto:

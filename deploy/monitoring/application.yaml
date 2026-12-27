@@ -54,15 +54,29 @@ spec:
             groups:
               - name: traffic
                 rules:
-                  # host-firewall とアプリの NetworkPolicy の両方(数値からは分けられない)。INGRESS は受信、EGRESS は送信
+                  # 規則が止めた通信の 10 分の数。相手の系列は最初の 1 回で突然現れ、increase はその値を数えないので足す
+                  - record: policy_drop:packets:10m
+                    expr: |-
+                      sum by (direction, source, destination) (
+                        (increase(hubble_policy_verdicts_total[10m]) or 0 * last_over_time(hubble_policy_verdicts_total[10m]))
+                        + (min_over_time(hubble_policy_verdicts_total[10m]) unless hubble_policy_verdicts_total offset 10m
+                          or 0 * last_over_time(hubble_policy_verdicts_total[10m]))
+                      )
+                  # host-firewall とアプリの NetworkPolicy の両方。ingress は受信、egress は送信。
+                  # 終わった接続の返事は数えない(bootstrap/cilium-values.yaml の hubble.metrics)
                   - alert: PolicyDropSurge
                     expr: |-
-                      sum by (direction) (increase(cilium_drop_count_total{reason=~"Policy denied.*"}[10m]))
-                        > clamp_min(5 / 144 * sum by (direction) (increase(cilium_drop_count_total{reason=~"Policy denied.*"}[1d])), 1000)
+                      sum by (direction) (policy_drop:packets:10m)
+                        > clamp_min(5 / 144 * sum by (direction) (increase(hubble_policy_verdicts_total[1d])), 1000)
                     labels:
                       severity: warning
                     annotations:
-                      summary: '防火壁が止めた通信が急に増えた({{ $labels.direction }}、10 分で {{ printf "%.0f" $value }} パケット)。相手は hl.doany.io で見る'
+                      summary: |-
+                        {{- $q := printf "policy_drop:packets:10m{direction=%q}" $labels.direction -}}
+                        防火壁が止めた通信が急に増えた({{ $labels.direction }}、10 分で {{ printf "%.0f" $value }} パケット)。[推移](https://ps.doany.io{{ graphLink $q }}&g0.range_input=1d)。アドレス・ポート・TCP のフラグは [cilium のログ](https://h.doany.io/c/main/daemonsets/kube-system/cilium) の `"l4"` の行。多い順(送り元 → 宛先):
+                        {{- range query (printf "sort_desc(topk(5, %s > 0))" $q) }}
+                          - {{ .Labels.source }} → {{ .Labels.destination }}: {{ printf "%.0f" .Value }}
+                        {{- end }}
                   # どのアプリにも当たらないホスト名への 404 も入る
                   - alert: Gateway4xxSurge
                     expr: |-
@@ -207,7 +221,8 @@ spec:
                 memory: 64Mi
         prometheus:
           # cilium の chart の serviceMonitor は使わない。machine config に載るので、まっさらなクラスタでは CRD より先に当たって失敗する。
-          # Envoy は 1 回に 1.3 万行を返すので、ルールで使うものだけ残す(200 系列ほど)
+          # Envoy は 1 回に 1.3 万行を返すので、ルールで使うものだけ残す(200 系列ほど)。
+          # cilium_drop_count_total は、理由を問わず止めた数の全体。ルールでは使わず、見比べる用
           additionalPodMonitors:
             cilium:
               namespaceSelector:
@@ -219,8 +234,10 @@ spec:
                 - port: prometheus
                   metricRelabelings: &keep
                     - sourceLabels: [__name__]
-                      regex: cilium_drop_count_total|envoy_http_downstream_rq_xx|envoy_cluster_upstream_rq
+                      regex: cilium_drop_count_total|hubble_policy_verdicts_total|envoy_http_downstream_rq_xx|envoy_cluster_upstream_rq
                       action: keep
+                - port: hubble-metrics
+                  metricRelabelings: *keep
                 - port: envoy-metrics
                   metricRelabelings: *keep
           prometheusSpec:
