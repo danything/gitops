@@ -198,12 +198,14 @@ export function apiServerLeft(
 }
 
 /** `upgrade-k8s --dry-run` の出力から、当たっていないものの名前。終わると消える Job はいつも出るので除く */
-export const unsynced = (out: string): string[] =>
-  [
-    ...out.matchAll(
-      /^ < (?:created|configured|Pruned) (?!Job\/)([\w.:/-]+)$/gm,
-    ),
-  ].map((m) => m[1]!);
+export function unsynced(out: string): string[] {
+  const all = [...out.matchAll(/^ < (\w+) ([A-Z]\w+\/[\w.:/-]+)$/gm)];
+  if (!all.length)
+    throw new Stop("upgrade-k8s --dry-run の出力を読めない(形が変わった?)");
+  return all
+    .filter((m) => m[1] !== "unchanged" && !m[2]!.startsWith("Job/"))
+    .map((m) => m[2]!);
+}
 
 async function run(
   cmd: string[],
@@ -362,7 +364,6 @@ async function main(yes: boolean): Promise<void> {
     ...["talosctl", "apply-config", "--mode=no-reboot", "-f", file],
   );
   console.log("ok: machine config を当てた");
-  const applied = Date.now();
   await until("ノードのマニフェストが描いたものと同じ", left);
 
   const get = async <T>(...args: string[]): Promise<T[]> => {
@@ -380,8 +381,7 @@ async function main(yes: boolean): Promise<void> {
     "API サーバが新しい設定で動いている",
     async () => {
       const now = await apiServer();
-      // 描き直しは一瞬。30 秒で変わらなければ、Pod に効かない変更だったと見る
-      if (touched && now === before && Date.now() - applied < seconds * 100)
+      if (touched && now === before)
         return ["Talos が Pod をまだ描き直していない"];
       return apiServerLeft(
         JSON.parse(now),

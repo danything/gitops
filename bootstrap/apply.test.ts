@@ -141,6 +141,8 @@ test("unsynced: 名前だけ。差分の中身と Job は出さない", () => {
       " < unchanged Secret/a/b\n < Pruned ClusterRole/x\n < created Job/a/j\n < configured Deployment/a/d\n-  configured: secret\n",
     ),
   ).toEqual(["ClusterRole/x", "Deployment/a/d"]);
+  expect(unsynced(" < unchanged Secret/a/b\n")).toEqual([]);
+  expect(() => unsynced("updating manifests\n")).toThrow("読めない");
 });
 
 // 偽の talosctl・kubectl で通しに流す
@@ -166,8 +168,8 @@ manifest: |
     args?: string[];
     stuck?: boolean;
     k8sError?: string;
-    /** 認証の設定も変え、API サーバの Pod が 古い → つながらない → 新しい と進む。old なら古いまま */
-    auth?: "new" | "old";
+    /** 認証の設定も変え、API サーバの Pod が 古い → つながらない → 新しい と進む。old なら古いまま、unrendered なら描き直されない */
+    auth?: "new" | "old" | "unrendered";
     /** 前回 upgrade-k8s の前で止まったあと */
     rerun?: boolean;
   }) {
@@ -243,7 +245,7 @@ case "$*" in
 "get manifests"*)
   if [ -e applied ] && [ -e polled ] && [ -z "${opts.stuck ? 1 : ""}" ]; then cat m-new; else cat m-old; fi
   [ ! -e applied ] || touch polled ;;
-"get staticpod"*) if [ -e applied ] && [ -n "${opts.auth ?? ""}" ]; then echo '{"v":"2"}'; else echo '{"v":"1"}'; fi ;;
+"get staticpod"*) if [ -e applied ] && [ -n "${opts.auth && opts.auth !== "unrendered" ? 1 : ""}" ]; then echo '{"v":"2"}'; else echo '{"v":"1"}'; fi ;;
 "get extensions"*) echo '{}' ;;
 version*) printf 'Client:\\n\\tTag: v0\\nServer:\\n\\tTag: v0\\n' ;;
 "apply-config --dry-run"*) echo 'No changes.' >&2 ;;
@@ -336,11 +338,16 @@ esac
   });
 
   test("API サーバが古いままなら upgrade-k8s を流さずに 2 で終わる", () => {
-    const r = run({ auth: "old" });
-    expect(r.code).toBe(2);
-    expect(r.out).toContain("まだ古い Pod");
-    expect(after(r.log)).not.toContain(upgrade);
-  });
+    for (const [auth, text] of [
+      ["old", "まだ古い Pod"],
+      ["unrendered", "まだ描き直していない"],
+    ] as const) {
+      const r = run({ auth });
+      expect(r.code).toBe(2);
+      expect(r.out).toContain(text);
+      expect(after(r.log)).not.toContain(upgrade);
+    }
+  }, 15_000);
 
   test("差分が無くても upgrade-k8s まで流す", () => {
     const r = run({ rerun: true });
