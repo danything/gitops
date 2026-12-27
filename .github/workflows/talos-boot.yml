@@ -568,6 +568,8 @@ jobs:
         run: |
           set -euo pipefail
           fail() { echo "::error::$*"; exit 1; }
+          # API サーバの Pod が入れ替わる変更も混ぜて、待ってから upgrade-k8s に進むことを見る
+          yq -i '(select(.kind == "KubeAuthenticationConfig") | .configuration.jwt[0].issuer.audiences[0]) = "ci-rollout"' /tmp/vm/controlplane.yaml
           cat >> /tmp/vm/controlplane.yaml <<'EOF'
           ---
           apiVersion: v1alpha1
@@ -589,7 +591,7 @@ jobs:
               bootstrap/apply.ts "$@" 2>&1 | tee /tmp/rollout.log
           }
           apply
-          grep -q '変わる文書: KubeInlineManifestConfig/ci-rollout$' /tmp/rollout.log || fail "計画が違う"
+          grep -q '変わる文書: KubeAuthenticationConfig、KubeInlineManifestConfig/ci-rollout$' /tmp/rollout.log || fail "計画が違う"
           ! kubectl get cm ci-rollout >/dev/null 2>&1 || fail "計画だけなのに当たった"
           apply --yes
           [ "$(kubectl get cm ci-rollout -o jsonpath='{.data.a}')" = hello ] || fail "ConfigMap が当たっていない"

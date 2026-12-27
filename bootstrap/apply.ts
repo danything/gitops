@@ -14,6 +14,10 @@ type Workload = {
   spec: { replicas?: number };
   status?: Record<string, number>;
 };
+type Pod = {
+  metadata: { annotations?: Record<string, string> };
+  status: { conditions?: { type: string; status: string }[] };
+};
 type Node = {
   metadata: { name: string };
   status: {
@@ -171,6 +175,38 @@ export function notReady(items: Workload[]): string[] {
     .map((o) => `${o.kind}/${o.metadata.name}`);
 }
 
+/**
+ * API サーバが Talos の描いた今の設定で動いているか。`want` は StaticPod の注釈で、設定・証明書を変えると版が進む。
+ * 古い Pod も止まるまでは Ready なので、Ready だけでは見分けられない
+ */
+export function apiServerLeft(
+  want: Record<string, string>,
+  pods: Pod[],
+): string[] {
+  if (!pods.length) return ["つながらない。入れ替えの途中"];
+  if (
+    pods.some((p) =>
+      Object.entries(want).some(([k, v]) => p.metadata.annotations?.[k] !== v),
+    )
+  )
+    return ["まだ古い Pod"];
+  return pods.every((p) =>
+    p.status.conditions?.some((c) => c.type === "Ready" && c.status === "True"),
+  )
+    ? []
+    : ["新しい Pod が Ready でない"];
+}
+
+/** `upgrade-k8s --dry-run` の出力から、当たっていないものの名前。終わると消える Job はいつも出るので除く */
+export function unsynced(out: string): string[] {
+  const all = [...out.matchAll(/^ < (\w+) ([A-Z]\w+\/[\w.:/-]+)$/gm)];
+  if (!all.length)
+    throw new Stop("upgrade-k8s --dry-run の出力を読めない(形が変わった?)");
+  return all
+    .filter((m) => m[1] !== "unchanged" && !m[2]!.startsWith("Job/"))
+    .map((m) => m[2]!);
+}
+
 async function run(
   cmd: string[],
   env: Record<string, string> = {},
@@ -219,15 +255,14 @@ async function main(yes: boolean): Promise<void> {
   const until = async (
     what: string,
     left: () => Promise<string[]>,
+    limit = seconds,
   ): Promise<void> => {
-    const end = Date.now() + seconds * 1000;
+    const end = Date.now() + limit * 1000;
     for (;;) {
       const l = await left();
       if (!l.length) return console.log(`ok: ${what}`);
       if (Date.now() > end)
-        throw new Stop(
-          `${what}: ${seconds} 秒待っても揃わない(${l.join("、")})`,
-        );
+        throw new Stop(`${what}: ${limit} 秒待っても揃わない(${l.join("、")})`);
       await Bun.sleep(Math.min(5000, seconds * 100));
     }
   };
@@ -279,6 +314,24 @@ async function main(yes: boolean): Promise<void> {
   console.log(`Kubernetes: ${from} → ${to}`);
   console.log(`machine config で変わる文書: ${list(names)}`);
   console.log(`ノードに届いていないマニフェスト: ${list(await left())}`);
+  // 前回 upgrade-k8s の前で止まっていると、上の 2 つは「なし」でもここに残る。出力は差分の中身を含むので名前だけ
+  const upgrade = [
+    "talosctl",
+    "upgrade-k8s",
+    "--to",
+    to,
+    "--endpoint",
+    endpoint,
+  ];
+  const dryRun = await run([
+    ...upgrade,
+    "--dry-run",
+    "--pre-pull-images=false",
+  ]);
+  if (dryRun.code !== 0) throw new Stop("upgrade-k8s --dry-run に失敗した");
+  console.log(
+    `クラスタに当たっていないもの: ${list(unsynced(dryRun.out + dryRun.err))}`,
+  );
 
   const running = /Server:[\s\S]*?Tag:\s*(\S+)/.exec(
     await must("Talos の版の読み取り", "talosctl", "version"),
@@ -296,6 +349,14 @@ async function main(yes: boolean): Promise<void> {
   if (stops.length) throw new Stop(stops.join("\n"));
   if (!yes) return console.log("計画だけ。何も変えていない");
 
+  const apiServer = (): Promise<string> =>
+    must(
+      "StaticPod の読み取り",
+      ...["talosctl", "get", "staticpod", "kube-apiserver"],
+      ...["-o", "jsonpath={.spec.metadata.annotations}"],
+    );
+  const before = await apiServer();
+
   // 当てる
   exitCode = 2;
   await must(
@@ -304,10 +365,42 @@ async function main(yes: boolean): Promise<void> {
   );
   console.log("ok: machine config を当てた");
   await until("ノードのマニフェストが描いたものと同じ", left);
-  const up = Bun.spawn(
-    ["talosctl", "upgrade-k8s", "--to", to, "--endpoint", endpoint],
-    { stdin: "ignore", stdout: "pipe", stderr: "pipe" },
+
+  const get = async <T>(...args: string[]): Promise<T[]> => {
+    const r = await run([
+      ...["kubectl", "get", "--request-timeout=10s", ...args, "-o", "json"],
+    ]);
+    return r.code === 0 ? JSON.parse(r.out).items : [];
+  };
+  // API サーバの設定が変わると Pod が入れ替わり、その間 6443 は落ちる。kubelet は古い Pod の片付けの前に
+  // PVC を 1 つずつ API に聞いて時間切れを待つので、PVC の数だけ延びる(2026-12-27 は 6 分)
+  const touched = names.some((n) =>
+    /^Kube(APIServer|Auth|Admission|AuditPolicy)/.test(n),
   );
+  await until(
+    "API サーバが新しい設定で動いている",
+    async () => {
+      const now = await apiServer();
+      if (touched && now === before)
+        return ["Talos が Pod をまだ描き直していない"];
+      return apiServerLeft(
+        JSON.parse(now),
+        await get<Pod>(
+          "pods",
+          "-n",
+          "kube-system",
+          "-l",
+          "k8s-app=kube-apiserver",
+        ),
+      );
+    },
+    seconds * 3,
+  );
+  const up = Bun.spawn(upgrade, {
+    stdin: "ignore",
+    stdout: "pipe",
+    stderr: "pipe",
+  });
   let log = "";
   const show = async (s: ReadableStream<Uint8Array>): Promise<void> => {
     const dec = new TextDecoder();
@@ -331,10 +424,6 @@ async function main(yes: boolean): Promise<void> {
   console.log("ok: upgrade-k8s");
 
   // 確認。API サーバが入れ替わった直後の失敗は、待ちの中でやり直す
-  const get = async <T>(...args: string[]): Promise<T[]> => {
-    const r = await run(["kubectl", "get", ...args, "-o", "json"]);
-    return r.code === 0 ? JSON.parse(r.out).items : [];
-  };
   await until(`ノードが Ready で ${to}`, async () => {
     const nodes = await get<Node>("nodes");
     if (!nodes.length) return ["API"];

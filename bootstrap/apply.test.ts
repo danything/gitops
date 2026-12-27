@@ -3,6 +3,7 @@ import { chmodSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import {
+  apiServerLeft,
   changed,
   gate,
   hide,
@@ -10,6 +11,7 @@ import {
   notReady,
   same,
   secretsOf,
+  unsynced,
 } from "./apply.ts";
 import { renovateVersion } from "./render.ts";
 
@@ -121,6 +123,28 @@ test("notReady: 古い世代と、足りないもの", () => {
   ).toEqual(["Deployment/x", "DaemonSet/x"]);
 });
 
+test("apiServerLeft: 古い Pod は Ready でも待つ", () => {
+  const pod = (v: string, status: string) => ({
+    metadata: { annotations: { v, other: "x" } },
+    status: { conditions: [{ type: "Ready", status }] },
+  });
+  const left = (...p: ReturnType<typeof pod>[]) => apiServerLeft({ v: "2" }, p);
+  expect(left(pod("2", "True"))).toEqual([]);
+  expect(left(pod("1", "True"))).toEqual(["まだ古い Pod"]);
+  expect(left(pod("2", "False"))).toEqual(["新しい Pod が Ready でない"]);
+  expect(left()).toEqual(["つながらない。入れ替えの途中"]);
+});
+
+test("unsynced: 名前だけ。差分の中身と Job は出さない", () => {
+  expect(
+    unsynced(
+      " < unchanged Secret/a/b\n < Pruned ClusterRole/x\n < created Job/a/j\n < configured Deployment/a/d\n-  configured: secret\n",
+    ),
+  ).toEqual(["ClusterRole/x", "Deployment/a/d"]);
+  expect(unsynced(" < unchanged Secret/a/b\n")).toEqual([]);
+  expect(() => unsynced("updating manifests\n")).toThrow("読めない");
+});
+
 // 偽の talosctl・kubectl で通しに流す
 describe("apply.ts", () => {
   const src = readFileSync(join(import.meta.dir, "talos.sops.yaml"), "utf8");
@@ -140,22 +164,44 @@ manifest: |
 `;
   const json = (o: unknown): string => JSON.stringify(o, null, 2);
 
-  function run(opts: { args?: string[]; stuck?: boolean; k8sError?: string }) {
+  function run(opts: {
+    args?: string[];
+    stuck?: boolean;
+    k8sError?: string;
+    /** 認証の設定も変え、API サーバの Pod が 古い → つながらない → 新しい と進む。old なら古いまま、unrendered なら描き直されない */
+    auth?: "new" | "old" | "unrendered";
+    /** 前回 upgrade-k8s の前で止まったあと */
+    rerun?: boolean;
+  }) {
     const d = mkdtempSync(join(tmpdir(), "apply-"));
     const w = (name: string, text: string): string => {
       writeFileSync(join(d, name), text);
       return join(d, name);
     };
-    w("old.yaml", config("old"));
-    w("new.yaml", config("new"));
+    const auth = (v: number): string =>
+      opts.auth ? `---\nkind: KubeAuthenticationConfig\nv: ${v}\n` : "";
+    w("old.yaml", opts.rerun ? config("new") : config("old") + auth(1));
+    w("new.yaml", config("new") + auth(2));
     const manifest = (image: string): string =>
       json({
         metadata: { id: "99-x" },
         spec: [{ kind: "Secret", stringData: { a: secret }, image }],
       });
-    w("m-old", manifest("old"));
+    w("m-old", manifest(opts.rerun ? "new" : "old"));
     w("m-new", manifest("new"));
     w("k8s-error", opts.k8sError ?? "");
+    for (const v of ["1", "2"])
+      w(
+        `pod-${v}`,
+        json({
+          items: [
+            {
+              metadata: { annotations: { v } },
+              status: { conditions: [{ type: "Ready", status: "True" }] },
+            },
+          ],
+        }),
+      );
     w("version", json({ serverVersion: { gitVersion: k8s } }));
     w(
       "nodes",
@@ -199,10 +245,12 @@ case "$*" in
 "get manifests"*)
   if [ -e applied ] && [ -e polled ] && [ -z "${opts.stuck ? 1 : ""}" ]; then cat m-new; else cat m-old; fi
   [ ! -e applied ] || touch polled ;;
+"get staticpod"*) if [ -e applied ] && [ -n "${opts.auth && opts.auth !== "unrendered" ? 1 : ""}" ]; then echo '{"v":"2"}'; else echo '{"v":"1"}'; fi ;;
 "get extensions"*) echo '{}' ;;
 version*) printf 'Client:\\n\\tTag: v0\\nServer:\\n\\tTag: v0\\n' ;;
 "apply-config --dry-run"*) echo 'No changes.' >&2 ;;
 apply-config*) touch applied ;;
+upgrade-k8s*--dry-run*) printf ' < Pruned ClusterRole/left\n-  a: ${secret}\n' ;;
 upgrade-k8s*) cat k8s-error; [ ! -s k8s-error ] ;;
 esac
 `,
@@ -213,7 +261,15 @@ esac
 cd ${d}
 case "$*" in
 version*) cat version ;;
-"get nodes"*) cat nodes ;;
+*kube-apiserver*)
+  echo x >> polls; n=$(wc -l < polls)
+  case "${opts.auth ?? ""}$((n))" in
+  new2) echo pods-down >> log; exit 1 ;;
+  new1|old*) echo pods-old >> log; cat pod-1 ;;
+  new*) echo pods-new >> log; cat pod-2 ;;
+  *) cat pod-1 ;;
+  esac ;;
+*nodes*) cat nodes ;;
 *) cat workloads ;;
 esac
 `,
@@ -244,32 +300,67 @@ esac
     expect(r.out).toContain("変わる文書: KubeInlineManifestConfig/x");
     expect(r.out).toContain("別に talosctl upgrade が要る");
     expect(r.code).toBe(0);
-    expect(r.log).not.toMatch(/^(apply-config|upgrade-k8s)/m);
+    expect(r.out).toContain("当たっていないもの: ClusterRole/left");
+    expect(r.log).not.toMatch(/^(apply-config|upgrade-k8s(?!.* --dry-run))/m);
   });
+
+  const upgrade = `upgrade-k8s --to ${k8s} --endpoint https://10.0.0.4:6443`;
+  /** 当て始めてからのコマンド */
+  const after = (log: string): string[] =>
+    log
+      .slice(log.indexOf("apply-config"))
+      .replace(/ -[fo] .*/g, "")
+      .trim()
+      .split("\n");
 
   test("--yes は反映を待ってから、版と endpoint を付けて upgrade-k8s", () => {
     const r = run({});
     expect(r.code).toBe(0);
-    expect(
-      r.log
-        .replace(/ -f .*/g, "")
-        .split("\n")
-        .slice(4),
-    ).toEqual([
+    expect(after(r.log)).toEqual([
       "apply-config --mode=no-reboot",
-      "get manifests -o json",
-      "get manifests -o json",
-      `upgrade-k8s --to ${k8s} --endpoint https://10.0.0.4:6443`,
+      "get manifests",
+      "get manifests",
+      "get staticpod kube-apiserver",
+      upgrade,
       "apply-config --dry-run --mode=no-reboot",
-      "",
     ]);
+  });
+
+  test("API サーバの設定を変えたら、新しい Pod になるまで待つ", () => {
+    const r = run({ auth: "new" });
+    expect(r.code).toBe(0);
+    expect(after(r.log).filter((l) => /^(pods|upgrade)/.test(l))).toEqual([
+      "pods-old",
+      "pods-down",
+      "pods-new",
+      upgrade,
+    ]);
+  });
+
+  test("API サーバが古いままなら upgrade-k8s を流さずに 2 で終わる", () => {
+    for (const [auth, text] of [
+      ["old", "まだ古い Pod"],
+      ["unrendered", "まだ描き直していない"],
+    ] as const) {
+      const r = run({ auth });
+      expect(r.code).toBe(2);
+      expect(r.out).toContain(text);
+      expect(after(r.log)).not.toContain(upgrade);
+    }
+  }, 15_000);
+
+  test("差分が無くても upgrade-k8s まで流す", () => {
+    const r = run({ rerun: true });
+    expect(r.out).toContain("変わる文書: なし");
+    expect(r.code).toBe(0);
+    expect(after(r.log)).toContain(upgrade);
   });
 
   test("反映されなければ upgrade-k8s を流さずに 2 で終わる", () => {
     const r = run({ stuck: true });
     expect(r.code).toBe(2);
     expect(r.out).toContain("揃わない(x)");
-    expect(r.log).not.toContain("upgrade-k8s");
+    expect(after(r.log)).not.toContain(upgrade);
   });
 
   test("upgrade-k8s の失敗は値を伏せて、immutable は案内する", () => {

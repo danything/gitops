@@ -84,12 +84,13 @@ node bootstrap/rollout.ts <PR 番号>       # Renovate の PR の計画
 node bootstrap/rollout.ts <PR 番号> --yes # 当てて確かめて、通ったら squash merge
 ```
 
-- 順番は、`apply-config` → ノードのマニフェストが描いたものと同じになるのを待つ → `upgrade-k8s`(同じ版でも。SSA とインベントリで更新も削除もする)→ 確認
+- 順番は、`apply-config` → ノードのマニフェストが描いたものと同じになるのを待つ → API サーバの Pod が新しい設定で Ready になるのを待つ → `upgrade-k8s`(同じ版でも。SSA とインベントリで更新も削除もする)→ 確認
 - **一時の worktree で当てる。** コードは main のもので、PR からは `bootstrap/*.yaml` の版だけを読む。作業中のチェックアウトには触らない
 - **止まるもの**: ネットワークの変更(下)、再起動しないと効かないかもしれない変更(下)、Kubernetes のマイナーの 2 つ飛ばし。
   PR はほかに、Renovate の bot のものでない・CI が通っていない・main より遅れている・版のほかも変わる・Talos 本体の版が変わる
 - claude-review に「要確認」があると止まる。読んでよければ `--reviewed` を付ける
-- 途中で失敗したら、原因を直して打ち直す(何度流してもよい)。PR はマージされずに残るので、やめるなら番号なしの `--yes` で main の設定に戻す。
+- **API サーバの設定を変えると、6443 が数分落ちる**(2026-12-27 は 6 分。kubelet が古い Pod を片付ける前に、PVC を 1 つずつ API に聞いて時間切れを待つ)
+- 途中で失敗したら、原因を直して打ち直す(何度流してもよい。`upgrade-k8s` が残っていれば、計画の「クラスタに当たっていないもの」に出る)。PR はマージされずに残るので、やめるなら番号なしの `--yes` で main の設定に戻す。
   Kubernetes のマイナーは戻せない
 - `argocd-redis-secret-init`(argocd)や `cert-manager-startupapicheck` の Job で時間切れ・`field is immutable` になったら、
   その Job を消して打ち直す(終わると 60 秒で消えるので、待っている間に消えて後ろの Deployment まで当たらないことがある)
