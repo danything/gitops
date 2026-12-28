@@ -16,11 +16,6 @@ on:
   schedule:
     - cron: "0 4 * * 1"
   workflow_dispatch:
-    inputs:
-      report:
-        description: 鍵の期限を、遠いものも含めて全部投稿する (expiry の動作確認用)
-        type: boolean
-        default: false
 
 permissions:
   contents: read
@@ -111,7 +106,8 @@ jobs:
           pulumi-version-file: pulumi/.pulumi-version
           always-include-summary: true
 
-  # 鍵の期限。PR ではログだけ。鍵は自分の期限しか読めないので preview 用と apply 用を別々に見る
+  # 鍵の期限。近ければ落ちる(PR では落とさない)。毎週の実行が落ちたら deploy/cluster/pulumi-weekly.yaml が Matrix に知らせる。
+  # 鍵は自分の期限しか読めないので preview 用と apply 用を別々に見る
   # (apply 用は main だけ)。
   expiry:
     if: github.event_name != 'push'
@@ -129,9 +125,6 @@ jobs:
       NB_PAT: ${{ matrix.key == 'apply' && secrets.NB_PAT || secrets.PREVIEW_NB_PAT }}
       CF_TOKEN: ${{ matrix.key == 'apply' && secrets.CLOUDFLARE_API_TOKEN || secrets.PREVIEW_CLOUDFLARE_API_TOKEN }}
       CF_ACCOUNT: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-      WEBHOOK: ${{ secrets.MATRIX_SERVER_WEBHOOK_URL }}
-      DRY_RUN: ${{ github.event_name == 'pull_request' }}
-      REPORT_ALL: ${{ inputs.report == true }}
       WARN_DAYS: "30"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
@@ -145,12 +138,8 @@ jobs:
         with:
           bun-version-file: pulumi/.bun-version
       # 依存は無い (fetch と az だけ) ので bun install しない
-      - run: bun test expiry.test.ts && bun expiry.ts
+      - run: bun test expiry.test.ts
         working-directory: pulumi
-      # 確かめられなかったことも知らせる(鍵が切れて 401 など)
-      - if: failure() && github.event_name != 'pull_request'
-        env:
-          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
-        run: |
-          jq -n --arg text ":warning: 鍵の期限を確かめられなかった ($KEY 用)。鍵が切れているかもしれない: $RUN_URL" '{text: $text}' |
-            curl -fsS -X POST -H "Content-Type: application/json" --data-binary @- "$WEBHOOK"
+      - run: bun expiry.ts
+        working-directory: pulumi
+        continue-on-error: ${{ github.event_name == 'pull_request' }}

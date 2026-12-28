@@ -1,9 +1,10 @@
-// 鍵の期限を API から読み、WARN_DAYS 日を切ったか切れていたら Matrix に知らせる (pulumi.yml の expiry)。
+// 鍵の期限を API から読み、WARN_DAYS 日を切ったか切れていたら落ちる (pulumi.yml の expiry)。
+// 毎週の実行が落ちたことは deploy/cluster/pulumi-weekly.yaml が Matrix に知らせる。
 // 鍵は自分の期限だけを読む (KEY=preview|apply): NetBird のトークン、Cloudflare の API トークン、
 // Entra のテナントの全シークレットと証明書 (preview だけ。az login 済みであること)。
-//   cd pulumi && KEY=preview NB_PAT=… CF_TOKEN=… CF_ACCOUNT=… DRY_RUN=true WARN_DAYS=30 bun expiry.ts
+//   cd pulumi && KEY=preview NB_PAT=… CF_TOKEN=… CF_ACCOUNT=… WARN_DAYS=30 bun expiry.ts
 //
-// env: KEY NB_PAT CF_TOKEN CF_ACCOUNT WEBHOOK DRY_RUN REPORT_ALL WARN_DAYS
+// env: KEY NB_PAT CF_TOKEN CF_ACCOUNT WARN_DAYS
 
 import { $ } from "bun";
 
@@ -15,9 +16,8 @@ export interface Deps {
   graphToken: () => Promise<string>;
   /** 今 (ミリ秒) */
   now: number;
-  /** 標準出力と標準エラー */
+  /** 標準出力 */
   out: (line: string) => void;
-  err: (line: string) => void;
 }
 
 export interface Item {
@@ -46,25 +46,6 @@ export function sortItems(items: Item[]): Item[] {
     (a, b) =>
       a.days - b.days || (line(a) < line(b) ? -1 : line(a) > line(b) ? 1 : 0),
   );
-}
-
-/** 投稿する文面。知らせるものが無ければ undefined */
-export function message(items: Item[], env: Env): string | undefined {
-  const all = env.REPORT_ALL === "true";
-  const warn = Number(env.WARN_DAYS);
-  if (!all && !Number.isFinite(warn))
-    throw new Error(`WARN_DAYS が数でない: ${env.WARN_DAYS}`);
-  const due = all ? items : items.filter((i) => i.days <= warn);
-  if (!due.length) return undefined;
-  const lines = due
-    .map(
-      (i) =>
-        `- **${i.name}**: ${i.date} (${i.days < 0 ? "切れている" : `あと ${i.days} 日`})`,
-    )
-    .join("\n");
-  return all
-    ? `:key: 鍵の期限 (${env.KEY} 用、全部)\n\n${lines}`
-    : `:key: 鍵の期限 (${env.KEY} 用、${env.WARN_DAYS} 日以内)\n\n${lines}\n\n作り直して差し替える。手順は gitops の pulumi/README.md`;
 }
 
 async function getJson(
@@ -167,34 +148,22 @@ export async function collect(env: Env, deps: Deps): Promise<Item[]> {
   return items;
 }
 
+/** 全部をログに出し、WARN_DAYS 日以内のものがあれば落ちる */
 export async function expiry(env: Env, deps: Deps): Promise<void> {
+  const warn = Number(env.WARN_DAYS);
+  if (!Number.isFinite(warn))
+    throw new Error(`WARN_DAYS が数でない: ${env.WARN_DAYS}`);
   const items = sortItems(await collect(env, deps));
-  for (const i of items) deps.err(line(i));
-  const text = message(items, env);
-  if (!text) {
-    deps.out("期限が近いものは無い");
-    return;
-  }
-  if (env.DRY_RUN === "true") {
-    deps.out("--- 投稿する内容 (PR なので投稿しない)");
-    deps.out(text);
-    return;
-  }
-  const res = await deps.fetch(env.WEBHOOK!, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ text }),
-  });
-  if (!res.ok)
+  for (const i of items) deps.out(line(i));
+  const due = items.filter((i) => i.days <= warn);
+  if (due.length)
     throw new Error(
-      `Matrix に投稿できなかった: ${res.status} ${res.statusText}`,
+      `鍵の期限が ${warn} 日以内か、切れている。作り直して差し替える (手順は pulumi/README.md):\n${due.map(line).join("\n")}`,
     );
 }
 
 if (import.meta.main) {
   const need = ["KEY", "NB_PAT", "CF_TOKEN", "CF_ACCOUNT", "WARN_DAYS"];
-  // 投稿するときだけ
-  if (process.env.DRY_RUN !== "true") need.push("WEBHOOK");
   for (const k of need) if (!process.env[k]) throw new Error(`${k} が要る`);
   await expiry(process.env, {
     fetch,
@@ -209,6 +178,5 @@ if (import.meta.main) {
     },
     now: Date.now(),
     out: (l) => console.log(l),
-    err: (l) => console.error(l),
   });
 }
