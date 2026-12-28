@@ -8,7 +8,7 @@
 
 | 場所 | 動かすもの |
 | --- | --- |
-| HGW | ひかり電話、Wi-Fi、IPv6。IPv4 と DHCP は止める |
+| HGW | ひかり電話、Wi-Fi、IPv6。OpenWrt を置いたら、IPv4 と DHCP は止める |
 | ルーター PC の Talos | VM を動かす |
 | Talos の VM | OpenWrt。IPv4 の経路・NAT・ファイアウォール・DHCP・最低限の DNS の転送だけ |
 | k8s | [koukan](https://github.com/danything/koukan)(HGW の内線になる)、AdGuard Home、監視。PC は今のクラスタのワーカーにする |
@@ -72,7 +72,7 @@ PC が壊れたら、HGW の IPv4 と DHCP を入れ直せばネットは戻る�
 - **固定 IP のつなぎ方:** トンネルの相手の IPv6 アドレスなどは開通の書類で確かめる。IPv6 アドレスが変わったときに知らせる仕組み(アップデートサーバー)が要るかも見る
 - **HGW の設定:** 「IPv4 の一時停止」が HGW の再起動のあとも残るか確かめる
 - **1 つのネットワークで動くか:** 記事はどれも OpenWrt などの下に LAN を分けている。NIC 1 つでトンネルと LAN を兼ねる形は、自分で確かめる
-- **外からの転送:** HGW の IPv6 のファイアウォールを通ってトンネルに届くか確かめる
+- **外からの転送:** トンネルの通信(IPv6 の上の IPIP、プロトコル 4)が HGW の IPv6 のファイアウォールに止められないか、外から始まる通信も届くか確かめる
 - **IPv6 の DNS:** HGW が自分を DNS として配ると、AdGuard Home を通らない。配る DNS を変えられるか確かめる
 - **切断:** 10Gbps の回線で約 8 時間ごとに 10 秒ほど切れる報告がある([openwrt#13454](https://github.com/openwrt/openwrt/issues/13454)。open)。DHCPv6 でアドレスの範囲をもらう形の話で、HGW の下では当たらない見込み。24 時間以上つないで確かめる
 - **速さ:** Talos 1.15 は NIC を VM に丸ごと渡せない(1.16 の予定)。仮想 NIC と IPIP トンネルでどこまで出るか測る
@@ -81,7 +81,7 @@ PC が壊れたら、HGW の IPv4 と DHCP を入れ直せばネットは戻る�
 
 ## 順番
 
-1. HGW だけで始める。固定 IP と Wi-Fi は HGW にもある。固定 IP のままポートの転送が使えるかを確かめる。DHCP は AdGuard Home のままにし、HGW の DHCP は切る。**これで足りるなら、ルーター PC は作らなくてよい**
+1. HGW だけで始める。Wi-Fi は HGW にあり、固定 IP も HGW で受けられる見込み。固定 IP のままポートの転送が使えるかも確かめる。DHCP は AdGuard Home のままにし、HGW の DHCP は切る。**これで足りるなら、ルーター PC は作らなくてよい**
 2. PC を LAN に置き、OpenWrt の VM を git だけで作り直せるか、上のことを試す。トンネルを試す間は HGW の IPv4 を止める
 3. クラスタのワーカーにし、koukan・AdGuard Home などを移す。DHCP を OpenWrt へ移すときは、範囲と予約(`deploy/adguardhome/static-leases.sops.yaml`。MAC は公開しないので sops のまま渡す)、配る DNS(IPv6 の分も。[router.md](router.md))も写す
 
