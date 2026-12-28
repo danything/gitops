@@ -40,26 +40,25 @@ flowchart TB
 ```mermaid
 flowchart TB
   net["インターネット・ひかり電話"] --- onu["ONU"]
+  onu --- hgw["HGW (XG-100NE)<br/>ひかり電話・Wi-Fi・IPv6"]
 
   subgraph pc["ルーター PC (Talos・クラスタのワーカー)"]
-    nic1["NIC1<br/>ホストの IP なし"]
-    openwrt["OpenWrt (Talos の VM)<br/>経路・NAT・ファイアウォール・DHCP"]
+    br["ブリッジ"]
+    openwrt["OpenWrt (Talos の VM)<br/>IPv4 の経路・NAT・ファイアウォール・DHCP"]
     subgraph k8s["k8s"]
       koukan["koukan"]
       adguard["AdGuard Home"]
     end
-    nic2["LAN 側の NIC (ブリッジ)"]
   end
 
-  onu ---|"Cat6A"| nic1
-  nic1 ---|"インターネット"| openwrt
-  nic1 ---|"電話だけ"| koukan
-  openwrt --- nic2
-  koukan ---|"内線"| nic2
-  adguard --- nic2
-  nic2 ---|"DAC"| z440["ノード main (Z440)"]
-  nic2 --- ap["アクセスポイント"]
-  ap ---|"Wi-Fi"| dev["PC・スマホ・プリンター"]
+  hgw ---|"Cat6A"| br
+  br --- openwrt
+  br ---|"HGW の内線"| koukan
+  br --- adguard
+  br ---|"DAC"| z440["ノード main (Z440)"]
+  hgw ---|"Wi-Fi"| dev["PC・スマホ・プリンター"]
 ```
+
+全部同じ LAN で、IPv4 のデフォルトゲートウェイは OpenWrt。Wi-Fi の端末の IPv4 も、HGW から OpenWrt へ行き、トンネルに入って HGW から外へ出る。
 
 外からの入口は、Cloudflare を通す名前は今と同じ Cloudflare Tunnel、直接つなぐ名前は固定 IP を OpenWrt が受けてノード main へ転送する(中継 VM は要らなくなる)。理由・止まるもの・決まっていないことは [router-pc.md](router-pc.md)。
