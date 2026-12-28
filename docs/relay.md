@@ -6,11 +6,7 @@ Cloudflare を通す名前(apex と `*.doany.io`)は Cloudflare Tunnel で受け
 NetBird の管理サーバー(nb)もクラスタの中なので VPN も止まる。これを Azure の小さな VM で受けて家へ渡す。
 ノードを新しい場所へ移す手順(クレードルの有線か USB か)は [move-2026-12.md](move-2026-12.md)。
 
-```
-Cloudflare を通す名前  客 ── Cloudflare ── Cloudflare Tunnel(cloudflared)── Gateway doany(443。全部の名前)
-直接つなぐ名前          客 ── VM の公開 IP ── nftables: DNAT + SNAT ── WireGuard(家から張る)── wg0 ── Gateway doany-direct(4443。直接つなぐ名前だけ)
-LAN・NetBird の端末     ── 10.0.0.4:443 ── Gateway doany
-```
+通り道の図は [network.md](network.md)。Cloudflare を通す名前は Tunnel、直接つなぐ名前はこの VM(nftables の DNAT + SNAT)と WireGuard で受ける。
 
 | | どこ |
 | --- | --- |

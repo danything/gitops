@@ -1,0 +1,65 @@
+# 構成図
+
+家のネットワークとクラスタの図は、ここだけに置く。**構成を変えたら、ここも直す。**
+
+## 今
+
+```mermaid
+flowchart TB
+  user["外の利用者"] --> cf["Cloudflare"]
+  user -->|"直接つなぐ名前"| vm["中継 VM (Azure)<br/>DNAT + SNAT"]
+
+  subgraph lan["家の LAN 10.0.0.0/24"]
+    pocket["ルーター .1<br/>Rakuten WiFi Pocket 5G (CGNAT)"]
+    dev["PC .2・プリンター .20・ほかの端末"]
+    subgraph node["ノード main (Z440・Talos) .4"]
+      tunnel["cloudflared"]
+      gw["Gateway doany<br/>443・全部の名前"]
+      direct["Gateway doany-direct<br/>4443・直接つなぐ名前だけ"]
+      ports["AdGuard Home 853<br/>LiveKit 8443-8446"]
+      dns["AdGuard Home<br/>DNS・DHCP"]
+      apps["アプリ"]
+    end
+  end
+
+  cf -->|"Cloudflare Tunnel"| tunnel --> gw --> apps
+  vm -->|"WireGuard (wg0)"| direct --> apps
+  vm -->|"WireGuard (wg0)"| ports
+  dev --> gw
+  dev -.->|"DNS・DHCP"| dns
+  pocket ---|"USB か有線"| node
+  pocket ---|"Wi-Fi"| dev
+```
+
+- Tunnel と WireGuard は家の側から張るので、CGNAT でも受けられる。実際の通信はどちらもルーターを通る
+- NetBird の端末は、LAN の端末と同じく Gateway `doany` に入る
+- くわしくは、ルーターと LAN は [router.md](router.md)、外からの入口は [relay.md](relay.md)
+
+## ルーター PC を置いたあと(まだ作っていない)
+
+```mermaid
+flowchart TB
+  net["インターネット・電話の網"] --- onu["ONU"]
+
+  subgraph pc["ルーター PC (Talos・クラスタのワーカー)"]
+    nic1["NIC1<br/>ホストの住所なし"]
+    vyos["VyOS か OpenWrt (Talos の VM)<br/>経路・NAT・防火壁・DHCP"]
+    subgraph k8s["k8s"]
+      koukan["koukan"]
+      adguard["AdGuard Home"]
+    end
+    nic2["NIC2 (ブリッジ)"]
+  end
+
+  onu --- nic1
+  nic1 ---|"インターネット"| vyos
+  nic1 ---|"電話だけ"| koukan
+  vyos --- nic2
+  koukan ---|"内線"| nic2
+  adguard --- nic2
+  nic2 --- lan["LAN"]
+  lan --- z440["ノード main (Z440)"]
+  lan --- dev["PC・スマホ・プリンター"]
+```
+
+外からの入口(Cloudflare Tunnel と直接つなぐ名前)は、受けの口が決まってから足す。理由・止まるもの・決まっていないことは [router-pc.md](router-pc.md)。

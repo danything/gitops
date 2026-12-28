@@ -4,10 +4,7 @@
 
 ## 構成
 
-```
-ONU ── NIC1 ─┬─ VyOS (Talos の VM) ── NIC2 (ブリッジ) ── LAN
-             └─ koukan (k8s の Pod。電話だけ、ONU の側で直接話す)
-```
+図は [network.md](network.md) の「ルーター PC を置いたあと」。
 
 | 場所 | 動かすもの |
 | --- | --- |
@@ -46,6 +43,7 @@ VM の NIC は、ONU の側が macvtap(既定)、LAN の側が `attachment: brid
 - **VyOS のイメージ:** rolling に cloud-init が入っているか。無ければ自分で組む
 - **速さ:** Talos 1.15 は NIC を VM に丸ごと渡せない(1.16 の予定)。仮想 NIC で足りるか測る
 - **MAC が 2 つ:** VyOS と koukan が別の MAC で網につながる。自分の回線で確かめる。同じ NIC のホストと macvtap は互いに届かないので、koukan と VyOS は LAN の側で話す
+- **Wi-Fi:** 今はルーター(Pocket)が兼ねている。外すなら、代わりのアクセスポイントが要る
 - **機種:** NIC が 2 つ以上。OS が固まったときのために、画面と電源を外から操作する手段も決める
 
 ## 順番
