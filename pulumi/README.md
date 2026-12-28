@@ -11,7 +11,7 @@ Cloudflare・Entra ID・NetBird の設定を [Pulumi](https://www.pulumi.com/) �
 | --- | --- | --- |
 | PR | `pulumi preview`。**差分が PR にコメントされる** | 読み取り(R2 の設定) |
 | main に入った | `pulumi up`。**マージした時点で当たる** | 書き込み(Environment `pulumi-apply`、main だけ) |
-| 毎週月曜(と手動実行) | `preview --refresh --expect-no-changes`。Cloudflare 側を直接いじっていたら落ちる。あわせて [report.ts](report.ts) | 読み取り |
+| 毎週月曜(と手動実行) | `preview --refresh --expect-no-changes`。Cloudflare 側を直接いじっていたら落ちる。あわせて [report.ts](report.ts) と鍵の期限([expiry.ts](expiry.ts))。落ちたら [CronJob pulumi-weekly](../deploy/cluster/pulumi-weekly.yaml) が Matrix に知らせる | 読み取り |
 
 ワークフローは [../.github/workflows/pulumi.yml](../.github/workflows/pulumi.yml)。
 
@@ -51,7 +51,7 @@ state は R2 の別バケット **`doany-pulumi`**(APAC)にあり、パスフレ
 
 | どこ | 何 |
 | --- | --- |
-| Actions secrets | `PULUMI_BACKEND_URL` / `PULUMI_CONFIG_PASSPHRASE` / `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_NOTIFY_WEBHOOK_URL`(notifications.ts の送り先)/ `MATRIX_SERVER_WEBHOOK_URL`(pulumi.yml の `expiry` の送り先)/ `CLOUDFLARE_ZONE_ID`(dns.ts)/ `PREVIEW_CLOUDFLARE_API_TOKEN` / `PREVIEW_AWS_ACCESS_KEY_ID` / `PREVIEW_AWS_SECRET_ACCESS_KEY`(最後の 3 つは「土台」が入れる) |
+| Actions secrets | `PULUMI_BACKEND_URL` / `PULUMI_CONFIG_PASSPHRASE` / `CLOUDFLARE_ACCOUNT_ID` / `CLOUDFLARE_NOTIFY_WEBHOOK_URL`(notifications.ts の送り先)/ `CLOUDFLARE_ZONE_ID`(dns.ts)/ `PREVIEW_CLOUDFLARE_API_TOKEN` / `PREVIEW_AWS_ACCESS_KEY_ID` / `PREVIEW_AWS_SECRET_ACCESS_KEY`(最後の 3 つは「土台」が入れる) |
 | Environment `pulumi-apply` | `CLOUDFLARE_API_TOKEN` / `AWS_ACCESS_KEY_ID` / `AWS_SECRET_ACCESS_KEY`(「土台」が入れる) |
 | 手元 | パスフレーズの写し `~/.config/doany/pulumi-passphrase`(tools のコンテナでは `.home/.config/doany/pulumi-passphrase`) |
 | git | 同じパスフレーズを SOPS で [passphrase.sops.yaml](passphrase.sops.yaml)(キー `passphrase`。管理者の age 鍵だけで開ける) |

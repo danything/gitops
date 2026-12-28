@@ -1,0 +1,49 @@
+# 毎週の pulumi(.github/workflows/pulumi.yml。設定のズレと鍵の期限)が落ちていたら、Alertmanager 経由で Matrix の部屋 alerts に知らせる。
+# Actions からは投稿できない(doany.io の前の Cloudflare が、データセンターの IP を 403 で止める)ので、クラスタから見に行く。
+#
+# - 直したら Actions の画面で落ちた実行を「Re-run」する(見るのは毎週の実行の最新だけ)。通れば次の日に「直った」が届く
+# - 失敗の扱いと警告の長さは cilium-drift.yaml と同じ
+apiVersion: batch/v1
+kind: CronJob
+metadata:
+  name: pulumi-weekly
+  namespace: kube-system
+spec:
+  # 毎日 12:30 JST
+  schedule: "30 3 * * *"
+  concurrencyPolicy: Forbid
+  successfulJobsHistoryLimit: 1
+  failedJobsHistoryLimit: 1
+  jobTemplate:
+    spec:
+      activeDeadlineSeconds: 600
+      template:
+        spec:
+          restartPolicy: OnFailure
+          automountServiceAccountToken: false
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 65532
+            runAsGroup: 65532
+            seccompProfile: {type: RuntimeDefault}
+          containers:
+            - name: pulumi-weekly
+              image: mirror.gcr.io/alpine/helm:4.3.3
+              command: [bash, -c]
+              args:
+                - |
+                  set -o pipefail
+                  run=$(curl -fsS --retry 3 'https://api.github.com/repos/danything/gitops/actions/workflows/pulumi.yml/runs?event=schedule&status=completed&per_page=1' |
+                    yq -p json '.workflow_runs[0] | .conclusion + " " + .html_url')
+                  echo "$run"
+                  [[ $run == "success "* ]] && exit
+                  export run end="$(date -u -d "@$(($(date +%s) + 90000))" +%FT%TZ)"
+                  yq -n -o json '[{
+                    "labels": {"alertname": "PulumiWeekly", "namespace": "kube-system", "severity": "warning"},
+                    "annotations": {"summary": "毎週の pulumi が落ちた(設定のズレか、鍵の期限)か、結果を読めなかった。直したら落ちた実行を Re-run する\n" + strenv(run)},
+                    "endsAt": strenv(end)
+                  }]' | curl -fsS --retry 3 --json @- http://kube-prometheus-stack-alertmanager.monitoring.svc:9093/api/v2/alerts
+              securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
+              resources:
+                requests: {cpu: 10m, memory: 32Mi}
+                limits: {memory: 128Mi}
