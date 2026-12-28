@@ -24,7 +24,7 @@
 | [`recovery/`](recovery/) | **まっさらから建て直す入口**(手順・PV を戻す道具・暗号化した鍵)。git と restic だけで戻す |
 | [`ops/`](ops/) | **クラスタの中で動く運用の道具**(.NET の Native AOT の実行ファイル 1 つ。サブコマンドで呼ぶ)。`ghcr.io/danything/gitops-ops` に置き、マニフェストは digest で固定 |
 | [`tools/`](tools/) + `compose.yaml` | **手元の運用のコマンド(cf・sops・kubectl・talosctl など)はコンテナで動かす**。`tools/t.ps1 <コマンド>`(Windows の WSL コンテナ。wslc-compose)。手元にコマンドは入れない |
-| [`docs/`](docs/) | [決定の記録](docs/decisions.md)、[Entra ID の認可](docs/entra.md)、[家のルーター](docs/router.md)、[ルーター PC の設計](docs/router-pc.md)、[家の入口の中継 VM](docs/relay.md)、[ノードの移設(2026-12)](docs/move-2026-12.md)、[Cloudflare の API トークン](docs/cloudflare-tokens.md) |
+| [`docs/`](docs/) | [構成図](docs/network.md)、[決定の記録](docs/decisions.md)、[Entra ID の認可](docs/entra.md)、[家のルーター](docs/router.md)、[ルーター PC の設計](docs/router-pc.md)、[家の入口の中継 VM](docs/relay.md)、[ノードの移設(2026-12)](docs/move-2026-12.md)、[Cloudflare の API トークン](docs/cloudflare-tokens.md) |
 | [`ROADMAP.md`](ROADMAP.md) | やることと進捗(なぜそうしたかは `docs/decisions.md`) |
 | `deploy/argocd.yaml` | このリポジトリ自身の Application 定義(他のリポジトリと同じ場所) |
 | [`.sops.yaml`](.sops.yaml) | `*.sops.yaml` を SOPS(age)で暗号化する規則 |
