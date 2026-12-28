@@ -43,23 +43,23 @@ flowchart TB
 
   subgraph pc["ルーター PC (Talos・クラスタのワーカー)"]
     nic1["NIC1<br/>ホストの IP なし"]
-    vyos["VyOS (Talos の VM)<br/>経路・NAT・ファイアウォール・DHCP"]
+    openwrt["OpenWrt (Talos の VM)<br/>経路・NAT・ファイアウォール・DHCP"]
     subgraph k8s["k8s"]
       koukan["koukan"]
       adguard["AdGuard Home"]
     end
-    nic2["NIC2 (ブリッジ)"]
+    nic2["LAN 側の NIC (ブリッジ)"]
   end
 
-  onu --- nic1
-  nic1 ---|"インターネット"| vyos
+  onu ---|"Cat6A"| nic1
+  nic1 ---|"インターネット"| openwrt
   nic1 ---|"電話だけ"| koukan
-  vyos --- nic2
+  openwrt --- nic2
   koukan ---|"内線"| nic2
   adguard --- nic2
-  nic2 --- lan["LAN"]
-  lan --- z440["ノード main (Z440)"]
-  lan --- dev["PC・スマホ・プリンター"]
+  nic2 ---|"DAC"| z440["ノード main (Z440)"]
+  nic2 --- ap["アクセスポイント"]
+  ap ---|"Wi-Fi"| dev["PC・スマホ・プリンター"]
 ```
 
-外からの入口は、Cloudflare を通す名前は今と同じ Cloudflare Tunnel、直接つなぐ名前は固定 IP を VyOS が受けてノード main へ転送する(中継 VM は要らなくなる)。理由・止まるもの・決まっていないことは [router-pc.md](router-pc.md)。
+外からの入口は、Cloudflare を通す名前は今と同じ Cloudflare Tunnel、直接つなぐ名前は固定 IP を OpenWrt が受けてノード main へ転送する(中継 VM は要らなくなる)。理由・止まるもの・決まっていないことは [router-pc.md](router-pc.md)。
