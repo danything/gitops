@@ -31,6 +31,8 @@ VM の NIC は、ONU の側が macvtap(既定)、LAN の側が `attachment: brid
 
 ## 止まるもの
 
+下の「順番」が全部済んだときの表。AdGuard Home を移すまでは、Z440 が落ちると名前も引けなくなる。
+
 | 起きること | ネット | 電話 |
 | --- | --- | --- |
 | PC の Talos の更新・再起動 | 止まる | 止まる |
@@ -43,13 +45,13 @@ VM の NIC は、ONU の側が macvtap(既定)、LAN の側が `attachment: brid
 - **外からの受け口:** DS-Lite だけでは受けられない。PPPoE か固定 IP が要る
 - **VyOS のイメージ:** rolling に cloud-init が入っているか。無ければ自分で組む
 - **速さ:** Talos 1.15 は NIC を VM に丸ごと渡せない(1.16 の予定)。仮想 NIC で足りるか測る
-- **MAC が 2 つ:** VyOS と koukan が別の MAC で網につながる。自分の回線で確かめる
+- **MAC が 2 つ:** VyOS と koukan が別の MAC で網につながる。自分の回線で確かめる。同じ NIC のホストと macvtap は互いに届かないので、koukan と VyOS は LAN の側で話す
 - **機種:** NIC が 2 つ以上。OS が固まったときのために、画面と電源を外から操作する手段も決める
 
 ## 順番
 
 1. PC を HGW の LAN の側に置き、VyOS の VM を YAML だけで作り直せるか、速さが足りるかを試す
-2. クラスタのワーカーにし、AdGuard Home などを移す
+2. クラスタのワーカーにし、AdGuard Home などを移す。DHCP を VyOS へ移すときは、範囲と予約(`deploy/adguardhome/static-leases.sops.yaml`。MAC は公開しないので sops のまま渡す)、配る DNS(IPv6 の分も。[router.md](router.md))も写す
 3. koukan が網に直接つなげるようになったら([koukan の設計](https://github.com/danything/koukan/blob/main/docs/architecture.md)の段階 5)、HGW を外して ONU の直下に移す
 
 ## 元にした文書(2026-12-29)
