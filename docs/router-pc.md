@@ -17,7 +17,7 @@
 
 ネットワークは 1 つにする。HGW・OpenWrt・ほかの機械を同じ LAN に置き、DHCP でデフォルトゲートウェイを OpenWrt にする。こうすると HGW の Wi-Fi につないだ端末も OpenWrt を通り、アクセスポイントを足さなくてよい。IPv6 は HGW から直接出るので、IPv6 のファイアウォールは HGW が受け持つ。
 
-IPv4 は固定 IP で、IPv6 の上の IPIP トンネル(OpenWrt の `ipip6`。MTU は既定が 1280 なので 1460 にする)で受ける。HGW の `http://<HGW>:8888/t` で「IPv4 の一時停止」をして、トンネルを OpenWrt に任せる。外からのポートは OpenWrt で転送する。
+IPv4 は固定 IP で、IPv6 の上の IPIP トンネル(OpenWrt の `ipip6`。MTU は既定が 1280 なので 1460 にする)で受ける。HGW の `http://<HGW>:8888/t` で「IPv4 の一時停止」をして、トンネルを OpenWrt に任せる。DHCP は別の設定(「DHCPv4サーバ設定」)で切る。外からのポートは OpenWrt で転送する。
 
 VM の NIC は 1 つで、`attachment: bridge`(ホストと VM が互いに届く)。OpenWrt のイメージは、公式の Image Builder で設定(`files/` と uci-defaults)を入れて組む。管理画面(LuCI)は入れない。秘密も平文で入るので、sops はビルドのときに解き、**できたイメージは公開しない**。設定だけの変更は Ansible(`community.openwrt`)で差分を見てから当てる。版を上げるときは sysupgrade を使わず、VM のディスクごと替える(戻すときは前のディスクにする)。
 
@@ -70,6 +70,7 @@ PC が壊れたら、HGW の IPv4 と DHCP を入れ直せばネットは戻る�
 ## 決まっていないこと
 
 - **固定 IP のつなぎ方:** トンネルの相手の IPv6 アドレスなどは開通の書類で確かめる。IPv6 アドレスが変わったときに知らせる仕組み(アップデートサーバー)が要るかも見る
+- **HGW の設定:** 「IPv4 の一時停止」が HGW の再起動のあとも残るか確かめる
 - **1 つのネットワークで動くか:** 記事はどれも OpenWrt などの下に LAN を分けている。NIC 1 つでトンネルと LAN を兼ねる形は、自分で確かめる
 - **外からの転送:** HGW の IPv6 のファイアウォールを通ってトンネルに届くか確かめる
 - **IPv6 の DNS:** HGW が自分を DNS として配ると、AdGuard Home を通らない。配る DNS を変えられるか確かめる
@@ -80,7 +81,7 @@ PC が壊れたら、HGW の IPv4 と DHCP を入れ直せばネットは戻る�
 
 ## 順番
 
-1. HGW だけで始める。固定 IP・ポートの転送・Wi-Fi は HGW にもある。DHCP は AdGuard Home のまま。**これで足りるなら、ルーター PC は作らなくてよい**
+1. HGW だけで始める。固定 IP と Wi-Fi は HGW にもある。固定 IP のままポートの転送が使えるかを確かめる。DHCP は AdGuard Home のままにし、HGW の DHCP は切る。**これで足りるなら、ルーター PC は作らなくてよい**
 2. PC を LAN に置き、OpenWrt の VM を git だけで作り直せるか、上のことを試す。トンネルを試す間は HGW の IPv4 を止める
 3. クラスタのワーカーにし、koukan・AdGuard Home などを移す。DHCP を OpenWrt へ移すときは、範囲と予約(`deploy/adguardhome/static-leases.sops.yaml`。MAC は公開しないので sops のまま渡す)、配る DNS(IPv6 の分も。[router.md](router.md))も写す
 
