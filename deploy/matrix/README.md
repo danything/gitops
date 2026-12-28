@@ -170,7 +170,7 @@ NAT ループバック(ヘアピン)が要る。家の中だけつながらな�
      開くので `net.ipv4.ip_unprivileged_port_start` の sysctl か `NET_BIND_SERVICE` が要る)。hostPort は付けない。
      LiveKit から見た送り元は Envoy になる。困るときは `proxy_protocol`(Cilium の Gateway が PROXY ヘッダーを付けられるか先に確かめる)。
      UDP の TURN(`udp_port`)も使うなら hostPort と `deploy/cluster/host-firewall.yaml`・docs/router.md の表に足す
-  4. 社外の網(スマホの回線で Wi-Fi を切る、など)から Element Call で、TURN の候補でつながるのを確かめる
+  4. 社外のネットワーク(スマホの回線で Wi-Fi を切る、など)から Element Call で、TURN の候補でつながるのを確かめる
 - 昔ながらの 1 対 1 の通話(Element Web の「レガシー」)。Element Web は Element Call だけを使う設定
   (`element_call.use_exclusively`)にした。Element X と同じ仕組みに揃える
 

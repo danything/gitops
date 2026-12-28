@@ -128,7 +128,7 @@ PC の Wi-Fi は「ランダムなハードウェア アドレス」を切って
 ## 53 番は外に出さない
 
 DMZ(固定の回線のとき)や中継 VM では 53 番も届きうるが、プライベートのアドレス(家の LAN・NetBird)以外からの 53 番を
-ホストの防火壁で捨てている(deploy/cluster/host-firewall.yaml。2026-12-17 から AdGuard はノードの網で待つ)。外から使う DoT(853)と DoH は絞らない。
+ホストの防火壁で捨てている(deploy/cluster/host-firewall.yaml。2026-12-17 から AdGuard は hostNetwork で待つ)。外から使う DoT(853)と DoH は絞らない。
 以前は開けていたが、2026-10-31 に、送信元を偽装した増幅攻撃の踏み台として 1 日 90 万件使われていたので閉じた。
 AdGuard の `allowed_clients` で絞らないのは、DoT・DoH にも効いて外の端末が使えなくなるため。
 
