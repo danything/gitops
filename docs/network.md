@@ -39,11 +39,11 @@ flowchart TB
 
 ```mermaid
 flowchart TB
-  net["インターネット・電話の網"] --- onu["ONU"]
+  net["インターネット・ひかり電話"] --- onu["ONU"]
 
   subgraph pc["ルーター PC (Talos・クラスタのワーカー)"]
-    nic1["NIC1<br/>ホストの住所なし"]
-    vyos["VyOS か OpenWrt (Talos の VM)<br/>経路・NAT・防火壁・DHCP"]
+    nic1["NIC1<br/>ホストの IP なし"]
+    vyos["VyOS (Talos の VM)<br/>経路・NAT・ファイアウォール・DHCP"]
     subgraph k8s["k8s"]
       koukan["koukan"]
       adguard["AdGuard Home"]
@@ -62,4 +62,4 @@ flowchart TB
   lan --- dev["PC・スマホ・プリンター"]
 ```
 
-外からの入口(Cloudflare Tunnel と直接つなぐ名前)は、受けの口が決まってから足す。理由・止まるもの・決まっていないことは [router-pc.md](router-pc.md)。
+外からの入口は、Cloudflare を通す名前は今と同じ Cloudflare Tunnel、直接つなぐ名前は固定 IP を VyOS が受けてノード main へ転送する(中継 VM は要らなくなる)。理由・止まるもの・決まっていないことは [router-pc.md](router-pc.md)。
