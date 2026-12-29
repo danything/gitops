@@ -35,7 +35,7 @@ flowchart TB
 - NetBird の端末は、LAN の端末と同じく Gateway `doany` に入る
 - くわしくは、ルーターと LAN は [router.md](router.md)、外からの入口は [relay.md](relay.md)
 
-## ルーター PC を置いたあと(まだ作っていない)
+## ルーター PC を置いたあと(必要になったら作る)
 
 ```mermaid
 flowchart TB

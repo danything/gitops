@@ -1,6 +1,6 @@
 # ルーター PC の設計
 
-まだ作っていない。固定の回線にしたあと、レンタルのホームゲートウェイ(HGW、XG-100NE)の LAN に PC を 1 台置き、ルーターとその周りのアプリをまとめる案。HGW は外さない。今のルーターは [router.md](router.md)。
+**必要になったときだけ作る。** 固定の回線にしたら、まずレンタルのホームゲートウェイ(HGW、XG-100NE)だけで使い、Z440 は HGW の LAN4 に直接つなぐ(今の NIC は 1Gbps。10Gbps にするなら NIC を足す)。HGW で足りなければ、中古の PC を買って HGW の LAN に置き、ルーターとその周りのアプリをまとめる。ここから下はそのときの設計。HGW は外さない。今のルーターは [router.md](router.md)。
 
 ## 構成
 
@@ -81,8 +81,8 @@ PC が壊れたら、HGW の IPv4 と DHCP を入れ直せばネットは戻る�
 
 ## 順番
 
-1. HGW だけで始める。Wi-Fi は HGW にあり、固定 IP も HGW で受けられる見込み。固定 IP のままポートの転送が使えるかも確かめる。DHCP は AdGuard Home のままにし、HGW の DHCP は切る。**これで足りるなら、ルーター PC は作らなくてよい**
-2. PC を LAN に置き、OpenWrt の VM を git だけで作り直せるか、上のことを試す。トンネルを試す間は HGW の IPv4 を止める
+1. HGW だけで始める。Wi-Fi は HGW にあり、固定 IP も HGW で受けられる見込み。固定 IP のままポートの転送が使えるかも確かめる。DHCP は AdGuard Home のままにし、HGW の DHCP は切る。**これで足りるなら、2 から先はやらない**
+2. 中古の PC を買って LAN に置き、OpenWrt の VM を git だけで作り直せるか、上のことを試す。トンネルを試す間は HGW の IPv4 を止める
 3. クラスタのワーカーにし、koukan・AdGuard Home などを移す。DHCP を OpenWrt へ移すときは、範囲と予約(`deploy/adguardhome/static-leases.sops.yaml`。MAC は公開しないので sops のまま渡す)、配る DNS(IPv6 の分も。[router.md](router.md))も写す
 
 ## 元にした文書(2026-12-29)
