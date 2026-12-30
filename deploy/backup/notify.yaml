@@ -83,7 +83,7 @@ spec:
           containers:
             - name: notify
               # 運用の道具(ops/。restore-check と同じイメージ)。kubectl も jq も要らない
-              image: ghcr.io/danything/gitops-ops:latest@sha256:e7fe6e57739d5b4612772813469f43b30063308ea593991bc736ee6406a083a1
+              image: ghcr.io/danything/gitops-ops:latest@sha256:15c580c8a02e70515dbebcc9a8c721c7918e2037698c8daff1a874201131376c
               args: [notify]
               securityContext: {allowPrivilegeEscalation: false, readOnlyRootFilesystem: true, capabilities: {drop: [ALL]}}
               env:
