@@ -205,7 +205,7 @@ sops:
 # NIC は名前ではなく元の MAC(permanent_addr。bond に入っても変わらない)で選ぶ。名前は箱ごとに違う
 # (DL360 は eno4、Z440 は内蔵の I218-LM の eno1)ので、両方の MAC を || で並べて同じ config で上がるようにする
 # (../ROADMAP.md「ノード main(HP Z440)」)。1 台の上でちょうど 1 つに当たること。
-# LAN の口: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT もこの口に乗る(../ROADMAP.md「AMT」)。361T は使わない(2026-12-17)
+# LAN の口: DL360 の eno4 / Z440 の内蔵の口(I218-LM、eno1)。AMT もこの口に乗る(../ROADMAP.md「AMT」)。361T は試す機械用(下の lab0)
 apiVersion: v1alpha1
 kind: LinkAliasConfig
 name: nic0
@@ -255,6 +255,30 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
+# 361T の 2 つ目の口: 試す機械をつなぐ。ここにつないだ機械も家の LAN に入る。
+# **DHCP を配る口(ルーターの LAN 側など)は挿さない。** AdGuard Home の DHCP とぶつかる。上流にもつながない(ループになる)。
+apiVersion: v1alpha1
+kind: LinkAliasConfig
+name: lab0
+selector:
+    match: mac(link.permanent_addr) == "d4:f5:ef:6d:db:89"
+sops:
+    age:
+        - enc: |
+            -----BEGIN AGE ENCRYPTED FILE-----
+            YWdlLWVuY3J5cHRpb24ub3JnL3YxCi0+IFgyNTUxOSBIQnpITHlrS0lxZkZXb3dy
+            UmNMYUhFamtsR2Rpb3BTMXozYjQwQkoxOEhFClFOeDRQV2tTYTBlL09RUS9oMUZG
+            ZHZwNXVnYzA4dkIyME0rbnc0Zm44SEUKLS0tIDhTNmNMU1ZVeGEwbzltTDdpVVRP
+            M0FiWEJ2MHIzRkU2WHRxWlo3N0FsNlEKgYVZr+vTicTztpwMQ7oj/yLEk12f/JZX
+            uMTe29EqIoB7gE/SCG9z+qoLXd4NHrA1lfrLjTDSCYNEhGiDyMhIMQ==
+            -----END AGE ENCRYPTED FILE-----
+          recipient: age1sgnnkn67wpt4wgjsff4c36w3cmjkk557ng504e4aczx2lzls9y6ssy0x9r
+    encrypted_regex: ^(password|privateKey)$
+    lastmodified: "2026-12-10T12:26:03Z"
+    mac: ENC[AES256_GCM,data:aGINdisi+HSnoV/8xI285F+1vKKZNjFiynIh6CXYVGqHNY9QqDes7LU4FQ3iIasDj88+ucRq7n9zq1cvCUaMp6emdY7Zhb4ICkxN6Z4h4VzavqBuR+wxrrXsIHS4v6126UJcWVNLb5e0pI5XFygaxRMNQvbqCDecXLIQDd2WzoI=,iv:3IEgNuMUWU/RaalBZwIeeRNvrP6RYKXbZlAa5kqaMro=,tag:DK9jhRU7JWqyTx2F4Aib5A==,type:str]
+    mac_only_encrypted: true
+    version: 3.13.3
+---
 # LAN(10.0.0.0/24、ルーターは 10.0.0.1。住所の割り当ては ../docs/move-2026-12.md)。DHCP は AdGuard Home が配るので、ノードは静的のまま。
 # nic0 と upl0(USB の Pocket)を 1 つのブリッジにまとめ、住所はブリッジに付ける。USB で Pocket につないでいるとき、
 # nic0 に挿した PC もブリッジ越しに Pocket の LAN に入る(Wi-Fi を通らない)。クレードルの有線にしたら nic0 が上流になる。
@@ -265,6 +289,7 @@ name: lan0
 links:
     - nic0
     - upl0
+    - lab0
 stp:
     enabled: false
 addresses:
