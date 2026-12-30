@@ -24,7 +24,7 @@
 | CPU・メモリ | Xeon E5-2696 v4(22 コア)、DDR4 Registered 8GB × 4 = 32GB(Samsung M393A1G43DB1-CRC。2026-11-20 に 48GB から減った。上限の決め方は [docs/decisions.md](docs/decisions.md)「メモリを 32GB に合わせる」。Registered 専用・8 スロット。挿す順はサービスガイドの 66 ページ: CPU に近い 7・8 番を空ける) |
 | ディスク | SATA の Radeon R7 447GB(`/dev/sda`)。EPHEMERAL 64GiB と、残りを VG `data`(thin プール `data_thinpool` は VG の 90%)。[docs/decisions.md](docs/decisions.md) の「組んだ形」 |
 | GPU | **Intel Arc A310 を常設**(Xeon E5 は内蔵 GPU が無く、**Z440 は GPU が無いと POST しない**)。extension は `siderolabs/i915` と、HuC を読む `siderolabs/mei`(`xe` とは両方入れない)。QSV の ICQ は AV1・H.264 で通り、H.265 は VA-API に回る |
-| NIC | 内蔵の I218-LM(`eno1`、`48:0f:cf:67:0d:4e`)だけを使う(HP 361T は 2026-12-17 から使わない)。名前ではなく元の MAC で `LinkAliasConfig` の別名 `nic0` を付け、DL360 の MAC と `\|\|` で並べてある。AMT もこの口に乗る |
+| NIC | 内蔵の I218-LM(`eno1`、`48:0f:cf:67:0d:4e`)を使う(HP 361T は 2 つ目の口だけ、試す機械用に同じブリッジに入れてある)。名前ではなく元の MAC で `LinkAliasConfig` の別名 `nic0` を付け、DL360 の MAC と `\|\|` で並べてある。AMT もこの口に乗る |
 | ほか | PT3(`siderolabs/dvb-pt3`)、B-CAS のカードリーダー(GemPC Twin)。起動は UEFI・CSM 無効・セキュアブート無効、After Power Loss = On |
 
 **ファームで踏んだこと**(2026-10-31。BIOS 02.62、ME 9.1.45.3000)
