@@ -95,7 +95,7 @@ VM から WireGuard で家へ渡す([relay.md](relay.md))。Cloudflare を通す
 | 書き換え | LAN と NetBird の端末からの問い合わせだけ、`doany.io` と `*.doany.io` の A を `10.0.0.4`(ノードの Gateway)、AAAA と HTTPS(ECH)は空(中継 VM から来る外の DoT・DoH の客は書き換えない)。例外は `home`・`nb`・`nb.origin`・`autodiscover`(deployment.yaml の `user_rules`) |
 
 - 当てる順: ルーターの LAN を `10.0.0.1/24` にする → ノードが新しい場所で動く → AdGuard の PR をマージ → 管理画面の DHCP に予約(`10.0.0.2`)が出ているのを見る(無ければ Secret ができる前に起動したので `tools/t --admin kubectl -n adguardhome rollout restart deploy/adguardhome`)→ 端末が AdGuard からリースをもらえたのを見る → ルーターの DHCP を切る
-- 配る口はブリッジ `lan0`(USB の `upl0` と内蔵の口 `nic0`)。Pocket を USB でつないでいるとき、`nic0` に挿した PC もこの LAN に入る
+- 配る口はブリッジ `lan0`(USB の `upl0`・内蔵の口 `nic0`・試す機械用の `lab0`)。Pocket を USB でつないでいるとき、`nic0` に挿した PC もこの LAN に入る
 - ルーターと AdGuard が同じ範囲を配る間(切り替えと下の戻し方)は、払い出しが重なりうる。AdGuard は配る前に ping で使われていないか見る(`icmp_timeout_msec`)が、短く済ませる
 - **IPv6 の DNS はルーター(`fd3c:81be:3dcb::1`)のまま。** Pocket は RA と DHCPv6 で自分を DNS に載せ、端末(Windows は IPv6 を先に使う)はそちらに聞く。
   そこでルーターの dnsmasq の問い合わせ先を AdGuard にしてある(2026-12-17。画面に項目が無いので、下をログイン中の画面の開発者ツールで流す)。
