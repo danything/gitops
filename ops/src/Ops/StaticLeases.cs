@@ -23,8 +23,8 @@ sealed partial class StaticLeases(string db, string src, TextWriter err)
     [GeneratedRegex("^[0-9a-f]{2}(:[0-9a-f]{2}){5}$")]
     private static partial Regex Mac();
 
-    // 固定の範囲 .2〜.99 だけ(.4 はノードで Talos に静的なので除く。読めない IP が 1 つでもあると AdGuard が leases.json ごと読めなくなる)
-    [GeneratedRegex(@"^10\.0\.0\.([23]|[5-9]|[1-9][0-9])$")]
+    // 固定の範囲 .2〜.99 だけ(.3・.4 を除く。読めない IP が 1 つでもあると AdGuard が leases.json ごと読めなくなる)
+    [GeneratedRegex(@"^10\.0\.0\.(2|[5-9]|[1-9][0-9])$")]
     private static partial Regex Ip();
 
     [GeneratedRegex("^[a-z0-9-]+$")]
@@ -88,7 +88,7 @@ sealed partial class StaticLeases(string db, string src, TextWriter err)
             }
             if (!Ip().IsMatch(ip))
             {
-                err.WriteLine($"static-leases: IP は 10.0.0.2〜99 だけ(.4 はノードなので除く。{ip})");
+                err.WriteLine($"static-leases: IP は 10.0.0.2〜99 だけ(.3 は AMT、.4 はノード。{ip})");
                 continue;
             }
             if (!Name().IsMatch(name))
