@@ -1,7 +1,7 @@
 # DHCP の固定の割り当て(AdGuard Home。deploy/adguardhome/static-leases.yaml が起動のたびに leases.json へ書く)。
 # 公開リポジトリなので MAC は暗号化する。直すときは `tools/t sops edit deploy/adguardhome/static-leases.sops.yaml` して push する
 # (Reloader が AdGuard の Pod を作り直して当たる)。1 行に「MAC IP 名前」。名前は英小文字・数字・- だけ。
-# .2〜.99 が固定の範囲(.4 はノードで Talos に静的なので書かない。.3 は AMT を DHCP にして AdGuard で予約)。配る範囲は .100〜.249。
+# .2〜.99 が固定の範囲(.3 は AMT で MEBx に静的、.4 はノードで Talos に静的なので書かない)。配る範囲は .100〜.249。
 apiVersion: isindir.github.com/v1alpha3
 kind: SopsSecret
 metadata:
@@ -11,7 +11,7 @@ spec:
     secretTemplates:
         - name: adguard-static-leases
           stringData:
-            leases: ENC[AES256_GCM,data:aHJNV4qI6qRv9fgs/VfqujqJIlT2XaZ3ahg+OC5faWVvt1RORS8h8NqevDCmZ5Vbh80/nmr0yry0Y/KJ5Y7N+T9VJj/Qbb4QX1QV+o75/UqHx2o7rcUio1uzFWfiOqgvQLKtbaxxjuMWfx5j/Fx+0kt/AqhXCvOuBSvRX0ckWfihyWOA90gEjfdJmF/Xf4ub+qAFK1WUdQcP3uJkmaF+nWiudT9yAFbmxBEKPvZ7HrS3s/042j6EMV7krWqgoh2Y27gTmOcahSIleigH8ufoH8tTRbU5L4o2ZlnAsKGPivI=,iv:1zp1K0ev89lW3CezNQ2Pu/Zgz0jJ7S309iFdgBeKOOI=,tag:djbc2WuL+o5QQOot+W345Q==,type:str]
+            leases: ENC[AES256_GCM,data:UnHla/TdHG0wR+9sZYNmZnVX3AVjK4cR1v6rWqr4lVTbjqeIoSur4Stkd+DX/wQhp0Va37cPIAvDKz/2a2K0cWVewNT2exLXANxJUAw4eL7Mkk0wprS1ICppHos4ZBYUA0i7TLyAalLmiUKELAUwz9ZOuWQdulNGjZy5eEtiRHl1Hg34/MDgsT2eAmUhm/ESfXo3B5c0elvdh3TElpGSoPO9EuiUYy1uDu0j/c2U3qIkUQ7NU1GH/WL37Lw=,iv:Sopj269/TJ+XlV11v3Uy/uzUsQcOV6FOQQWY8yfeH40=,tag:CVoF/+uoU+TE0ngFPyVGTA==,type:str]
 sops:
     age:
         - enc: |
@@ -33,7 +33,7 @@ sops:
             -----END AGE ENCRYPTED FILE-----
           recipient: age1z36xmmvjmwg4sus6k8nx6wgp8qyew7tj76077rvv5sagcgudd4tszrmwml
     encrypted_regex: ^(data|stringData)$
-    lastmodified: "2026-12-30T11:01:30Z"
-    mac: ENC[AES256_GCM,data:NIWKbApibMDa+7l+ogL8GFeAR5pk4+z+0tC6Hi6IWWYBhapCvfpgCBShF9KugV5eddTscHYrvgKSJG3TZQvkaAr0G92bRbEkqP+ChvyRYrlADYWIv/YVgmOEnjC9x8F9/++QZLoxGyjhQyQR9NjlZJDmOzodyfqgdSB1CIySbqo=,iv:vX+kSR3M9zoPWgXCCnCiFSrmVtPsh6zbWJWVHdQLwFo=,tag:ngwbLn6sgSvJUi+5fIuFKQ==,type:str]
+    lastmodified: "2026-12-17T10:23:51Z"
+    mac: ENC[AES256_GCM,data:ZbOf3+rfo/a88tQR/eeYGcpS7DApbaMMstnfF0UUhSGib7aCWTQkazrfZf6iuOo86jw8ZGdDM+Jcb5bmoKbFNJVJwA3WnTPMpWCSKP9Q7B1QUkldnbfs1ryyME1TixKGBejccv93ILZkSfFGlGoANa7YstT7CL92rU0iLXGkrlQ=,iv:wtJAz7uuPfPcv2p65SYPQ5U3QFYW3TEzfxzAMq3TZCg=,tag:c1imL/jRF/H6vkZXswgReA==,type:str]
     mac_only_encrypted: true
     version: 3.13.3

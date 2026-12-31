@@ -46,7 +46,7 @@ spec:
         # DHCP の固定の割り当て(予約)を、起動のたびに leases.json(AdGuard のリースの DB)へ書く。運用の道具 ops の static-leases
         # (ops/src/Ops/StaticLeases.cs。書き方と、形が違うときに何もしないことはそこに)。
         # 固定のアドレスは端末ではなくここ(AdGuard の DHCP)で持つ。例外はノード(10.0.0.4。DHCP を配る本人なので Talos で静的)と
-        # AMT(10.0.0.3。ノードと同じ NIC・同じ MAC だが、ノードは静的で DHCP を出さないので取り合わない。AMT を DHCP にして AdGuard で予約)。
+        # AMT(10.0.0.3。ノードと同じ NIC・同じ MAC。OS が静的なら AMT も静的にする。DHCP にすると AMT は IP アドレスを取れない。2026-12-31 に確かめた)。
         # 正本は static-leases.sops.yaml(1 行に「MAC IP 名前」。MAC は公開リポジトリに平文で置かない)。直すと Reloader が Pod を作り直す(上の注釈)。
         # leases.json は AdGuard(root)のものなので root で書く(イメージの既定は 65532)
         - name: static-leases
@@ -82,7 +82,7 @@ spec:
             # - gitops は公開リポジトリ。クライアントの固定設定(端末名・MAC)などを足すときは公開してよいか考える
             # - dhcp: LAN の側の口で 10.0.0.100〜249 を配る。口はブリッジ lan0(nic0・USB の upl0・試す機械用の lab0 をまとめたもの。bootstrap/talos.sops.yaml)。
             #   リースは 7 日。DNS は 10.0.0.4 だけを配る(公開の DNS を並べると下の書き換えが効かない端末が出る)。
-            #   .2〜.99 は固定の割り当て(予約。static-leases.sops.yaml。.4 のノードは機器の側で静的(.3 の AMT は AdGuard で予約))。リースは PVC(work/data/leases.json)に残る
+            #   .2〜.99 は固定の割り当て(予約。static-leases.sops.yaml。.3 の AMT と .4 のノードだけは機器の側で静的)。リースは PVC(work/data/leases.json)に残る
             # - bind_hosts: 10.0.0.4(lan0。LAN と NetBird)と wg0(198.18.0.2・2001:2::2。中継 VM から来る DoT)。どれも静的なアドレス。
             #   無いアドレスを書くと AdGuard が起動しない。LAN の IPv6 では DNS を受けない(配るのは IPv4 の DNS だけ)
             # - user_rules の dnsrewrite: LAN の端末が doany.io と *.doany.io を Cloudflare・中継 VM を回らずノードの Gateway に引く。
