@@ -15,7 +15,7 @@ FROM ${COSIGN_IMAGE} AS cosign
 # チェックサムの代わりにリリースの cosign の署名 (GitHub Actions の keyless) と照らすので、版を上げるのは Renovate の PR の ARG だけで済む
 FROM ${SDK_IMAGE} AS opengrep
 # renovate: datasource=github-releases depName=opengrep/opengrep
-ARG OPENGREP_VERSION=v2.2.0
+ARG OPENGREP_VERSION=v2.3.0
 ARG TARGETARCH
 COPY --from=cosign /ko-app/cosign /usr/local/bin/cosign
 SHELL ["/bin/bash", "-euo", "pipefail", "-c"]
