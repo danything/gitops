@@ -33,11 +33,14 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
         return 1;
     }
 
+    static readonly TimeSpan SnapshotsTimeout = TimeSpan.FromMinutes(5);
+
     sealed record Result(string Out, string Err);
 
     // 失敗したら標準エラーの末尾ごと投げる(呼んだ側がそのまま理由に使う)。
-    // 1 つ 90 分で打ち切る。restic は R2 のエラーを黙って retry するので、待つと投稿まで届かない。
-    // 一番大きい forgejo-repos(4.4 GiB)は、1 MB/s ほどの回線だと 1 時間ほどかかる
+    // 1 回 90 分で打ち切る。restic は R2 のエラーを黙って retry するので、待つと投稿まで届かない。
+    // 一番大きい forgejo-repos(4.4 GiB)は、1 MB/s ほどの回線だと 1 時間ほどかかる。
+    // すぐ終わる snapshots は 5 分。R2 が丸ごと落ちて全部がここで詰まっても、Job の締め切りの前に投稿まで届く
     Result Run(string[] cmd, IReadOnlyDictionary<string, string?> runEnv, string what)
     {
         var psi = new ProcessStartInfo(cmd[0]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
@@ -48,7 +51,8 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
         using var p = Process.Start(psi)!;
         var stdout = p.StandardOutput.ReadToEndAsync();
         var stderr = p.StandardError.ReadToEndAsync();
-        var done = p.WaitForExit(timeout);
+        var limit = what == "restic snapshots" && timeout > SnapshotsTimeout ? SnapshotsTimeout : timeout;
+        var done = p.WaitForExit(limit);
         if (!done) p.Kill(entireProcessTree: true);
         p.WaitForExit();
         // restic は失敗するとリポジトリの場所(アカウント ID 入り)を出す。通知に載せない
@@ -70,7 +74,7 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
                 }
             });
             var why = Js.Head(Spaces().Replace(string.Join(" / ", tail), " "), 200);
-            throw new InvalidOperationException($"{what}: {(done ? p.ExitCode : $"{timeout.TotalMinutes:0} 分で打ち切り")} {why}");
+            throw new InvalidOperationException($"{what}: {(done ? p.ExitCode : $"{limit.TotalMinutes:0} 分で打ち切り")} {why}");
         }
         return new Result(stdout.Result, err);
     }
