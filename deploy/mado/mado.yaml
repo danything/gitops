@@ -1,6 +1,6 @@
 # mado(https://github.com/danything/mado。OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く)。README.md
 # 前の Gateway が https を受け、mado は http の 8080 だけ(`"tls": "proxy"`)。
-# WebTransport(UDP)はトンネルも Gateway も通らないので切り、中継は WebSocket だけ。
+# 中継は WebSocket。OD00 はまずブラウザとエージェントが WebRTC で直接つなぐ(mado を通らない)。
 # 秘密(client secret と Talos の talosconfig)は secrets.sops.yaml。mado.json には書かない。
 apiVersion: v1
 kind: ConfigMap
@@ -9,7 +9,7 @@ metadata:
   namespace: mado
 data:
   # targets がつなぐ先(画面で選ぶ)。届く先は network-policy.yaml で絞ってあるので、足すときはそちらにも足す。
-  #   OD00: 別の場所の作業用 PC。PC の mado-agent が /agent に張りに来る(v0.20 から。key_sha256 は PC で keygen した鍵の SHA-256。README.md「つなぐ先」)
+  #   OD00: 別の場所の作業用 PC。PC の mado-agent が /agent に張りに来る(v0.20 から。key_sha256 は PC で mado-agent install したときに出る鍵の SHA-256。README.md「つなぐ先」)
   #   Z440(Talos): このノードの Talos API。ダッシュボードとシャットダウン・再起動(v0.19 から mado が Talos API を直接読む。talosctl は使わない)
   #   Z440(AMT): このノードの AMT。mado はこのノード(machine main。MADO_MACHINE)で動くので、中から(../mado-agent のエージェントが ME へ中継)だけ使う。
   #     状態・再起動・SOL・IDE-R の有効化まで。電源を切る・入れる・SOL・IDE-R は別の機械の mado から外から(host)。key_sha256 は ../mado-agent/secrets.sops.yaml の鍵
@@ -18,10 +18,7 @@ data:
       "host": "md.doany.io",
       "tls": "proxy",
       "listen": { "http": 8080 },
-      "webtransport": false,
       "data_dir": "/data",
-      "status": { "port": 0 },
-      "update": { "enabled": false },
       "oidc": {
         "issuer": "https://login.microsoftonline.com/22ac977d-b140-4dc8-8150-90d645d3475b/v2.0",
         "client_id": "b0fa498f-7e6a-4fe1-a1c6-16fbbb6f397e",
@@ -82,8 +79,8 @@ spec:
               valueFrom:
                 fieldRef:
                   fieldPath: spec.nodeName
-          # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。自動更新はしない(版はここで上げる。Renovate)
-          image: ghcr.io/danything/mado:v0.25.1@sha256:f1fdb013c2eca48b10eed294e04326250a2c252737cff3c95b32b8c2732b5ba3
+          # distroless(runtime-deps の chiseled)。Native AOT の mado だけ。版はここで上げる(Renovate)
+          image: ghcr.io/danything/mado:v0.26.0@sha256:5357e9fdc43e3c4ed78386099cd284f2ee36a4f750a1d5bbf211f332df0bb5d7
           ports:
             - name: http
               containerPort: 8080
