@@ -428,7 +428,9 @@ Talos の OOM コントローラは limits のある Pod を 0 点にして標�
   追い出しの猶予は `evictionMaxPodGracePeriod: 60`(denpa は 6 時間待つので、そのままでは空かない)
 - **まだ BestEffort のもの**: adguardhome・auth の oauth2-proxy・netbird・trivy-operator・
   snapshot-controller(URL で入れていて値を渡せない)。実測は小さいが、詰まったら先に殺される。順に足す
-- **trim**: 1GiB ごとに 1 秒休む(`FilesystemTrimConfig`、2026-12-24)。書かなければ一度に流れる
+- **trim**: 64MiB ごとに 5 秒休む(`FilesystemTrimConfig`、2027-01-01)。書かなければ一度に流れる。
+  前は 1GiB ごとに 1 秒(2026-12-24)で、69GB に 13 分 49 秒かかり(1GiB に約 11 秒)、その間ディスクが 95% 埋まって etcd が遅れ、
+  controller-manager・scheduler などが落ちては起きた。64MiB なら 1 回 1 秒弱、全体で 2 時間弱の見込み(計算。次の trim で確かめる)
 - **最初の数日に見ること**: dind の OOMKilled(10Gi を 3 本で分ける。CI の山は測っていない)、VolSync の mover の OOMKilled
   (restic はリポジトリの索引の大きさでメモリが増える。落ちると notify が鳴る)、denpa のエンコード中の使用量(山は測っていない)。
   当てる前に `kubectl describe node main` の requests の合計(2026-11-20 は 8.4GiB)が新しい allocatable(約 28.2GiB)に収まるかも見る
