@@ -12,6 +12,7 @@ const WEB_REDIRECTS: [string, string, string][] = [
   ["ah.doany.io", "/oauth2/callback", "AdGuard Home の前段(oauth2-proxy)"],
   ["am.doany.io", "/oauth2/callback", "Alertmanager の前段(oauth2-proxy)"],
   ["as.doany.io", "/auth/callback", "ashi"],
+  ["dh.doany.io", "/admin/login/callback", "denpa-hub の管理画面(danything/denpa-hub)"],
   ["doany.io", "/blog/comments/callback", "ブログのコメントの管理者 (danything/site)"],
   ["dp.doany.io", "/login/callback", "denpa"],
   ["ec.doany.io", "/login/callback", "ennichi(danything/ennichi)"],
