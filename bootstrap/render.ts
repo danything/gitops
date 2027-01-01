@@ -480,7 +480,7 @@ export function check(
     "name: cert-manager-crds",
     "kind: KubeletConfig",
     "memory: 2GiB",
-    "chunkSize: 1GiB",
+    "chunkSize: 64MiB",
     "evictionSoft:",
     `cert-manager/releases/download/${v.certmgr}/cert-manager.crds.yaml`,
     "name: cloudflare-secret",
