@@ -526,12 +526,13 @@ sops:
     mac_only_encrypted: true
     version: 3.13.3
 ---
-# /var の trim を 1GiB ずつに分けて間を空ける。一度に流すと遅い SATA の SSD が詰まる(2026-11-20。../docs/decisions.md 同上)。
+# /var の trim を 64MiB ずつに分けて間を空ける。一度に流すと遅い SATA の SSD が詰まる(2026-11-20。../docs/decisions.md 同上)。
+# 1GiB ごとに 1 秒では足りなかった(2027-01-01。1GiB に約 11 秒かかる)。
 # 間隔は gen config の既定(168 時間)のまま。
 apiVersion: v1alpha1
 kind: FilesystemTrimConfig
-chunkSize: 1GiB
-chunkDelay: 1s
+chunkSize: 64MiB
+chunkDelay: 5s
 sops:
     age:
         - enc: |
