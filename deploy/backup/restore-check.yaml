@@ -34,8 +34,8 @@ spec:
   jobTemplate:
     spec:
       backoffLimit: 2
-      # 全部を R2 から取り出すので k8up の頃(ダンプだけ)より長い
-      activeDeadlineSeconds: 10800
+      # 全部を R2 から取り出すので長い(1 つは 2 時間で打ち切る。RestoreCheck.cs)。etcd-snapshot(17:30 UTC)の前には終わる
+      activeDeadlineSeconds: 21600
       template:
         spec:
           restartPolicy: Never

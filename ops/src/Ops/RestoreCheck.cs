@@ -23,7 +23,7 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
     {
         var env = Environment.GetEnvironmentVariables().Cast<System.Collections.DictionaryEntry>()
             .ToDictionary(e => (string)e.Key, e => (string?)e.Value);
-        var text = await new RestoreCheck(Kube.InCluster(), "/work", "/tools/restic", env, TimeSpan.FromMinutes(30)).BuildAsync();
+        var text = await new RestoreCheck(Kube.InCluster(), "/work", "/tools/restic", env, TimeSpan.FromHours(2)).BuildAsync();
         Console.WriteLine(text);
         using var http = new HttpClient();
         using var r = await Webhook.PostAsync(http, Webhook.InCluster(Env.Required("WEBHOOK")), text);
@@ -36,7 +36,8 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
     sealed record Result(string Out, string Err);
 
     // 失敗したら標準エラーの末尾ごと投げる(呼んだ側がそのまま理由に使う)。
-    // 1 つ 30 分で打ち切る。restic は R2 のエラーを黙って retry するので、待つと投稿まで届かない
+    // 1 つ 2 時間で打ち切る。restic は R2 のエラーを黙って retry するので、待つと投稿まで届かない。
+    // 一番大きい forgejo-repos(4.4 GiB)は、1 MB/s ほどの回線だと 1 時間を超える
     Result Run(string[] cmd, IReadOnlyDictionary<string, string?> runEnv, string what)
     {
         var psi = new ProcessStartInfo(cmd[0]) { RedirectStandardOutput = true, RedirectStandardError = true, UseShellExecute = false };
@@ -69,7 +70,7 @@ sealed partial class RestoreCheck(Kube kube, string work, string restic, IReadOn
                 }
             });
             var why = Js.Head(Spaces().Replace(string.Join(" / ", tail), " "), 200);
-            throw new InvalidOperationException($"{what}: {(done ? p.ExitCode : "30 分で打ち切り")} {why}");
+            throw new InvalidOperationException($"{what}: {(done ? p.ExitCode : $"{timeout.TotalMinutes:0} 分で打ち切り")} {why}");
         }
         return new Result(stdout.Result, err);
     }
