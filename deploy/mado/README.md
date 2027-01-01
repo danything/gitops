@@ -8,9 +8,9 @@
 | | |
 | --- | --- |
 | 中身 | ブラウザの中の自前の RDP クライアント(TypeScript)が RDP を話し、mado は Entra の OIDC でのログインの確認と、ブラウザ ↔ つなぐ先の中継だけ。Windows のパスワードは mado に届かない |
-| 動かし方 | [mado.yaml](mado.yaml)。イメージは `ghcr.io/danything/mado`(Native AOT の mado だけの distroless。版は digest で固定し Renovate が上げる。mado の自動更新は Windows のサービスのときだけで、ここでは動かない) |
+| 動かし方 | [mado.yaml](mado.yaml)。イメージは `ghcr.io/danything/mado`(Native AOT の mado だけの distroless。版は digest で固定し Renovate が上げる) |
 | 入口 | Gateway `doany` の `https`(証明書はワイルドカード)→ `mado:8080`(http。`"tls": "proxy"`)。DNS は `*.doany.io` のワイルドカード(Cloudflare を通す)。NetBird の端末は 10.0.0.4 の Gateway に直接来る |
-| WebTransport | 使わない(UDP はトンネルも Gateway も通らない)。中継は WebSocket だけ |
+| 中継 | エージェントの先は WebRTC で直接つなぎ、だめなら WebSocket。ほかは WebSocket だけ |
 | ログイン | Entra の共用のアプリ登録(戻り先 `https://md.doany.io/callback` は [pulumi/entra.ts](../../pulumi/entra.ts))。アプリロール `admin` が無いと入れない(ほかのアプリと共通) |
 | 秘密 | [secrets.sops.yaml](secrets.sops.yaml) の Secret `mado`: `client-secret`(`../auth/secrets.sops.yaml` の `oidc-client-secret` と同じ値)と `talosconfig`。`/secrets` に読み取りだけで置く |
 | セッション | ログインのセッションの鍵は emptyDir。**Pod が作り直されるとログインし直しになる**(それ以外は残すものが無い) |
@@ -21,7 +21,7 @@
 
 | 名前 | 先 | |
 | --- | --- | --- |
-| OD00 | エージェント(`"type": "agent"`) | 別の場所の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `keygen` した鍵の SHA-256。鍵を作り直したら替える |
+| OD00 | エージェント(`"type": "agent"`) | 別の場所の作業用 PC(CGNAT)。PC の Windows のサービス `mado-agent` が `/agent` に張りに来て、mado の中継を PC の RDP へ渡す(mado の [README「エージェント」](https://github.com/danything/mado#エージェント))。Windows のユーザー名とパスワードで入る。`key_sha256` は PC で `mado-agent install` したときに出る、鍵の SHA-256。鍵を作り直したら替える |
 | Z440(AMT) | 中から(`machine: main`) | このノードの AMT を、[../mado-agent](../mado-agent) のエージェントが ME(/dev/mei*)を通して渡す(mado の [docs/amt-local.md](https://github.com/danything/mado/blob/main/docs/amt-local.md))。WS-Man の状態・再起動・SOL・IDE-R の有効化まで。電源を切る・入れる・SOL・IDE-R は出ない(LAN から `http://10.0.0.3:16992` か、別の機械の mado から) |
 | Z440(Talos) | 10.0.0.4:50000(このノードの Talos API) | mado が Talos API を読んで並べるダッシュボード(CPU・メモリ・サービス・プロセス・カーネルと machined のログ)。バーの「シャットダウン」「再起動」は Talos に止める準備をさせてから電源を切る・再起動する(2 回押しで確定) |
 
