@@ -1,6 +1,6 @@
 # mado(https://github.com/danything/mado。OIDC でログインしてブラウザから RDP・Talos のダッシュボードを開く)。README.md
 # 前の Gateway が https を受け、mado は http の 8080 だけ(`"tls": "proxy"`)。
-# 中継は WebRTC(エージェントの先)か WebSocket。
+# 中継は WebSocket。OD00 はまずブラウザとエージェントが WebRTC で直接つなぐ(mado を通らない)。
 # 秘密(client secret と Talos の talosconfig)は secrets.sops.yaml。mado.json には書かない。
 apiVersion: v1
 kind: ConfigMap
